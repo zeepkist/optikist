@@ -9,6 +9,40 @@ namespace ZeepCentraal.ZeepkistPerformance.Tests;
 public sealed class CoreTests
 {
     [Fact]
+    public void CameraOriginRacerReflectionsDefaultOff()
+        => Assert.False(new PerformanceOptions().EnableCameraOriginRacerReflections);
+
+    [Theory]
+    [InlineData(true, true, true, false, true, true, true, true, true)]
+    [InlineData(false, true, true, false, true, true, true, true, false)]
+    [InlineData(true, false, true, false, true, true, true, true, false)]
+    [InlineData(true, true, false, false, true, true, true, true, false)]
+    [InlineData(true, true, true, true, true, true, true, true, false)]
+    [InlineData(true, true, true, false, false, true, true, true, false)]
+    [InlineData(true, true, true, false, true, false, true, true, false)]
+    [InlineData(true, true, true, false, true, true, false, true, false)]
+    [InlineData(true, true, true, false, true, true, true, false, false)]
+    public void CameraOriginCaptureRequiresEveryGuard(
+        bool pluginEnabled,
+        bool optionEnabled,
+        bool realtimeReflectionsEnabled,
+        bool splitScreen,
+        bool probeActive,
+        bool activeCameraAvailable,
+        bool localPlayerAvailable,
+        bool targetReflectionCamera,
+        bool expected)
+        => Assert.Equal(expected, ReflectionCapturePolicy.ShouldUseCameraOrigin(
+            pluginEnabled,
+            optionEnabled,
+            realtimeReflectionsEnabled,
+            splitScreen,
+            probeActive,
+            activeCameraAvailable,
+            localPlayerAvailable,
+            targetReflectionCamera));
+
+    [Fact]
     public void OptionsNormalizeBudgetsAndResolution()
     {
         var options = new PerformanceOptions

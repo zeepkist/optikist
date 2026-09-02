@@ -12,7 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance";
     public const string PluginName = "ZeepCentraal Zeepkist Performance";
-    public const string PluginVersion = "1.1.1";
+    public const string PluginVersion = "1.2.0";
 
     private Harmony? _harmony;
     private PerformanceConfigService? _configService;
@@ -63,6 +63,7 @@ internal static class PerformanceRuntime
         Options = options;
         Options.Normalize();
         LoadingRuntime.Initialize();
+        ReflectionRuntime.Initialize();
     }
 
     public static void Tick()
@@ -107,7 +108,8 @@ internal static class PerformanceRuntime
            $"volumetric sync={OnOff(Options.EnableVolumetricStateSync)}; " +
            $"custom lights={OnOff(Options.EnableCustomLightBudget)} " +
            $"({Options.MaxCustomDirectLights}/{Options.MaxCustomVolumetricLights}/{Options.CustomLightShadowFaceBudget}); " +
-           $"realtime probe throttle={OnOff(Options.EnableRealtimeProbeThrottling)} (experimental).";
+           $"realtime probe throttle={OnOff(Options.EnableRealtimeProbeThrottling)}; " +
+           $"camera-origin racer reflections={OnOff(Options.EnableCameraOriginRacerReflections)} (experimental).";
 
     private static string OnOff(bool value) => value ? "on" : "off";
 }

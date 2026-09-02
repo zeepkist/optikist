@@ -86,6 +86,10 @@ internal static class PatchCoordinator
             null,
             postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.SetToSkyboxPostfix)),
             transpiler: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.SetToSkyboxTranspiler)));
+        Patch(harmony, logger, "single-player reflection renderer cache", typeof(SetupCar), nameof(SetupCar.DoCarSetupSingleplayer),
+            Type.EmptyTypes, postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.LocalCarSetupPostfix)));
+        Patch(harmony, logger, "split-screen reflection renderer cache", typeof(SetupCar), nameof(SetupCar.DoCarSetup),
+            new[] { typeof(int), typeof(Rect) }, postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.LocalCarSetupPostfix)));
     }
 
     private static void Patch(

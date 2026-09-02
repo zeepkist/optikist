@@ -37,6 +37,7 @@ public sealed class PerformanceOptions
     public int RealtimeProbeUpdatesPerSecond = 10;
     public float RealtimeProbeMovementThreshold = 1f;
     public bool EnableScriptedProbeTimeSlicing;
+    public bool EnableCameraOriginRacerReflections;
     public bool EnableLightLodScheduler;
     public int LightLodIntervalFrames = 4;
 

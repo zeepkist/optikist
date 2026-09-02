@@ -28,6 +28,18 @@ internal static class ReflectionRuntime
         public ReflectionProbeTimeSlicingMode OriginalTimeSlicing;
     }
 
+    private struct RendererOverride
+    {
+        public Renderer Renderer;
+        public ReflectionProbeUsage ReflectionProbeUsage;
+    }
+
+    private struct LayerOverride
+    {
+        public GameObject GameObject;
+        public int Layer;
+    }
+
     private static readonly ConditionalWeakTable<ReflectionProbe, ScriptedProbeState> ScriptedStates =
         new ConditionalWeakTable<ReflectionProbe, ScriptedProbeState>();
     private static readonly ConditionalWeakTable<SkyboxManager, ManagerState> ManagerStates =
@@ -36,11 +48,33 @@ internal static class ReflectionRuntime
     private static readonly HashSet<ReflectionProbe> ScriptedProbes = new HashSet<ReflectionProbe>();
     private static readonly HashSet<Cubemap> OwnedCubemaps = new HashSet<Cubemap>();
     private static readonly Dictionary<SkyboxManager, Cubemap> ManagerCubemaps = new Dictionary<SkyboxManager, Cubemap>();
+    private static readonly List<Renderer> LocalRenderers = new List<Renderer>(128);
+    private static readonly List<GameObject> LocalRendererObjects = new List<GameObject>(128);
+    private static readonly HashSet<GameObject> LocalRendererObjectSet = new HashSet<GameObject>();
+    private static readonly List<RendererOverride> RendererOverrides = new List<RendererOverride>(128);
+    private static readonly List<LayerOverride> LayerOverrides = new List<LayerOverride>(128);
 
     private static readonly FieldInfo RealtimeProbeField = RequireField(typeof(SkyboxManager), "reflectionProbe_realTime");
     private static readonly FieldInfo NeedNewCubemapField = RequireField(typeof(SkyboxManager), "needNewCubemap");
     private static readonly FieldInfo IsSplitscreenField = RequireField(typeof(SkyboxManager), "isSplitscreen");
     private static int _lastResolution = 2048;
+    private static SetupCar? _localPlayer;
+    private static bool _localRendererCacheDirty = true;
+    private static bool _cameraCallbacksSubscribed;
+    private static bool _captureCallbacksOperational = true;
+    private static bool _captureActive;
+    private static Camera? _captureCamera;
+    private static Vector3 _captureCameraOriginalPosition;
+
+    public static void Initialize()
+    {
+        if (_cameraCallbacksSubscribed)
+            return;
+
+        Camera.onPreCull += OnCameraPreCull;
+        Camera.onPostRender += OnCameraPostRender;
+        _cameraCallbacksSubscribed = true;
+    }
 
     public static bool BeforeSetRealtimePosition(SkyboxManager manager, Vector3 position)
     {
@@ -113,6 +147,7 @@ internal static class ReflectionRuntime
 
     public static void Tick()
     {
+        RefreshLocalPlayerOwner(GetLocalPlayer());
         if (!PerformanceRuntime.Active)
             return;
         foreach (SkyboxManager manager in Managers)
@@ -125,6 +160,19 @@ internal static class ReflectionRuntime
     public static void OnOptionsChanged()
     {
         PerformanceRuntime.Options.Normalize();
+        _captureCallbacksOperational = true;
+        _localRendererCacheDirty = true;
+        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableCameraOriginRacerReflections)
+            RestoreCaptureOverride();
+
+        foreach (SkyboxManager manager in Managers)
+        {
+            if (manager == null || !ManagerStates.TryGetValue(manager, out ManagerState state))
+                continue;
+            state.Force = true;
+            state.Scheduler.Reset();
+        }
+
         if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableRealtimeProbeThrottling)
             RestoreRealtimeModes();
         if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableScriptedProbeTimeSlicing)
@@ -145,13 +193,33 @@ internal static class ReflectionRuntime
         }
     }
 
-    public static void SceneUnloaded() => CleanupDeadOwners();
+    public static void SceneUnloaded()
+    {
+        RestoreCaptureOverride();
+        ClearLocalRendererCache();
+        _captureCallbacksOperational = true;
+        CleanupDeadOwners();
+    }
+
+    public static void InvalidateLocalRendererCache(SetupCar setup)
+    {
+        if (ReferenceEquals(_localPlayer, setup))
+            _localRendererCacheDirty = true;
+    }
 
     public static void Shutdown()
     {
+        RestoreCaptureOverride();
+        if (_cameraCallbacksSubscribed)
+        {
+            Camera.onPreCull -= OnCameraPreCull;
+            Camera.onPostRender -= OnCameraPostRender;
+            _cameraCallbacksSubscribed = false;
+        }
         RestoreRealtimeModes();
         RestoreScriptedModes();
         CleanupDeadOwners();
+        ClearLocalRendererCache();
         Managers.Clear();
         ScriptedProbes.Clear();
         OwnedCubemaps.Clear();
@@ -197,7 +265,7 @@ internal static class ReflectionRuntime
         }
 
         bool finished = state.RenderId < 0 || probe.IsFinishedRendering(state.RenderId);
-        Vector3 position = probe.transform.position;
+        Vector3 position = GetSchedulingPosition(probe);
         double now = Time.realtimeSinceStartup;
         if (!state.Scheduler.ShouldRender(
                 now,
@@ -215,6 +283,254 @@ internal static class ReflectionRuntime
         state.RenderId = probe.RenderProbe();
         state.Scheduler.MarkRendered(now, position.x, position.y, position.z);
         state.Force = false;
+    }
+
+    private static void OnCameraPreCull(Camera camera)
+    {
+        if (_captureActive)
+            RestoreCaptureOverride();
+        if (!_captureCallbacksOperational ||
+            !PerformanceRuntime.Active ||
+            !PerformanceRuntime.Options.EnableCameraOriginRacerReflections ||
+            camera == null ||
+            camera.cameraType != CameraType.Reflection)
+        {
+            return;
+        }
+
+        try
+        {
+            bool targetReflectionCamera = TryGetRealtimeProbeCamera(camera, out SkyboxManager manager, out ReflectionProbe probe);
+            PlayerManager playerManager = PlayerManager.Instance;
+            bool realtimeReflectionsEnabled = playerManager != null &&
+                playerManager.instellingen != null &&
+                playerManager.instellingen.Settings.v16_realtime_reflections;
+            bool splitScreen = targetReflectionCamera && (bool)IsSplitscreenField.GetValue(manager);
+            bool activeCameraAvailable = TryGetActivePlayerCamera(out Camera activeCamera);
+            SetupCar? localPlayer = GetLocalPlayer();
+
+            if (!ReflectionCapturePolicy.ShouldUseCameraOrigin(
+                    PerformanceRuntime.Active,
+                    PerformanceRuntime.Options.EnableCameraOriginRacerReflections,
+                    realtimeReflectionsEnabled,
+                    splitScreen,
+                    targetReflectionCamera && probe.gameObject.activeInHierarchy,
+                    activeCameraAvailable,
+                    localPlayer != null,
+                    targetReflectionCamera))
+            {
+                return;
+            }
+
+            RefreshLocalPlayerOwner(localPlayer);
+            EnsureLocalRendererCache();
+            BeginCaptureOverride(camera, activeCamera.transform.position);
+        }
+        catch (Exception exception)
+        {
+            RestoreCaptureOverride();
+            _captureCallbacksOperational = false;
+            PerformanceRuntime.Logger.LogWarning(
+                $"Camera-origin racer reflections disabled until scene/options refresh: {exception}");
+        }
+    }
+
+    private static void OnCameraPostRender(Camera camera)
+    {
+        if (_captureActive && camera == _captureCamera)
+            RestoreCaptureOverride();
+    }
+
+    private static void BeginCaptureOverride(Camera camera, Vector3 capturePosition)
+    {
+        _captureCamera = camera;
+        _captureCameraOriginalPosition = camera.transform.position;
+        _captureActive = true;
+
+        camera.transform.position = capturePosition;
+        camera.ResetWorldToCameraMatrix();
+
+        int captureLayer = GetCaptureLayer(camera.cullingMask);
+        if (captureLayer < 0)
+            return;
+
+        foreach (GameObject gameObject in LocalRendererObjects)
+        {
+            if (gameObject == null || (camera.cullingMask & (1 << gameObject.layer)) != 0)
+                continue;
+            LayerOverrides.Add(new LayerOverride
+            {
+                GameObject = gameObject,
+                Layer = gameObject.layer,
+            });
+            gameObject.layer = captureLayer;
+        }
+
+        foreach (Renderer renderer in LocalRenderers)
+        {
+            if (renderer == null || renderer.reflectionProbeUsage == ReflectionProbeUsage.Off)
+                continue;
+            RendererOverrides.Add(new RendererOverride
+            {
+                Renderer = renderer,
+                ReflectionProbeUsage = renderer.reflectionProbeUsage,
+            });
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+    }
+
+    private static void RestoreCaptureOverride()
+    {
+        for (int index = RendererOverrides.Count - 1; index >= 0; index--)
+        {
+            RendererOverride state = RendererOverrides[index];
+            if (state.Renderer != null)
+                state.Renderer.reflectionProbeUsage = state.ReflectionProbeUsage;
+        }
+        RendererOverrides.Clear();
+
+        for (int index = LayerOverrides.Count - 1; index >= 0; index--)
+        {
+            LayerOverride state = LayerOverrides[index];
+            if (state.GameObject != null)
+                state.GameObject.layer = state.Layer;
+        }
+        LayerOverrides.Clear();
+
+        if (_captureCamera != null)
+        {
+            _captureCamera.transform.position = _captureCameraOriginalPosition;
+            _captureCamera.ResetWorldToCameraMatrix();
+        }
+        _captureCamera = null;
+        _captureActive = false;
+    }
+
+    private static bool TryGetRealtimeProbeCamera(
+        Camera camera,
+        out SkyboxManager matchingManager,
+        out ReflectionProbe matchingProbe)
+    {
+        matchingManager = null!;
+        matchingProbe = null!;
+        if (camera == null || camera.cameraType != CameraType.Reflection)
+            return false;
+
+        foreach (SkyboxManager manager in Managers)
+        {
+            if (manager == null)
+                continue;
+            ReflectionProbe probe = GetRealtimeProbe(manager);
+            if (probe == null)
+                continue;
+
+            bool targetTextureMatches = probe.realtimeTexture != null && camera.targetTexture == probe.realtimeTexture;
+            bool realtimePositionMatches =
+                (camera.transform.position - probe.transform.position).sqrMagnitude <= 0.0001f;
+            bool staticPositionMatches = manager.reflectionProbe != null &&
+                (camera.transform.position - manager.reflectionProbe.transform.position).sqrMagnitude <= 0.0001f;
+            if (!targetTextureMatches && (!realtimePositionMatches || staticPositionMatches))
+                continue;
+
+            matchingManager = manager;
+            matchingProbe = probe;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetActivePlayerCamera(out Camera camera)
+    {
+        camera = null!;
+        PlayerManager playerManager = PlayerManager.Instance;
+        if (playerManager == null ||
+            playerManager.cameraPlayer1 == null ||
+            !playerManager.cameraPlayer1.isActiveAndEnabled)
+        {
+            return false;
+        }
+
+        camera = playerManager.cameraPlayer1;
+        return true;
+    }
+
+    private static SetupCar? GetLocalPlayer()
+    {
+        PlayerManager playerManager = PlayerManager.Instance;
+        if (playerManager == null ||
+            playerManager.currentMaster == null ||
+            playerManager.currentMaster.carSetups == null ||
+            playerManager.currentMaster.carSetups.Count == 0)
+        {
+            return null;
+        }
+
+        return playerManager.currentMaster.carSetups[0];
+    }
+
+    private static Vector3 GetSchedulingPosition(ReflectionProbe probe)
+    {
+        if (PerformanceRuntime.Options.EnableCameraOriginRacerReflections &&
+            GetLocalPlayer() != null &&
+            TryGetActivePlayerCamera(out Camera camera))
+        {
+            return camera.transform.position;
+        }
+
+        return probe.transform.position;
+    }
+
+    private static void RefreshLocalPlayerOwner(SetupCar? localPlayer)
+    {
+        if (ReferenceEquals(_localPlayer, localPlayer))
+            return;
+
+        RestoreCaptureOverride();
+        _localPlayer = localPlayer;
+        _localRendererCacheDirty = true;
+        LocalRenderers.Clear();
+        LocalRendererObjects.Clear();
+        LocalRendererObjectSet.Clear();
+    }
+
+    private static void EnsureLocalRendererCache()
+    {
+        if (!_localRendererCacheDirty || _localPlayer == null)
+            return;
+
+        LocalRenderers.Clear();
+        LocalRendererObjects.Clear();
+        LocalRendererObjectSet.Clear();
+        Renderer[] renderers = _localPlayer.GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer renderer in renderers)
+        {
+            if (!(renderer is MeshRenderer) && !(renderer is SkinnedMeshRenderer))
+                continue;
+            LocalRenderers.Add(renderer);
+            if (LocalRendererObjectSet.Add(renderer.gameObject))
+                LocalRendererObjects.Add(renderer.gameObject);
+        }
+        _localRendererCacheDirty = false;
+    }
+
+    private static void ClearLocalRendererCache()
+    {
+        _localPlayer = null;
+        _localRendererCacheDirty = true;
+        LocalRenderers.Clear();
+        LocalRendererObjects.Clear();
+        LocalRendererObjectSet.Clear();
+    }
+
+    private static int GetCaptureLayer(int cullingMask)
+    {
+        for (int layer = 0; layer < 32; layer++)
+        {
+            if ((cullingMask & (1 << layer)) != 0)
+                return layer;
+        }
+        return -1;
     }
 
     private static void ApplyScriptedTimeSlicing(ReflectionProbe probe, ScriptedProbeState state)
@@ -299,6 +615,9 @@ internal static class ReflectionRuntime
 
 internal static class ReflectionPatches
 {
+    public static void LocalCarSetupPostfix(SetupCar __instance)
+        => ReflectionRuntime.InvalidateLocalRendererCache(__instance);
+
     public static bool SetRealtimePositionPrefix(SkyboxManager __instance, Vector3 position)
         => ReflectionRuntime.BeforeSetRealtimePosition(__instance, position);
 

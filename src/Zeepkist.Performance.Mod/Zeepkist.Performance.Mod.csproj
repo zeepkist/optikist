@@ -3,7 +3,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>ZeepCentraal.ZeepkistPerformance</AssemblyName>
     <RootNamespace>ZeepCentraal.ZeepkistPerformance</RootNamespace>
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 

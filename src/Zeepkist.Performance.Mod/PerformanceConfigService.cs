@@ -49,6 +49,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<int> _realtimeProbeUpdatesPerSecond;
     private readonly ConfigEntry<float> _realtimeProbeMovementThreshold;
     private readonly ConfigEntry<bool> _enableScriptedProbeTimeSlicing;
+    private readonly ConfigEntry<bool> _enableCameraOriginRacerReflections;
     private readonly ConfigEntry<bool> _enableLightLodScheduler;
     private readonly ConfigEntry<int> _lightLodIntervalFrames;
 
@@ -117,6 +118,8 @@ internal sealed class PerformanceConfigService : IDisposable
             Range("Movement that requests an immediate probe render.", 0.05f, 100f));
         _enableScriptedProbeTimeSlicing = Bind(config, ExperimentalSection, "7. Scripted Probe Time Slicing", false,
             "Render one cubemap face per frame for scripted probes.");
+        _enableCameraOriginRacerReflections = Bind(config, ExperimentalSection, "7.1 Camera-Origin Racer Reflections", false,
+            "Capture realtime reflections from the active camera and include only the local soapbox and character.");
         _enableLightLodScheduler = Bind(config, ExperimentalSection, "8. Deterministic Light LOD", false,
             "Replace random far-light polling with fixed phases.");
         _lightLodIntervalFrames = Bind(config, ExperimentalSection, "9. Light LOD Interval", 4,
@@ -202,6 +205,7 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.RealtimeProbeUpdatesPerSecond = _realtimeProbeUpdatesPerSecond.Value;
         Options.RealtimeProbeMovementThreshold = _realtimeProbeMovementThreshold.Value;
         Options.EnableScriptedProbeTimeSlicing = _enableScriptedProbeTimeSlicing.Value;
+        Options.EnableCameraOriginRacerReflections = _enableCameraOriginRacerReflections.Value;
         Options.EnableLightLodScheduler = _enableLightLodScheduler.Value;
         Options.LightLodIntervalFrames = _lightLodIntervalFrames.Value;
 
