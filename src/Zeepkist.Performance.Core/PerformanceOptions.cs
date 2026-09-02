@@ -1,0 +1,62 @@
+using System;
+
+namespace ZeepCentraal.ZeepkistPerformance;
+
+[Serializable]
+public sealed class PerformanceOptions
+{
+    public bool Enabled = true;
+
+    public bool EnableMetadataCache = true;
+    public bool EnableLevelLoadBatching = true;
+    public int LevelLoadBudgetMs = 8;
+    public bool EnableFastLegacyCsvParser = true;
+
+    public bool EnableInterpolationPooling = true;
+    public bool EnableFadeMaterialCaching = true;
+    public bool EnableDisabledParticleSuspension = true;
+    public bool EnableDisabledRagdollSuspension = true;
+
+    public bool EnableVolumetricStateSync = true;
+    public bool EnableInactiveVolumetricLightSuspension = true;
+    public bool EnableIdleLampWatcherSuspension = true;
+    public bool EnableLogicLightChangeDetection = true;
+
+    public bool EnableReflectionStateGuards = true;
+    public bool EnableOwnedCubemapCleanup = true;
+    public int ReflectedSkyCubemapResolution = 2048;
+
+    public bool EnableDistantWheelPhysicsLod;
+    public float WheelPhysicsLodStartDistance = 40f;
+    public int DistantWheelRaycastInterval = 4;
+    public bool EnableRealtimeProbeThrottling;
+    public int RealtimeProbeUpdatesPerSecond = 10;
+    public float RealtimeProbeMovementThreshold = 1f;
+    public bool EnableScriptedProbeTimeSlicing;
+    public bool EnableLightLodScheduler;
+    public int LightLodIntervalFrames = 4;
+
+    public bool LogStartupSummary = true;
+
+    public void Normalize()
+    {
+        LevelLoadBudgetMs = Clamp(LevelLoadBudgetMs, 1, 50);
+        WheelPhysicsLodStartDistance = Clamp(WheelPhysicsLodStartDistance, 5f, 500f);
+        DistantWheelRaycastInterval = Clamp(DistantWheelRaycastInterval, 2, 16);
+        RealtimeProbeUpdatesPerSecond = Clamp(RealtimeProbeUpdatesPerSecond, 1, 60);
+        RealtimeProbeMovementThreshold = Clamp(RealtimeProbeMovementThreshold, 0.05f, 100f);
+        LightLodIntervalFrames = Clamp(LightLodIntervalFrames, 2, 16);
+
+        if (!IsSupportedCubemapResolution(ReflectedSkyCubemapResolution))
+            ReflectedSkyCubemapResolution = 2048;
+    }
+
+    public static bool IsSupportedCubemapResolution(int value)
+        => value >= 256 && value <= 2048 && (value & (value - 1)) == 0;
+
+    private static int Clamp(int value, int minimum, int maximum)
+        => Math.Min(maximum, Math.Max(minimum, value));
+
+    private static float Clamp(float value, float minimum, float maximum)
+        => Math.Min(maximum, Math.Max(minimum, value));
+}

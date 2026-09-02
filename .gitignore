@@ -1,0 +1,9 @@
+[Bb]in/
+[Oo]bj/
+.vs/
+TestResults/
+*.user
+*.suo
+*.nupkg
+*.snupkg
+level-metadata-cache.json

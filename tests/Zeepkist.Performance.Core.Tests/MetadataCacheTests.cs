@@ -1,0 +1,114 @@
+using System;
+using System.IO;
+using System.Linq;
+using Xunit;
+
+namespace ZeepCentraal.ZeepkistPerformance.Tests;
+
+public sealed class MetadataCacheTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "ZeepkistPerformanceTests-" + Guid.NewGuid().ToString("N"));
+
+    public MetadataCacheTests() => Directory.CreateDirectory(_directory);
+
+    [Fact]
+    public void CacheRoundTripAndLevelMutationInvalidation()
+    {
+        FileInfo level = CreateLevel("one", "abc");
+        string cachePath = Path.Combine(_directory, "cache.json");
+        MetadataCache cache = MetadataCache.Empty("mvid-a");
+        Assert.True(cache.Capture(level, ValidMetadata("uid-1")));
+        cache.Save(cachePath);
+
+        MetadataCache loaded = MetadataCache.Load(cachePath, "mvid-a");
+        Assert.True(loaded.TryGet(level, out RawLevelMetadata hit));
+        Assert.Equal("uid-1", hit.UID);
+
+        File.AppendAllText(level.FullName, "changed");
+        Assert.False(loaded.TryGet(level, out _));
+    }
+
+    [Fact]
+    public void AdjacentIndexMutationInvalidatesEntry()
+    {
+        FileInfo level = CreateLevel("two", "abc");
+        MetadataCache cache = MetadataCache.Empty("mvid-a");
+        Assert.True(cache.Capture(level, ValidMetadata("uid-2")));
+
+        File.WriteAllText(Path.Combine(level.DirectoryName!, "indexdata.zeepindex"), "index");
+        Assert.False(cache.TryGet(level, out _));
+    }
+
+    [Fact]
+    public void CorruptOrWrongMvidCacheRecoversAsMiss()
+    {
+        string cachePath = Path.Combine(_directory, "cache.json");
+        File.WriteAllText(cachePath, "not-json");
+        Assert.Equal(0, MetadataCache.Load(cachePath, "mvid-a").Count);
+
+        FileInfo level = CreateLevel("three", "abc");
+        MetadataCache cache = MetadataCache.Empty("mvid-a");
+        cache.Capture(level, ValidMetadata("uid-3"));
+        cache.Save(cachePath);
+        Assert.Equal(0, MetadataCache.Load(cachePath, "mvid-b").Count);
+    }
+
+    [Fact]
+    public void FailureAndBlankUidAreNeverCached()
+    {
+        FileInfo level = CreateLevel("four", "abc");
+        MetadataCache cache = MetadataCache.Empty("mvid-a");
+        Assert.False(cache.Capture(level, ValidMetadata(string.Empty)));
+        RawLevelMetadata failed = ValidMetadata("uid-4");
+        failed.LoadingFailed = true;
+        Assert.False(cache.Capture(level, failed));
+        Assert.Equal(0, cache.Count);
+    }
+
+    [Fact]
+    public void SaveKeepsOnlyEntriesSeenInCurrentRunAndLeavesNoTemporaryFile()
+    {
+        FileInfo first = CreateLevel("five", "abc");
+        FileInfo second = CreateLevel("six", "def");
+        string cachePath = Path.Combine(_directory, "cache.json");
+        MetadataCache initial = MetadataCache.Empty("mvid-a");
+        initial.Capture(first, ValidMetadata("uid-5"));
+        initial.Capture(second, ValidMetadata("uid-6"));
+        initial.Save(cachePath);
+
+        MetadataCache loaded = MetadataCache.Load(cachePath, "mvid-a");
+        Assert.True(loaded.TryGet(first, out _));
+        loaded.Save(cachePath);
+
+        MetadataCache pruned = MetadataCache.Load(cachePath, "mvid-a");
+        Assert.Equal(1, pruned.Count);
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp-*", SearchOption.AllDirectories));
+        Assert.False(File.Exists(cachePath + ".bak"));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory))
+            Directory.Delete(_directory, true);
+    }
+
+    private FileInfo CreateLevel(string name, string contents)
+    {
+        string levelDirectory = Path.Combine(_directory, name);
+        Directory.CreateDirectory(levelDirectory);
+        string path = Path.Combine(levelDirectory, name + ".zeeplevel");
+        File.WriteAllText(path, contents);
+        return new FileInfo(path);
+    }
+
+    private static RawLevelMetadata ValidMetadata(string uid)
+        => new RawLevelMetadata
+        {
+            UID = uid,
+            Author = "author",
+            TimeAuthor = 10f,
+            TimeGold = 11f,
+            TimeSilver = 12f,
+            TimeBronze = 13f,
+        };
+}

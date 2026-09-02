@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>ZeepCentraal.ZeepkistPerformance</AssemblyName>
+    <RootNamespace>ZeepCentraal.ZeepkistPerformance</RootNamespace>
+    <Version>1.0.0</Version>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Zeepkist.Performance.Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <PackageReference Include="BepInEx.Analyzers" Version="1.0.8" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+    <PackageReference Include="HarmonyX" Version="2.7.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" PrivateAssets="all" />
+    <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" PrivateAssets="all" />
+    <PackageReference Include="ZeepSDK" Version="2.6.1" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

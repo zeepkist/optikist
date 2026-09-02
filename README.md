@@ -1,0 +1,109 @@
+# Zeepkist Performance Mod
+
+BepInEx 5 / ZeepSDK plugin for Zeepkist V18. Reduces avoidable CPU work, managed allocations,
+physics simulation, level-list parsing, and reflection/volumetric resource retention while preserving
+vanilla output by default.
+
+## Requirements
+
+- Zeepkist V18
+- BepInEx 5.4.21
+- ZeepSDK 2.6.1 or newer
+
+ZeepSDK is a hard runtime dependency. Settings use ZeepSDK's in-game mod-settings drawer and
+`StorageApi` persistence only. Plugin creates no BepInEx config entries and has no secondary config
+fallback.
+
+## Default optimizations
+
+- Persistent local and Workshop level metadata cache, invalidated by file/index fingerprints and
+  game assembly MVID.
+- v14/v15 block loading batched to an 8 ms main-thread budget.
+- Allocation-reduced legacy CSV parsing with vanilla fallback for unsupported or malformed rows.
+- Per-ghost network transform pooling, bounded to 64 retained objects.
+- Cached faded material arrays and transition-only renderer assignments.
+- Remote particle pool suspension while vanilla other-player particles are disabled.
+- Remote ragdoll bodies made kinematic and non-colliding while vanilla online physics is disabled.
+- Empty particle bridge callbacks and inactive particle emitter callbacks suspended.
+- Effective Unity/Hx light state synchronized with global, category, distance, online-player, block,
+  volumetric, and shadow settings.
+- Inactive Hx lights removed from Hx global sets/octrees through normal component disable lifecycle.
+- Directional sun volumetric and shadow settings applied despite missing `LightLOD`.
+- Non-scaling `LampBrightness.Update` callbacks disabled while skybox event updates remain active.
+- Logic lamps skip unchanged range, angle, color, intensity, type, and volumetric writes; noisy
+  50 Hz angle logging is removed.
+- Reflection position/render guards and scene-owned runtime sky-cubemap cleanup.
+
+No network packet, send-rate, level serialization, block data, material emission, racer visibility,
+or enabled gameplay physics behavior is changed.
+
+## Experimental options
+
+Experimental options default off:
+
+- Distant remote suspension raycasts use deterministic frame phases after 40 m. Wheel rotation stays
+  per-frame; near/camera-followed ghosts, power-up changes, settings changes, and teleports update
+  immediately.
+- Realtime reflection probe switches from `EveryFrame` to `ViaScripting`, renders immediately after
+  activation/settings/movement, then caps at 10 Hz. Unfinished renders are never duplicated.
+- Scripted reflection probes can use `IndividualFaces` time slicing.
+- Far-light distance checks can use deterministic phases instead of random polling.
+
+Reflected sky cubemap resolution defaults to vanilla 2048. Selecting 1024, 512, or 256 is an explicit
+quality/memory tradeoff. Each halving reduces raw RGBA cubemap face payload by four.
+
+## Settings and local data
+
+Open ZeepSDK's in-game mod settings panel and select **ZeepCentraal Zeepkist Performance**.
+Settings persist through ZeepSDK under its per-mod storage directory.
+
+Level metadata cache:
+
+```text
+BepInEx\config\ZeepCentraalPerformance\level-metadata-cache.json
+```
+
+Deleting that file forces a cold metadata scan. Corrupt, stale, incompatible, failed, and blank-UID
+entries are treated as misses.
+
+## Build and install
+
+Requirements: Windows .NET 8 SDK.
+
+```powershell
+./build.ps1 -ZeepkistPath 'D:\SteamLibrary\steamapps\common\Zeepkist'
+```
+
+Without `-ZeepkistPath`, artifact is written to:
+
+```text
+src\Zeepkist.Performance.Mod\bin\Release\net472\ZeepCentraal.ZeepkistPerformance.dll
+```
+
+Manual installation: copy that single DLL into:
+
+```text
+<Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\
+```
+
+Do not copy `ZeepSDK.dll` from build output. Install ZeepSDK separately through normal mod tooling.
+
+## Compatibility and diagnostics
+
+Harmony targets are resolved independently. Missing methods or mismatched transpiler patterns disable
+only affected module and leave vanilla code active. Plugin unload restores patched methods, renderer
+materials, rigidbody flags, Hx state, probe modes, and callbacks where Unity object still exists.
+
+Build/tests validate managed behavior and V18 patch structure. FPS, GPU time, crowded 63-player lobby
+behavior, and visual parity still require live-game profiling with Unity Profiler and representative
+levels/scenes.
+
+## Uninstall
+
+Delete:
+
+```text
+<Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\ZeepCentraal.ZeepkistPerformance.dll
+```
+
+Optionally delete ZeepSDK's stored settings and metadata cache. No game files are modified.
