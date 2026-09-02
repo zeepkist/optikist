@@ -1,0 +1,491 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace ZeepCentraal.ZeepkistPerformance;
+
+internal static class CustomLightBudgetRuntime
+{
+    private const int EvaluationIntervalFrames = 2;
+    private const int PointShadowFaceCost = 6;
+    private const int SpotShadowFaceCost = 1;
+
+    private sealed class CustomLightState
+    {
+        public int Id;
+        public BlockEdit_CustomLight CustomLight = null!;
+        public LightLOD Lod = null!;
+        public Light Light = null!;
+        public HxVolumetricLight? Volumetric;
+        public bool DirectSelected;
+        public bool VolumetricSelected;
+        public bool ShadowSelected;
+    }
+
+    private readonly struct BaseState
+    {
+        public BaseState(EffectiveLightState effective, LightShadows requestedShadows)
+        {
+            Effective = effective;
+            RequestedShadows = requestedShadows;
+        }
+
+        public EffectiveLightState Effective { get; }
+        public LightShadows RequestedShadows { get; }
+    }
+
+    private static readonly List<CustomLightState> Lights = new List<CustomLightState>();
+    private static readonly Dictionary<int, CustomLightState> LightsById = new Dictionary<int, CustomLightState>();
+    private static readonly List<CustomLightBudgetCandidate> Candidates = new List<CustomLightBudgetCandidate>();
+    private static readonly HashSet<int> DirectSelection = new HashSet<int>();
+    private static readonly HashSet<int> VolumetricSelection = new HashSet<int>();
+    private static readonly HashSet<int> ShadowSelection = new HashSet<int>();
+    private static readonly Camera?[] Cameras = new Camera?[4];
+    private static readonly Plane[][] FrustumPlanes =
+    {
+        new Plane[6],
+        new Plane[6],
+        new Plane[6],
+        new Plane[6],
+    };
+
+    private static bool _budgetActive;
+    private static bool _dirty = true;
+    private static bool _runtimeAvailable = true;
+    private static int _lastEvaluationFrame = int.MinValue;
+    private static int _cameraCount;
+    private static int _sceneHandle = int.MinValue;
+    private static bool _supportedScene;
+
+    public static void Register(BlockEdit_CustomLight customLight)
+    {
+        if (!_runtimeAvailable || customLight == null)
+            return;
+
+        LightLOD lod = customLight.lightLOD != null
+            ? customLight.lightLOD
+            : customLight.GetComponent<LightLOD>();
+        Light light = lod != null ? lod.GetComponent<Light>() : null!;
+        if (lod == null || light == null || (light.type != LightType.Point && light.type != LightType.Spot))
+            return;
+
+        int id = customLight.GetInstanceID();
+        if (LightsById.TryGetValue(id, out CustomLightState existing))
+        {
+            if (existing.CustomLight != null)
+                return;
+            Lights.Remove(existing);
+            LightsById.Remove(id);
+        }
+
+        var state = new CustomLightState
+        {
+            Id = id,
+            CustomLight = customLight,
+            Lod = lod,
+            Light = light,
+            Volumetric = lod.GetComponent<HxVolumetricLight>(),
+        };
+        Lights.Add(state);
+        LightsById.Add(id, state);
+        LightingRuntime.SetCustomBudgetState(lod, false, true, true, true);
+        _dirty = true;
+    }
+
+    public static void LateTick()
+    {
+        if (!_runtimeAvailable)
+            return;
+
+        try
+        {
+            PruneDestroyed();
+            bool shouldApply = ShouldApplyBudget();
+            if (!shouldApply)
+            {
+                if (_budgetActive)
+                    RestoreAll();
+                return;
+            }
+
+            _budgetActive = true;
+            if (_dirty || Time.frameCount - _lastEvaluationFrame >= EvaluationIntervalFrames)
+                RebuildSelection();
+            EnforceAll(true);
+        }
+        catch (Exception exception)
+        {
+            _runtimeAvailable = false;
+            PerformanceRuntime.Logger.LogWarning(
+                $"Performance module 'custom light budget' disabled: {exception.GetBaseException().Message}");
+            try
+            {
+                RestoreAll();
+            }
+            catch (Exception restoreException)
+            {
+                PerformanceRuntime.Logger.LogWarning(
+                    $"Custom light state restoration failed: {restoreException.GetBaseException().Message}");
+            }
+        }
+    }
+
+    public static void OnOptionsChanged()
+    {
+        _dirty = true;
+        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableCustomLightBudget)
+            RestoreAll();
+    }
+
+    public static void SceneUnloaded()
+    {
+        PruneDestroyed();
+        RestoreAll();
+        Candidates.Clear();
+        DirectSelection.Clear();
+        VolumetricSelection.Clear();
+        ShadowSelection.Clear();
+        _sceneHandle = int.MinValue;
+        _supportedScene = false;
+    }
+
+    public static void Shutdown()
+    {
+        RestoreAll();
+        Lights.Clear();
+        LightsById.Clear();
+        Candidates.Clear();
+        DirectSelection.Clear();
+        VolumetricSelection.Clear();
+        ShadowSelection.Clear();
+        ClearCameras();
+        _sceneHandle = int.MinValue;
+        _supportedScene = false;
+        _runtimeAvailable = true;
+    }
+
+    private static bool ShouldApplyBudget()
+    {
+        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableCustomLightBudget)
+            return false;
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.handle != _sceneHandle)
+        {
+            _sceneHandle = scene.handle;
+            string sceneName = scene.name;
+            _supportedScene = string.Equals(sceneName, "GameScene", StringComparison.Ordinal) ||
+                              string.Equals(sceneName, "LevelEditor2", StringComparison.Ordinal) ||
+                              string.Equals(sceneName, "WorkshopEditor", StringComparison.Ordinal);
+        }
+        if (!_supportedScene)
+            return false;
+
+        PlayerManager manager = PlayerManager.Instance;
+        if (manager == null || manager.currentMaster != null && manager.currentMaster.isPhotoMode)
+            return false;
+
+        _cameraCount = 0;
+        AddCamera(manager.cameraPlayer1);
+        AddCamera(manager.cameraPlayer2);
+        AddCamera(manager.cameraPlayer3);
+        AddCamera(manager.cameraPlayer4);
+        if (_cameraCount == 0)
+        {
+            ClearCameras();
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void AddCamera(Camera camera)
+    {
+        if (camera == null || !camera.isActiveAndEnabled || camera.cullingMask == 0 ||
+            camera.rect.width <= 0f || camera.rect.height <= 0f)
+            return;
+
+        for (int index = 0; index < _cameraCount; index++)
+        {
+            if (Cameras[index] == camera)
+                return;
+        }
+
+        Cameras[_cameraCount++] = camera;
+    }
+
+    private static void RebuildSelection()
+    {
+        for (int cameraIndex = 0; cameraIndex < _cameraCount; cameraIndex++)
+            GeometryUtility.CalculateFrustumPlanes(Cameras[cameraIndex]!, FrustumPlanes[cameraIndex]);
+
+        Candidates.Clear();
+        BaseGameSettingsScriptableObject settings = PlayerManager.Instance.instellingen.Settings;
+        for (int index = 0; index < Lights.Count; index++)
+        {
+            CustomLightState state = Lights[index];
+            BaseState baseState = EvaluateBudgetBaseState(state, settings, true, true, true);
+            if (!state.Light.gameObject.activeInHierarchy ||
+                !baseState.Effective.UnityEnabled || state.Light.intensity <= 0f ||
+                !TryCalculateInfluence(state.Light, out Vector3 center, out float radius))
+                continue;
+
+            var bounds = new Bounds(center, Vector3.one * (radius * 2f));
+            float score = 0f;
+            bool visible = false;
+            for (int cameraIndex = 0; cameraIndex < _cameraCount; cameraIndex++)
+            {
+                if ((state.Light.cullingMask & Cameras[cameraIndex]!.cullingMask) == 0)
+                    continue;
+                if (!GeometryUtility.TestPlanesAABB(FrustumPlanes[cameraIndex], bounds))
+                    continue;
+
+                visible = true;
+                float distanceToVolume = Mathf.Max(
+                    0f,
+                    Vector3.Distance(Cameras[cameraIndex]!.transform.position, center) - radius);
+                score = CustomLightBudgetSelector.MaxScore(
+                    score,
+                    CustomLightBudgetSelector.CalculateInfluenceScore(
+                        state.Light.intensity,
+                        radius,
+                        distanceToVolume));
+            }
+
+            if (!visible)
+                continue;
+
+            Candidates.Add(new CustomLightBudgetCandidate(
+                state.Id,
+                score,
+                true,
+                state.Volumetric != null && baseState.Effective.VolumetricEnabled,
+                baseState.Effective.UnityShadows,
+                state.Light.type == LightType.Point ? PointShadowFaceCost : SpotShadowFaceCost,
+                state.DirectSelected,
+                state.VolumetricSelected,
+                state.ShadowSelected));
+        }
+
+        PerformanceOptions options = PerformanceRuntime.Options;
+        CustomLightBudgetSelector.Select(
+            Candidates,
+            options.MaxCustomDirectLights,
+            options.MaxCustomVolumetricLights,
+            options.CustomLightShadowFaceBudget,
+            DirectSelection,
+            VolumetricSelection,
+            ShadowSelection);
+
+        for (int index = 0; index < Lights.Count; index++)
+        {
+            CustomLightState state = Lights[index];
+            state.DirectSelected = DirectSelection.Contains(state.Id);
+            state.VolumetricSelected = VolumetricSelection.Contains(state.Id);
+            state.ShadowSelected = ShadowSelection.Contains(state.Id);
+            LightingRuntime.SetCustomBudgetState(
+                state.Lod,
+                true,
+                state.DirectSelected,
+                state.VolumetricSelected,
+                state.ShadowSelected);
+        }
+
+        _dirty = false;
+        _lastEvaluationFrame = Time.frameCount;
+    }
+
+    private static bool TryCalculateInfluence(Light light, out Vector3 center, out float radius)
+    {
+        float range = Mathf.Max(0f, light.range);
+        if (range <= 0f)
+        {
+            center = light.transform.position;
+            radius = 0f;
+            return false;
+        }
+
+        if (light.type == LightType.Point)
+        {
+            center = light.transform.position;
+            radius = range;
+            return true;
+        }
+
+        if (light.type != LightType.Spot)
+        {
+            center = light.transform.position;
+            radius = 0f;
+            return false;
+        }
+
+        float halfRange = range * 0.5f;
+        float halfAngleRadians = Mathf.Min(89f, Mathf.Max(0f, light.spotAngle * 0.5f)) * Mathf.Deg2Rad;
+        float coneRadius = Mathf.Tan(halfAngleRadians) * range;
+        center = light.transform.position + light.transform.forward * halfRange;
+        radius = Mathf.Sqrt(halfRange * halfRange + coneRadius * coneRadius);
+        return true;
+    }
+
+    private static void EnforceAll(bool applyBudget)
+    {
+        PlayerManager manager = PlayerManager.Instance;
+        if (manager == null)
+            return;
+
+        BaseGameSettingsScriptableObject settings = manager.instellingen.Settings;
+        for (int index = 0; index < Lights.Count; index++)
+        {
+            CustomLightState state = Lights[index];
+            bool directAllowed = !applyBudget || state.DirectSelected;
+            bool volumetricAllowed = !applyBudget || state.VolumetricSelected;
+            bool shadowAllowed = !applyBudget || state.ShadowSelected;
+            LightingRuntime.SetCustomBudgetState(
+                state.Lod,
+                applyBudget,
+                directAllowed,
+                volumetricAllowed,
+                shadowAllowed);
+
+            if (!applyBudget)
+            {
+                if (PerformanceRuntime.Active && PerformanceRuntime.Options.EnableVolumetricStateSync)
+                    _ = LightingRuntime.SetLightLodState(state.Lod);
+                else
+                    ApplyVanillaState(state, settings);
+                continue;
+            }
+
+            ApplyEffectiveState(state, EvaluateBudgetBaseState(
+                state,
+                settings,
+                directAllowed,
+                volumetricAllowed,
+                shadowAllowed));
+        }
+    }
+
+    private static BaseState EvaluateBudgetBaseState(
+        CustomLightState state,
+        BaseGameSettingsScriptableObject settings,
+        bool directAllowed,
+        bool volumetricAllowed,
+        bool shadowAllowed)
+    {
+        float distance = LightingRuntime.GetPreviousDistance(state.Lod);
+        bool withinDistance = distance < settings.lights_distance_streetlamps;
+        bool withinShadowDistance = distance < settings.lights_shadow_cast_streetlamps_off;
+        LightShadows requestedShadows = GlobalShadowsEnabled(settings) && withinShadowDistance
+            ? settings.lights_shadow_streetlamps
+            : LightShadows.None;
+        EffectiveLightState effective = LightStateEvaluator.Evaluate(new LightStateInputs(
+            settings.lights_toggle_streetlamps,
+            true,
+            withinDistance,
+            true,
+            settings.graphics_volumetric_light,
+            settings.lights_volumetric_streetlamps,
+            !state.Lod.overrideDisableVolumetric,
+            GlobalShadowsEnabled(settings),
+            settings.shadows_volumetric,
+            settings.lights_shadow_volumetric_streetlamps,
+            requestedShadows != LightShadows.None,
+            directAllowed,
+            volumetricAllowed,
+            shadowAllowed));
+        return new BaseState(effective, requestedShadows);
+    }
+
+    private static void ApplyEffectiveState(CustomLightState state, BaseState baseState)
+    {
+        LightingRuntime.SetLightEnabled(state.Light, baseState.Effective.UnityEnabled);
+        LightingRuntime.SetLightShadows(
+            state.Light,
+            baseState.Effective.UnityShadows ? baseState.RequestedShadows : LightShadows.None);
+        SetVolumetricState(
+            state.Volumetric,
+            baseState.Effective.VolumetricEnabled,
+            baseState.Effective.VolumetricShadows);
+    }
+
+    private static void ApplyVanillaState(
+        CustomLightState state,
+        BaseGameSettingsScriptableObject settings)
+    {
+        float distance = LightingRuntime.GetPreviousDistance(state.Lod);
+        bool unityEnabled = settings.lights_toggle_streetlamps &&
+                            distance < settings.lights_distance_streetlamps;
+        LightShadows shadows = unityEnabled && distance < settings.lights_shadow_cast_streetlamps_off
+            ? settings.lights_shadow_streetlamps
+            : LightShadows.None;
+        bool volumetricEnabled = settings.lights_volumetric_streetlamps &&
+                                 !state.Lod.overrideDisableVolumetric;
+        bool volumetricShadows = volumetricEnabled &&
+                                 settings.shadows_volumetric &&
+                                 settings.lights_shadow_volumetric_streetlamps;
+        LightingRuntime.SetLightEnabled(state.Light, unityEnabled);
+        LightingRuntime.SetLightShadows(state.Light, shadows);
+        SetVolumetricState(state.Volumetric, volumetricEnabled, volumetricShadows);
+    }
+
+    private static void SetVolumetricState(
+        HxVolumetricLight? volumetric,
+        bool enabled,
+        bool shadows)
+    {
+        if (volumetric == null)
+            return;
+        if (volumetric.enabled != enabled)
+            volumetric.enabled = enabled;
+        if (volumetric.Shadows != shadows)
+            volumetric.Shadows = shadows;
+        if (volumetric.ShadowCasting != shadows)
+            volumetric.ShadowCasting = shadows;
+    }
+
+    private static void RestoreAll()
+    {
+        _budgetActive = false;
+        for (int index = 0; index < Lights.Count; index++)
+        {
+            CustomLightState state = Lights[index];
+            state.DirectSelected = false;
+            state.VolumetricSelected = false;
+            state.ShadowSelected = false;
+            LightingRuntime.SetCustomBudgetState(state.Lod, false, true, true, true);
+        }
+        EnforceAll(false);
+        DirectSelection.Clear();
+        VolumetricSelection.Clear();
+        ShadowSelection.Clear();
+        ClearCameras();
+        _dirty = true;
+        _lastEvaluationFrame = int.MinValue;
+    }
+
+    private static void PruneDestroyed()
+    {
+        for (int index = Lights.Count - 1; index >= 0; index--)
+        {
+            CustomLightState state = Lights[index];
+            if (state.CustomLight != null && state.Lod != null && state.Light != null)
+                continue;
+            Lights.RemoveAt(index);
+            LightsById.Remove(state.Id);
+            DirectSelection.Remove(state.Id);
+            VolumetricSelection.Remove(state.Id);
+            ShadowSelection.Remove(state.Id);
+        }
+    }
+
+    private static void ClearCameras()
+    {
+        for (int index = 0; index < Cameras.Length; index++)
+            Cameras[index] = null;
+        _cameraCount = 0;
+    }
+
+    private static bool GlobalShadowsEnabled(BaseGameSettingsScriptableObject settings)
+        => (int)settings.shadow_quality != 0;
+}

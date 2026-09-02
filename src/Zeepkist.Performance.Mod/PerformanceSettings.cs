@@ -80,6 +80,10 @@ internal sealed class PerformanceSettingsDrawer : IZeepSettingsDrawer
         Bool(gui, "Suspend inactive volumetric lights", "Remove inactive Hx lights from global sets and octrees.", () => options.EnableInactiveVolumetricLightSuspension, value => options.EnableInactiveVolumetricLightSuspension = value, true);
         Bool(gui, "Suspend idle lamp watchers", "Disable scale polling on lamps that do not scale.", () => options.EnableIdleLampWatcherSuspension, value => options.EnableIdleLampWatcherSuspension = value, true);
         Bool(gui, "Logic-light change detection", "Skip unchanged logic-lamp native property writes.", () => options.EnableLogicLightChangeDetection, value => options.EnableLogicLightChangeDetection = value, true);
+        Bool(gui, "Custom-light visibility budget", "Limit visible custom point and spot light rendering. Photo mode bypasses this budget.", () => options.EnableCustomLightBudget, value => options.EnableCustomLightBudget = value, true);
+        Int(gui, "Max direct custom lights", "Maximum custom Unity lights affecting gameplay and editor cameras. Zero keeps only emissive meshes.", () => options.MaxCustomDirectLights, value => options.MaxCustomDirectLights = value, 48, 0, 256);
+        Int(gui, "Max volumetric custom lights", "Maximum selected custom lights registered with Hx volumetric rendering.", () => options.MaxCustomVolumetricLights, value => options.MaxCustomVolumetricLights = value, 12, 0, 128);
+        Int(gui, "Custom-light shadow faces", "Shadow-map budget: spot lights cost one face; point lights cost six.", () => options.CustomLightShadowFaceBudget, value => options.CustomLightShadowFaceBudget = value, 12, 0, 384);
 
         Header(gui, "Reflections");
         Bool(gui, "Reflection state guards", "Skip duplicate position and unfinished render requests.", () => options.EnableReflectionStateGuards, value => options.EnableReflectionStateGuards = value, true);

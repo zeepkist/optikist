@@ -13,7 +13,10 @@ public readonly struct LightStateInputs
         bool globalShadows,
         bool globalVolumetricShadows,
         bool categoryVolumetricShadows,
-        bool unityShadows)
+        bool unityShadows,
+        bool directBudgetAllowed = true,
+        bool volumetricBudgetAllowed = true,
+        bool shadowBudgetAllowed = true)
     {
         CategoryEnabled = categoryEnabled;
         OnlinePlayerAllowed = onlinePlayerAllowed;
@@ -26,6 +29,9 @@ public readonly struct LightStateInputs
         GlobalVolumetricShadows = globalVolumetricShadows;
         CategoryVolumetricShadows = categoryVolumetricShadows;
         UnityShadows = unityShadows;
+        DirectBudgetAllowed = directBudgetAllowed;
+        VolumetricBudgetAllowed = volumetricBudgetAllowed;
+        ShadowBudgetAllowed = shadowBudgetAllowed;
     }
 
     public bool CategoryEnabled { get; }
@@ -39,18 +45,27 @@ public readonly struct LightStateInputs
     public bool GlobalVolumetricShadows { get; }
     public bool CategoryVolumetricShadows { get; }
     public bool UnityShadows { get; }
+    public bool DirectBudgetAllowed { get; }
+    public bool VolumetricBudgetAllowed { get; }
+    public bool ShadowBudgetAllowed { get; }
 }
 
 public readonly struct EffectiveLightState
 {
-    public EffectiveLightState(bool unityEnabled, bool volumetricEnabled, bool volumetricShadows)
+    public EffectiveLightState(
+        bool unityEnabled,
+        bool unityShadows,
+        bool volumetricEnabled,
+        bool volumetricShadows)
     {
         UnityEnabled = unityEnabled;
+        UnityShadows = unityShadows;
         VolumetricEnabled = volumetricEnabled;
         VolumetricShadows = volumetricShadows;
     }
 
     public bool UnityEnabled { get; }
+    public bool UnityShadows { get; }
     public bool VolumetricEnabled { get; }
     public bool VolumetricShadows { get; }
 }
@@ -62,16 +77,21 @@ public static class LightStateEvaluator
         bool unity = input.CategoryEnabled &&
                      input.OnlinePlayerAllowed &&
                      input.WithinDistance &&
-                     input.LogicEnabled;
+                     input.LogicEnabled &&
+                     input.DirectBudgetAllowed;
+        bool unityShadows = unity &&
+                            input.GlobalShadows &&
+                            input.UnityShadows &&
+                            input.ShadowBudgetAllowed;
         bool volumetric = unity &&
                           input.GlobalVolumetrics &&
                           input.CategoryVolumetrics &&
-                          input.BlockAllowsVolumetrics;
+                          input.BlockAllowsVolumetrics &&
+                          input.VolumetricBudgetAllowed;
         bool volumetricShadows = volumetric &&
-                                 input.GlobalShadows &&
                                  input.GlobalVolumetricShadows &&
                                  input.CategoryVolumetricShadows &&
-                                 input.UnityShadows;
-        return new EffectiveLightState(unity, volumetric, volumetricShadows);
+                                 unityShadows;
+        return new EffectiveLightState(unity, unityShadows, volumetric, volumetricShadows);
     }
 }

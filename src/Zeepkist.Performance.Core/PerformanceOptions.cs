@@ -21,6 +21,10 @@ public sealed class PerformanceOptions
     public bool EnableInactiveVolumetricLightSuspension = true;
     public bool EnableIdleLampWatcherSuspension = true;
     public bool EnableLogicLightChangeDetection = true;
+    public bool EnableCustomLightBudget = true;
+    public int MaxCustomDirectLights = 48;
+    public int MaxCustomVolumetricLights = 12;
+    public int CustomLightShadowFaceBudget = 12;
 
     public bool EnableReflectionStateGuards = true;
     public bool EnableOwnedCubemapCleanup = true;
@@ -46,6 +50,9 @@ public sealed class PerformanceOptions
         RealtimeProbeUpdatesPerSecond = Clamp(RealtimeProbeUpdatesPerSecond, 1, 60);
         RealtimeProbeMovementThreshold = Clamp(RealtimeProbeMovementThreshold, 0.05f, 100f);
         LightLodIntervalFrames = Clamp(LightLodIntervalFrames, 2, 16);
+        MaxCustomDirectLights = Clamp(MaxCustomDirectLights, 0, 256);
+        MaxCustomVolumetricLights = Clamp(MaxCustomVolumetricLights, 0, 128);
+        CustomLightShadowFaceBudget = Clamp(CustomLightShadowFaceBudget, 0, 384);
 
         if (!IsSupportedCubemapResolution(ReflectedSkyCubemapResolution))
             ReflectedSkyCubemapResolution = 2048;

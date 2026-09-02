@@ -20,6 +20,10 @@ internal static class LightingRuntime
         public bool OriginalVolumetricShadows;
         public bool OriginalVolumetricShadowCasting;
         public bool LogicEnabled = true;
+        public bool CustomBudgetActive;
+        public bool DirectBudgetAllowed = true;
+        public bool VolumetricBudgetAllowed = true;
+        public bool ShadowBudgetAllowed = true;
         public int Phase;
     }
 
@@ -47,6 +51,8 @@ internal static class LightingRuntime
 
     private static readonly ConditionalWeakTable<LightLOD, LightLodState> LightStates =
         new ConditionalWeakTable<LightLOD, LightLodState>();
+    private static readonly ConditionalWeakTable<Light, LightLodState> LightStatesByLight =
+        new ConditionalWeakTable<Light, LightLodState>();
     private static readonly ConditionalWeakTable<HXVolumetricListenToSettings, CameraState> CameraStates =
         new ConditionalWeakTable<HXVolumetricListenToSettings, CameraState>();
     private static readonly ConditionalWeakTable<LampBrightness, LampState> LampStates =
@@ -80,6 +86,7 @@ internal static class LightingRuntime
             out bool categoryEnabled,
             out bool onlineAllowed,
             out float distance,
+            out float shadowDistance,
             out LightShadows shadows,
             out bool categoryVolumetrics,
             out bool categoryVolumetricShadows,
@@ -90,9 +97,13 @@ internal static class LightingRuntime
         CheckDistanceField.SetValue(lod, checksDistance);
         TurnOffDistanceField.SetValue(lod, distance);
 
-        LightShadows effectiveShadows = GlobalShadowsEnabled(settings) ? shadows : LightShadows.None;
+        float previousDistance = (float)PreviousDistanceField.GetValue(lod);
+        LightShadows effectiveShadows = GlobalShadowsEnabled(settings) &&
+                                        (!checksDistance || previousDistance < shadowDistance)
+            ? shadows
+            : LightShadows.None;
         bool withinDistance = !checksDistance ||
-                              (float)PreviousDistanceField.GetValue(lod) < distance;
+                              previousDistance < distance;
         EffectiveLightState effective = EvaluateEffectiveState(
             lod,
             state,
@@ -106,7 +117,9 @@ internal static class LightingRuntime
 
         if (lod.thisLightType != LightLOD.LightLODEnumThing.Directional)
             SetLightEnabled(state.Light, effective.UnityEnabled);
-        SetLightShadows(state.Light, effectiveShadows);
+        SetLightShadows(
+            state.Light,
+            effective.UnityShadows ? effectiveShadows : LightShadows.None);
         SyncVolumetric(state, settings, lod, categoryVolumetrics, effective);
         return false;
     }
@@ -122,21 +135,32 @@ internal static class LightingRuntime
             settings,
             out bool categoryEnabled,
             out bool onlineAllowed,
-            out _,
-            out _,
+            out float distance,
+            out float shadowDistance,
+            out LightShadows shadows,
             out bool volumetrics,
             out bool volumetricShadows,
             out bool checksDistance);
+        float previousDistance = (float)PreviousDistanceField.GetValue(lod);
+        LightShadows effectiveShadows = GlobalShadowsEnabled(settings) &&
+                                        (!checksDistance || previousDistance < shadowDistance)
+            ? shadows
+            : LightShadows.None;
         EffectiveLightState effective = EvaluateEffectiveState(
             lod,
             state,
             settings,
             categoryEnabled,
             onlineAllowed,
-            !checksDistance || state.Light.enabled,
+            !checksDistance || previousDistance < distance,
             volumetrics,
             volumetricShadows,
-            state.Light.shadows != LightShadows.None);
+            effectiveShadows != LightShadows.None);
+        if (lod.thisLightType != LightLOD.LightLODEnumThing.Directional)
+            SetLightEnabled(state.Light, effective.UnityEnabled);
+        SetLightShadows(
+            state.Light,
+            effective.UnityShadows ? effectiveShadows : LightShadows.None);
         SyncVolumetric(state, settings, lod, volumetrics, effective);
     }
 
@@ -166,6 +190,23 @@ internal static class LightingRuntime
         LightLodState state = GetLightState(lod);
         state.LogicEnabled = enabled;
     }
+
+    public static void SetCustomBudgetState(
+        LightLOD lod,
+        bool active,
+        bool directAllowed,
+        bool volumetricAllowed,
+        bool shadowAllowed)
+    {
+        LightLodState state = GetLightState(lod);
+        state.CustomBudgetActive = active;
+        state.DirectBudgetAllowed = directAllowed;
+        state.VolumetricBudgetAllowed = volumetricAllowed;
+        state.ShadowBudgetAllowed = shadowAllowed;
+    }
+
+    public static float GetPreviousDistance(LightLOD lod)
+        => (float)PreviousDistanceField.GetValue(lod);
 
     public static bool UpdateHxCamera(HXVolumetricListenToSettings listener)
     {
@@ -264,12 +305,19 @@ internal static class LightingRuntime
 
     public static void SetLightEnabled(Light light, bool enabled)
     {
+        if (light != null && LightStatesByLight.TryGetValue(light, out LightLodState state) &&
+            state.CustomBudgetActive)
+            enabled &= state.DirectBudgetAllowed;
         if (light != null && light.enabled != enabled)
             light.enabled = enabled;
     }
 
     public static void SetLightShadows(Light light, LightShadows shadows)
     {
+        if (light != null && LightStatesByLight.TryGetValue(light, out LightLodState state) &&
+            state.CustomBudgetActive &&
+            (!state.DirectBudgetAllowed || !state.ShadowBudgetAllowed))
+            shadows = LightShadows.None;
         if (light != null && light.shadows != shadows)
             light.shadows = shadows;
     }
@@ -284,6 +332,8 @@ internal static class LightingRuntime
         state.Volumetric = lod.GetComponent<HxVolumetricLight>();
         state.OriginalLightEnabled = state.Light != null && state.Light.enabled;
         state.OriginalLightShadows = state.Light != null ? state.Light.shadows : LightShadows.None;
+        if (state.Light != null && !LightStatesByLight.TryGetValue(state.Light, out _))
+            LightStatesByLight.Add(state.Light, state);
         if (state.Volumetric != null)
         {
             state.OriginalVolumetricEnabled = state.Volumetric.enabled;
@@ -308,7 +358,8 @@ internal static class LightingRuntime
 
         bool enabled = effective.VolumetricEnabled;
         bool shadows = effective.VolumetricShadows;
-        if (!PerformanceRuntime.Options.EnableInactiveVolumetricLightSuspension)
+        if (!PerformanceRuntime.Options.EnableInactiveVolumetricLightSuspension &&
+            !state.CustomBudgetActive)
         {
             enabled = settings.graphics_volumetric_light &&
                       categoryVolumetrics &&
@@ -346,7 +397,10 @@ internal static class LightingRuntime
             GlobalShadowsEnabled(settings),
             settings.shadows_volumetric,
             categoryVolumetricShadows,
-            unityShadows));
+            unityShadows,
+            !state.CustomBudgetActive || state.DirectBudgetAllowed,
+            !state.CustomBudgetActive || state.VolumetricBudgetAllowed,
+            !state.CustomBudgetActive || state.ShadowBudgetAllowed));
 
     private static void SyncDirectionalSun()
     {
@@ -397,6 +451,7 @@ internal static class LightingRuntime
         out bool enabled,
         out bool onlineAllowed,
         out float distance,
+        out float shadowDistance,
         out LightShadows shadows,
         out bool volumetrics,
         out bool volumetricShadows,
@@ -409,6 +464,7 @@ internal static class LightingRuntime
             case LightLOD.LightLODEnumThing.Directional:
                 enabled = true;
                 distance = float.PositiveInfinity;
+                shadowDistance = float.PositiveInfinity;
                 shadows = settings.lights_shadow_directional;
                 volumetrics = settings.lights_volumetric_direction;
                 volumetricShadows = settings.lights_shadow_volumetric_direction;
@@ -416,6 +472,7 @@ internal static class LightingRuntime
             case LightLOD.LightLODEnumThing.Streetlamp:
                 enabled = settings.lights_toggle_streetlamps;
                 distance = settings.lights_distance_streetlamps;
+                shadowDistance = settings.lights_shadow_cast_streetlamps_off;
                 shadows = settings.lights_shadow_streetlamps;
                 volumetrics = settings.lights_volumetric_streetlamps;
                 volumetricShadows = settings.lights_shadow_volumetric_streetlamps;
@@ -424,6 +481,7 @@ internal static class LightingRuntime
                 enabled = settings.lights_toggle_zeepkists;
                 onlineAllowed = !lod.isOnlinePlayer || !PlayerManager.Instance.instellingen.Settings.online_disable_zeepkist_lights;
                 distance = settings.lights_distance_zeepkists;
+                shadowDistance = settings.lights_shadow_cast_zeepkists_off;
                 shadows = settings.lights_shadow_zeepkists;
                 volumetrics = settings.lights_volumetric_zeepkist;
                 volumetricShadows = settings.lights_shadow_volumetric_zeepkists;
@@ -431,6 +489,7 @@ internal static class LightingRuntime
             case LightLOD.LightLODEnumThing.StaticDetail:
                 enabled = settings.lights_toggle_details_static;
                 distance = settings.lights_distance_details_static;
+                shadowDistance = settings.lights_shadow_cast_details_static_off;
                 shadows = settings.lights_shadow_details_static;
                 volumetrics = settings.lights_volumetric_details_static;
                 volumetricShadows = settings.lights_shadow_volumetric_details_static;
@@ -438,6 +497,7 @@ internal static class LightingRuntime
             default:
                 enabled = settings.lights_toggle_details_dynamic;
                 distance = settings.lights_distance_details_dynamic;
+                shadowDistance = settings.lights_shadow_cast_details_dynamic_off;
                 shadows = settings.lights_shadow_details_dynamic;
                 volumetrics = settings.lights_volumetric_details_dynamic;
                 volumetricShadows = settings.lights_shadow_volumetric_details_dynamic;
@@ -589,6 +649,8 @@ internal static class LogicLightRuntime
 
 internal static class LightingPatches
 {
+    public static void CustomLightAwakePostfix(BlockEdit_CustomLight __instance)
+        => CustomLightBudgetRuntime.Register(__instance);
     public static bool SetVolumetricsPrefix(LightLOD __instance) => LightingRuntime.SetLightLodState(__instance);
     public static bool LightUpdatePrefix(LightLOD __instance) => LightingRuntime.BeforeLightLodUpdate(__instance);
     public static void LightUpdatePostfix(LightLOD __instance) => LightingRuntime.AfterLightLodUpdate(__instance);

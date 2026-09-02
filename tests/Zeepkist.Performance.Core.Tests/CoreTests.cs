@@ -18,6 +18,9 @@ public sealed class CoreTests
             RealtimeProbeUpdatesPerSecond = 0,
             RealtimeProbeMovementThreshold = 1000f,
             ReflectedSkyCubemapResolution = 1000,
+            MaxCustomDirectLights = -1,
+            MaxCustomVolumetricLights = 999,
+            CustomLightShadowFaceBudget = 999,
         };
 
         options.Normalize();
@@ -27,6 +30,9 @@ public sealed class CoreTests
         Assert.Equal(1, options.RealtimeProbeUpdatesPerSecond);
         Assert.Equal(100f, options.RealtimeProbeMovementThreshold);
         Assert.Equal(2048, options.ReflectedSkyCubemapResolution);
+        Assert.Equal(0, options.MaxCustomDirectLights);
+        Assert.Equal(128, options.MaxCustomVolumetricLights);
+        Assert.Equal(384, options.CustomLightShadowFaceBudget);
         Assert.True(PerformanceOptions.IsSupportedCubemapResolution(256));
         Assert.True(PerformanceOptions.IsSupportedCubemapResolution(2048));
         Assert.False(PerformanceOptions.IsSupportedCubemapResolution(128));
@@ -118,6 +124,149 @@ public sealed class CoreTests
         Assert.Equal(expectedVolumeShadows, result.VolumetricShadows);
     }
 
+    [Theory]
+    [InlineData(true, true, true, true, true, true, true)]
+    [InlineData(false, true, true, false, false, false, false)]
+    [InlineData(true, false, true, true, true, false, false)]
+    [InlineData(true, true, false, true, false, true, false)]
+    public void EffectiveLightStateAppliesIndependentBudgetPermits(
+        bool directBudget,
+        bool volumetricBudget,
+        bool shadowBudget,
+        bool expectedUnity,
+        bool expectedUnityShadows,
+        bool expectedVolumetric,
+        bool expectedVolumetricShadows)
+    {
+        EffectiveLightState result = LightStateEvaluator.Evaluate(new LightStateInputs(
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            directBudget,
+            volumetricBudget,
+            shadowBudget));
+
+        Assert.Equal(expectedUnity, result.UnityEnabled);
+        Assert.Equal(expectedUnityShadows, result.UnityShadows);
+        Assert.Equal(expectedVolumetric, result.VolumetricEnabled);
+        Assert.Equal(expectedVolumetricShadows, result.VolumetricShadows);
+    }
+
+    [Fact]
+    public void CustomLightSelectorEnforcesDirectAndVolumetricCaps()
+    {
+        var candidates = Enumerable.Range(1, 64)
+            .Select(id => Candidate(id, 1000f - id))
+            .ToList();
+        var direct = new HashSet<int>();
+        var volumetric = new HashSet<int>();
+        var shadows = new HashSet<int>();
+
+        CustomLightBudgetSelector.Select(candidates, 48, 12, 0, direct, volumetric, shadows);
+
+        Assert.Equal(48, direct.Count);
+        Assert.Equal(12, volumetric.Count);
+        Assert.Empty(shadows);
+        Assert.All(volumetric, id => Assert.Contains(id, direct));
+        Assert.Equal(Enumerable.Range(1, 48), direct.OrderBy(id => id));
+        Assert.Equal(Enumerable.Range(1, 12), volumetric.OrderBy(id => id));
+    }
+
+    [Fact]
+    public void CustomLightSelectorExcludesIneligibleCandidatesAndSupportsZeroCaps()
+    {
+        var candidates = new List<CustomLightBudgetCandidate>
+        {
+            Candidate(1, 100f, directEligible: false),
+            Candidate(2, 90f),
+        };
+        var direct = new HashSet<int>();
+        var volumetric = new HashSet<int>();
+        var shadows = new HashSet<int>();
+
+        CustomLightBudgetSelector.Select(candidates, 1, 1, 1, direct, volumetric, shadows);
+        Assert.DoesNotContain(1, direct);
+        Assert.Contains(2, direct);
+
+        CustomLightBudgetSelector.Select(candidates, 0, 0, 0, direct, volumetric, shadows);
+        Assert.Empty(direct);
+        Assert.Empty(volumetric);
+        Assert.Empty(shadows);
+    }
+
+    [Fact]
+    public void CustomLightSelectorUsesStableIdForEqualScores()
+    {
+        var candidates = new List<CustomLightBudgetCandidate>
+        {
+            Candidate(9, 100f),
+            Candidate(3, 100f),
+        };
+        var direct = new HashSet<int>();
+        var volumetric = new HashSet<int>();
+        var shadows = new HashSet<int>();
+
+        CustomLightBudgetSelector.Select(candidates, 1, 0, 0, direct, volumetric, shadows);
+
+        Assert.Equal(new[] { 3 }, direct);
+    }
+
+    [Fact]
+    public void CustomLightSelectorRetentionRequiresFifteenPercentReplacementMargin()
+    {
+        var candidates = new List<CustomLightBudgetCandidate>
+        {
+            Candidate(1, 100f),
+            Candidate(2, 90f, retainDirect: true),
+        };
+        var direct = new HashSet<int>();
+        var volumetric = new HashSet<int>();
+        var shadows = new HashSet<int>();
+
+        CustomLightBudgetSelector.Select(candidates, 1, 0, 0, direct, volumetric, shadows);
+
+        Assert.Equal(new[] { 2 }, direct);
+    }
+
+    [Fact]
+    public void CustomLightSelectorAccountsForPointAndSpotShadowFaces()
+    {
+        var candidates = new List<CustomLightBudgetCandidate>
+        {
+            Candidate(1, 100f, shadowFaceCost: 6),
+            Candidate(2, 90f, shadowFaceCost: 6),
+            Candidate(3, 80f, shadowFaceCost: 1),
+            Candidate(4, 70f, shadowFaceCost: 1),
+        };
+        var direct = new HashSet<int>();
+        var volumetric = new HashSet<int>();
+        var shadows = new HashSet<int>();
+
+        CustomLightBudgetSelector.Select(candidates, 4, 0, 7, direct, volumetric, shadows);
+
+        Assert.Equal(new[] { 1, 3 }, shadows.OrderBy(id => id));
+        Assert.Equal(7, candidates.Where(candidate => shadows.Contains(candidate.Id)).Sum(candidate => candidate.ShadowFaceCost));
+    }
+
+    [Fact]
+    public void CustomLightInfluenceUsesMaximumCameraScore()
+    {
+        float distantCamera = CustomLightBudgetSelector.CalculateInfluenceScore(1f, 10f, 20f);
+        float nearCamera = CustomLightBudgetSelector.CalculateInfluenceScore(1f, 10f, 5f);
+
+        Assert.Equal(0.25f, distantCamera);
+        Assert.Equal(4f, nearCamera);
+        Assert.Equal(nearCamera, CustomLightBudgetSelector.MaxScore(distantCamera, nearCamera));
+    }
+
     [Fact]
     public void LogicLightChangeDetectionIsFieldSpecific()
     {
@@ -183,4 +332,25 @@ public sealed class CoreTests
         values.Add(line);
         return values.ToArray();
     }
+
+    private static CustomLightBudgetCandidate Candidate(
+        int id,
+        float score,
+        bool directEligible = true,
+        bool volumetricEligible = true,
+        bool shadowEligible = true,
+        int shadowFaceCost = 1,
+        bool retainDirect = false,
+        bool retainVolumetric = false,
+        bool retainShadow = false)
+        => new CustomLightBudgetCandidate(
+            id,
+            score,
+            directEligible,
+            volumetricEligible,
+            shadowEligible,
+            shadowFaceCost,
+            retainDirect,
+            retainVolumetric,
+            retainShadow);
 }

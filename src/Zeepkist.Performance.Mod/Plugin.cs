@@ -13,7 +13,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance";
     public const string PluginName = "ZeepCentraal Zeepkist Performance";
-    public const string PluginVersion = "1.0.0";
+    public const string PluginVersion = "1.1.0";
 
     private Harmony? _harmony;
     private PerformanceSettings? _settings;
@@ -35,6 +35,8 @@ public sealed class Plugin : BaseUnityPlugin
     }
 
     private void Update() => PerformanceRuntime.Tick();
+
+    private void LateUpdate() => PerformanceRuntime.LateTick();
 
     private static void OnSceneUnloaded(Scene scene) => PerformanceRuntime.SceneUnloaded(scene);
 
@@ -76,10 +78,13 @@ internal static class PerformanceRuntime
         ReflectionRuntime.Tick();
     }
 
+    public static void LateTick() => CustomLightBudgetRuntime.LateTick();
+
     public static void OnOptionsChanged()
     {
         Options.Normalize();
         GhostRuntime.OnOptionsChanged();
+        CustomLightBudgetRuntime.OnOptionsChanged();
         LightingRuntime.OnOptionsChanged();
         ReflectionRuntime.OnOptionsChanged();
     }
@@ -87,12 +92,14 @@ internal static class PerformanceRuntime
     public static void SceneUnloaded(Scene scene)
     {
         ReflectionRuntime.SceneUnloaded();
+        CustomLightBudgetRuntime.SceneUnloaded();
         GhostRuntime.PruneDestroyed();
         LightingRuntime.PruneDestroyed();
     }
 
     public static void Shutdown()
     {
+        CustomLightBudgetRuntime.Shutdown();
         LoadingRuntime.Shutdown();
         GhostRuntime.Shutdown();
         LightingRuntime.Shutdown();
@@ -104,6 +111,8 @@ internal static class PerformanceRuntime
         => $"Performance mod loaded. Loading budget={Options.LevelLoadBudgetMs} ms; " +
            $"metadata cache={OnOff(Options.EnableMetadataCache)}; ghost pooling={OnOff(Options.EnableInterpolationPooling)}; " +
            $"volumetric sync={OnOff(Options.EnableVolumetricStateSync)}; " +
+           $"custom lights={OnOff(Options.EnableCustomLightBudget)} " +
+           $"({Options.MaxCustomDirectLights}/{Options.MaxCustomVolumetricLights}/{Options.CustomLightShadowFaceBudget}); " +
            $"realtime probe throttle={OnOff(Options.EnableRealtimeProbeThrottling)} (experimental).";
 
     private static string OnOff(bool value) => value ? "on" : "off";

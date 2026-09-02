@@ -1,8 +1,8 @@
 # Zeepkist Performance Mod
 
 BepInEx 5 / ZeepSDK plugin for Zeepkist V18. Reduces avoidable CPU work, managed allocations,
-physics simulation, level-list parsing, and reflection/volumetric resource retention while preserving
-vanilla output by default.
+physics simulation, level-list parsing, and reflection/volumetric resource retention. Most defaults
+preserve vanilla output; custom-light budgets deliberately bound excessive light rendering.
 
 ## Requirements
 
@@ -32,10 +32,18 @@ fallback.
 - Non-scaling `LampBrightness.Update` callbacks disabled while skybox event updates remain active.
 - Logic lamps skip unchanged range, angle, color, intensity, type, and volumetric writes; noisy
   50 Hz angle logging is removed.
+- Custom point/spot lights use camera-aware budgets: 48 direct lights, 12 Hx volumetric lights, and
+  12 shadow-map faces by default. Point shadows cost six faces; spot shadows cost one.
 - Reflection position/render guards and scene-owned runtime sky-cubemap cleanup.
 
 No network packet, send-rate, level serialization, block data, material emission, racer visibility,
 or enabled gameplay physics behavior is changed.
+
+Custom-light budgets apply in gameplay, split-screen, `LevelEditor2`, and `WorkshopEditor`. Lights
+are ranked by visible influence across active cameras with retention hysteresis to reduce popping.
+Photo mode and other scenes bypass budgets. Lamp mesh emission remains visible when its direct light,
+volumetrics, or shadows exceed budget. Disable **Custom-light visibility budget** for vanilla light
+counts.
 
 ## Experimental options
 

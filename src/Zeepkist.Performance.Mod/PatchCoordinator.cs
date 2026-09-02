@@ -58,6 +58,8 @@ internal static class PatchCoordinator
 
         Patch(harmony, logger, "effective light state", typeof(LightLOD), nameof(LightLOD.SetVolumetricsEnabledDisabled),
             Type.EmptyTypes, prefix: Method(typeof(LightingPatches), nameof(LightingPatches.SetVolumetricsPrefix)));
+        Patch(harmony, logger, "custom light budget registration", typeof(BlockEdit_CustomLight), "Awake",
+            Type.EmptyTypes, postfix: Method(typeof(LightingPatches), nameof(LightingPatches.CustomLightAwakePostfix)));
         Patch(harmony, logger, "light LOD guards", typeof(LightLOD), "Update",
             Type.EmptyTypes,
             prefix: Method(typeof(LightingPatches), nameof(LightingPatches.LightUpdatePrefix)),
