@@ -10,9 +10,9 @@ preserve vanilla output; custom-light budgets deliberately bound excessive light
 - BepInEx 5.4.21
 - ZeepSDK 2.6.1 or newer
 
-ZeepSDK is a hard runtime dependency. Settings use ZeepSDK's in-game mod-settings drawer and
-`StorageApi` persistence only. Plugin creates no BepInEx config entries and has no secondary config
-fallback.
+ZeepSDK is a hard runtime dependency. Settings use BepInEx `ConfigEntry<T>` values as their sole
+persistence source and ZeepSDK's in-game mod-settings tabs for display, matching GTR. No secondary
+JSON settings store or fallback exists.
 
 ## Default optimizations
 
@@ -63,7 +63,11 @@ quality/memory tradeoff. Each halving reduces raw RGBA cubemap face payload by f
 ## Settings and local data
 
 Open ZeepSDK's in-game mod settings panel and select **ZeepCentraal Zeepkist Performance**.
-Settings persist through ZeepSDK under its per-mod storage directory.
+Settings persist in:
+
+```text
+BepInEx\config\zeepcentraal.zeepkist.performance.cfg
+```
 
 Level metadata cache:
 
@@ -114,4 +118,4 @@ Delete:
 <Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\ZeepCentraal.ZeepkistPerformance.dll
 ```
 
-Optionally delete ZeepSDK's stored settings and metadata cache. No game files are modified.
+Optionally delete BepInEx config and metadata cache files. No game files are modified.

@@ -3,7 +3,6 @@ using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine.SceneManagement;
-using ZeepSDK.Settings;
 
 namespace ZeepCentraal.ZeepkistPerformance;
 
@@ -13,24 +12,22 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance";
     public const string PluginName = "ZeepCentraal Zeepkist Performance";
-    public const string PluginVersion = "1.1.0";
+    public const string PluginVersion = "1.1.1";
 
     private Harmony? _harmony;
-    private PerformanceSettings? _settings;
+    private PerformanceConfigService? _configService;
 
     private void Awake()
     {
-        _settings = new PerformanceSettings(this);
-        PerformanceRuntime.Initialize(Logger, _settings.Options);
-        _settings.Changed += PerformanceRuntime.OnOptionsChanged;
-        SettingsApi.RegisterModSettingsDrawers(this, _ => new[] { _settings.CreateDrawer() });
-        SettingsApi.ModSettingsWindowClosed += _settings.Save;
+        _configService = new PerformanceConfigService(Config, this);
+        PerformanceRuntime.Initialize(Logger, _configService.Options);
+        _configService.Changed += PerformanceRuntime.OnOptionsChanged;
 
         _harmony = new Harmony(PluginGuid);
         PatchCoordinator.Apply(_harmony, Logger);
         SceneManager.sceneUnloaded += OnSceneUnloaded;
 
-        if (_settings.Options.LogStartupSummary)
+        if (_configService.Options.LogStartupSummary)
             Logger.LogInfo(PerformanceRuntime.CreateStartupSummary());
     }
 
@@ -43,15 +40,12 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnDestroy()
     {
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
-        if (_settings != null)
-        {
-            SettingsApi.ModSettingsWindowClosed -= _settings.Save;
-            _settings.Changed -= PerformanceRuntime.OnOptionsChanged;
-        }
+        if (_configService != null)
+            _configService.Changed -= PerformanceRuntime.OnOptionsChanged;
 
         _harmony?.UnpatchSelf();
         PerformanceRuntime.Shutdown();
-        _settings?.Dispose();
+        _configService?.Dispose();
     }
 }
 
