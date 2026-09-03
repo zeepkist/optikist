@@ -1,0 +1,73 @@
+Shader "ZeepCentraal/DXR/Capture"
+{
+    Properties
+    {
+        _BaseColor ("Base Color", Color) = (1,1,1,1)
+        _MainTex ("Base Texture", 2D) = "white" {}
+        _EmissionColor ("Emission", Color) = (0,0,0,0)
+        _Metallic ("Metallic", Range(0,1)) = 0
+        _Smoothness ("Smoothness", Range(0,1)) = 0.5
+    }
+
+    SubShader
+    {
+        Pass
+        {
+            Name "ZeepCentraalDxrCapture"
+            Tags { "LightMode" = "RayTracing" }
+
+            HLSLPROGRAM
+            #pragma raytracing dxr_capture
+            #include "UnityRayTracingMeshUtils.cginc"
+
+            Texture2D<float4> _MainTex;
+            SamplerState sampler_MainTex;
+            float4 _MainTex_ST;
+            float4 _BaseColor;
+            float4 _EmissionColor;
+            float _Metallic;
+            float _Smoothness;
+
+            struct ReflectionPayload
+            {
+                float3 color;
+                float hitDistance;
+                float hitKind;
+            };
+
+            struct AttributeData
+            {
+                float2 barycentrics;
+            };
+
+            [shader("closesthit")]
+            void DxrReflectionClosestHit(
+                inout ReflectionPayload payload : SV_RayPayload,
+                AttributeData attributes : SV_IntersectionAttributes)
+            {
+                uint3 indices = UnityRayTracingFetchTriangleIndices(PrimitiveIndex());
+                float2 uv0 = UnityRayTracingFetchVertexAttribute2(indices.x, kVertexAttributeTexCoord0);
+                float2 uv1 = UnityRayTracingFetchVertexAttribute2(indices.y, kVertexAttributeTexCoord0);
+                float2 uv2 = UnityRayTracingFetchVertexAttribute2(indices.z, kVertexAttributeTexCoord0);
+                float3 barycentrics = float3(
+                    1.0 - attributes.barycentrics.x - attributes.barycentrics.y,
+                    attributes.barycentrics.x,
+                    attributes.barycentrics.y);
+                float2 uv = ((uv0 * barycentrics.x) + (uv1 * barycentrics.y) + (uv2 * barycentrics.z));
+                uv = (uv * _MainTex_ST.xy) + _MainTex_ST.zw;
+
+                float3 albedo = _MainTex.SampleLevel(sampler_MainTex, uv, 0).rgb * _BaseColor.rgb;
+                float metallic = saturate(_Metallic);
+                float smoothness = saturate(_Smoothness);
+                float3 diffuse = albedo * (1.0 - metallic);
+                float3 specular = lerp(0.04.xxx, albedo, metallic) * smoothness;
+                payload.color = diffuse + specular + _EmissionColor.rgb;
+                payload.hitDistance = RayTCurrent();
+                payload.hitKind = 1.0;
+            }
+            ENDHLSL
+        }
+    }
+
+    Fallback Off
+}

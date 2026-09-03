@@ -7,3 +7,11 @@ TestResults/
 *.nupkg
 *.snupkg
 level-metadata-cache.json
+artifacts/
+experiments/DxrAssets/Library/
+experiments/DxrAssets/Logs/
+experiments/DxrAssets/Temp/
+experiments/DxrAssets/UserSettings/
+experiments/DxrAssets/Build/
+experiments/DxrAssets/ProjectSettings/*
+!experiments/DxrAssets/ProjectSettings/ProjectVersion.txt

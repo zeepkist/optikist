@@ -1,0 +1,31 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zeepkist.Performance.DxrSpike.Core", "src\Zeepkist.Performance.DxrSpike.Core\Zeepkist.Performance.DxrSpike.Core.csproj", "{87733649-C296-46A0-83A8-36F606C44489}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zeepkist.Performance.DxrSpike.Mod", "src\Zeepkist.Performance.DxrSpike.Mod\Zeepkist.Performance.DxrSpike.Mod.csproj", "{7C6131E4-BD41-4F2B-B08A-A5749D1382DB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zeepkist.Performance.DxrSpike.Tests", "tests\Zeepkist.Performance.DxrSpike.Tests\Zeepkist.Performance.DxrSpike.Tests.csproj", "{0A6AA761-13BC-49A9-9B04-5EF5A512D38D}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{87733649-C296-46A0-83A8-36F606C44489}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{87733649-C296-46A0-83A8-36F606C44489}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{87733649-C296-46A0-83A8-36F606C44489}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{87733649-C296-46A0-83A8-36F606C44489}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7C6131E4-BD41-4F2B-B08A-A5749D1382DB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C6131E4-BD41-4F2B-B08A-A5749D1382DB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7C6131E4-BD41-4F2B-B08A-A5749D1382DB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7C6131E4-BD41-4F2B-B08A-A5749D1382DB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0A6AA761-13BC-49A9-9B04-5EF5A512D38D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0A6AA761-13BC-49A9-9B04-5EF5A512D38D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0A6AA761-13BC-49A9-9B04-5EF5A512D38D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0A6AA761-13BC-49A9-9B04-5EF5A512D38D}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

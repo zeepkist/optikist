@@ -1,0 +1,71 @@
+using System;
+using System.IO;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+
+namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
+
+internal sealed class DxrAssets : IDisposable
+{
+    public const string BundleFileName = "zeepkist.performance.dxr";
+    private AssetBundle? _bundle;
+
+    public RayTracingShader RayTracingShader { get; private set; } = null!;
+    public Shader CaptureShader { get; private set; } = null!;
+    public Shader CompositeShader { get; private set; } = null!;
+
+    public static DxrAssets Load()
+    {
+        string? directory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        if (string.IsNullOrEmpty(directory))
+            throw new InvalidOperationException("Could not resolve DXR plugin directory.");
+
+        string path = Path.Combine(directory, BundleFileName);
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"DXR AssetBundle is missing: {path}", path);
+
+        AssetBundle bundle = AssetBundle.LoadFromFile(path);
+        if (bundle == null)
+            throw new InvalidOperationException($"Unity could not load DXR AssetBundle: {path}");
+
+        try
+        {
+            var assets = new DxrAssets
+            {
+                _bundle = bundle,
+                RayTracingShader = LoadSingle<RayTracingShader>(bundle, "DXR ray-tracing shader"),
+                CaptureShader = LoadSingle<Shader>(bundle, "DXR capture/composite shaders", "ZeepCentraal/DXR/Capture"),
+                CompositeShader = LoadSingle<Shader>(bundle, "DXR capture/composite shaders", "Hidden/ZeepCentraal/DXR/Composite"),
+            };
+            return assets;
+        }
+        catch
+        {
+            bundle.Unload(true);
+            throw;
+        }
+    }
+
+    public void Dispose()
+    {
+        _bundle?.Unload(true);
+        _bundle = null;
+        RayTracingShader = null!;
+        CaptureShader = null!;
+        CompositeShader = null!;
+    }
+
+    private static T LoadSingle<T>(AssetBundle bundle, string description, string? shaderName = null)
+        where T : UnityEngine.Object
+    {
+        T[] candidates = bundle.LoadAllAssets<T>();
+        for (int index = 0; index < candidates.Length; index++)
+        {
+            if (shaderName == null || (candidates[index] is Shader shader && shader.name == shaderName))
+                return candidates[index];
+        }
+
+        throw new InvalidOperationException($"AssetBundle contains no compatible {description}.");
+    }
+}

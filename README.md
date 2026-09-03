@@ -109,6 +109,51 @@ Manual installation: copy that single DLL into:
 
 Do not copy `ZeepSDK.dll` from build output. Install ZeepSDK separately through normal mod tooling.
 
+## Experimental DXR spike
+
+`Zeepkist.Performance.DxrSpike` is an isolated feasibility plugin. It does not ship in the normal
+Performance Mod build and defaults disabled. It uses Unity's experimental hardware ray-tracing API
+to add off-screen reflections for nearby static opaque level meshes. This is a custom DXR render
+pass, not Unity HDRP and not a screen-space effect.
+
+Requirements:
+
+- 64-bit Windows with current graphics drivers.
+- DXR-capable Nvidia, AMD, or Intel GPU.
+- Zeepkist launched with `-force-d3d12`.
+- Deferred rendering and one active player/photo camera. Split-screen bypasses the spike.
+
+Build with installed Unity 2021.3.21f1 and Windows .NET 8 SDK:
+
+```powershell
+./build-dxr-spike.ps1
+```
+
+Artifacts are written to `artifacts\dxr-spike`:
+
+```text
+ZeepCentraal.ZeepkistPerformance.DxrSpike.dll
+zeepkist.performance.dxr
+```
+
+Copy both files into the same BepInEx plugin directory, or pass `-ZeepkistPath` to the build script.
+Settings appear under **ZeepCentraal DXR Reflections Spike** in ZeepSDK's mod settings panel and
+persist only through its normal BepInEx `ConfigEntry<T>` integration. No secondary store exists.
+
+Static geometry is selected deterministically by camera distance, radius, and triangle budget.
+Proxy creation is batched to a 4 ms frame budget. Rebuilds occur after configured camera movement,
+at most once every two seconds; normal probe reflections remain active during rebuild. With
+**Replace Realtime Probe** enabled, the realtime cubemap probe is suspended only after DXR output is
+ready and its exact state is restored on disable, scene unload, failure, or plugin unload.
+
+The spike deliberately excludes transparent, cutout, skinned, racer, ghost, particle, and dynamic
+rigidbody geometry. Hit shading approximates albedo and emission. It does not implement rough-ray
+sampling, denoising, GI, ray-traced shadows, multiple bounces, or volumetric integration.
+
+Use `Composite`, `DxrOnly`, and `HitMask` views to verify off-screen hits. Unity/driver support,
+visual correctness, GPU cost, VRAM, and repeated-scene cleanup require live-game validation. Build
+success alone does not establish an FPS improvement.
+
 ## Compatibility and diagnostics
 
 Harmony targets are resolved independently. Missing methods or mismatched transpiler patterns disable
@@ -125,6 +170,12 @@ Delete:
 
 ```text
 <Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\ZeepCentraal.ZeepkistPerformance.dll
+```
+
+If installed, remove experimental spike directory separately:
+
+```text
+<Zeepkist>\BepInEx\plugins\ZeepCentraalPerformanceDxrSpike\
 ```
 
 Optionally delete BepInEx config and metadata cache files. No game files are modified.

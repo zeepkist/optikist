@@ -1,0 +1,93 @@
+#pragma raytracing dxr_reflections
+
+RaytracingAccelerationStructure _AccelerationStructure;
+RWTexture2D<float4> _Output;
+RWTexture2D<float2> _OutputMetadata;
+Texture2D<float> _CameraDepthTexture;
+Texture2D<float4> _CameraGBufferTexture1;
+Texture2D<float4> _CameraGBufferTexture2;
+TextureCube<float4> _SkyCubemap;
+SamplerState sampler_SkyCubemap;
+
+float4x4 _CameraInverseProjection;
+float4x4 _CameraToWorld;
+float4 _SourceSize;
+float3 _DxrCameraPosition;
+float _MaxRayDistance;
+float _SmoothnessThreshold;
+int _FrameIndex;
+
+struct ReflectionPayload
+{
+    float3 color;
+    float hitDistance;
+    float hitKind;
+};
+
+struct AttributeData
+{
+    float2 barycentrics;
+};
+
+[shader("miss")]
+void DxrReflectionMiss(inout ReflectionPayload payload : SV_RayPayload)
+{
+    payload.color = _SkyCubemap.SampleLevel(sampler_SkyCubemap, WorldRayDirection(), 0).rgb;
+    payload.hitDistance = _MaxRayDistance;
+    payload.hitKind = 0.5;
+}
+
+[shader("raygeneration")]
+void DxrReflectionsRaygen()
+{
+    uint2 outputIndex = DispatchRaysIndex().xy;
+    uint2 outputDimensions = DispatchRaysDimensions().xy;
+    float2 uv = (float2(outputIndex) + 0.5) / float2(outputDimensions);
+    uint2 sourcePixel = min(uint2(uv * _SourceSize.xy), uint2(_SourceSize.xy) - 1);
+
+    float rawDepth = _CameraDepthTexture.Load(int3(sourcePixel, 0));
+    float4 gbuffer1 = _CameraGBufferTexture1.Load(int3(sourcePixel, 0));
+    float3 normal = normalize((_CameraGBufferTexture2.Load(int3(sourcePixel, 0)).xyz * 2.0) - 1.0);
+
+#if defined(UNITY_REVERSED_Z)
+    bool validDepth = rawDepth > 0.000001;
+#else
+    bool validDepth = rawDepth < 0.999999;
+#endif
+    if (!validDepth || gbuffer1.a < _SmoothnessThreshold || dot(normal, normal) < 0.5)
+    {
+        _Output[outputIndex] = 0;
+        _OutputMetadata[outputIndex] = float2(rawDepth, 0);
+        return;
+    }
+
+    float2 clipXY = (uv * 2.0) - 1.0;
+    clipXY.y = -clipXY.y;
+    float4 viewPosition = mul(_CameraInverseProjection, float4(clipXY, rawDepth, 1.0));
+    viewPosition /= max(abs(viewPosition.w), 0.000001);
+    float3 worldPosition = mul(_CameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
+    float3 incident = normalize(worldPosition - _DxrCameraPosition);
+
+    RayDesc ray;
+    ray.Origin = worldPosition + (normal * 0.02);
+    ray.Direction = normalize(reflect(incident, normal));
+    ray.TMin = 0.02;
+    ray.TMax = _MaxRayDistance;
+
+    ReflectionPayload payload;
+    payload.color = 0;
+    payload.hitDistance = _MaxRayDistance;
+    payload.hitKind = 0;
+    TraceRay(
+        _AccelerationStructure,
+        RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
+        0xff,
+        0,
+        1,
+        0,
+        ray,
+        payload);
+
+    _Output[outputIndex] = float4(payload.color, 1.0);
+    _OutputMetadata[outputIndex] = float2(rawDepth, payload.hitKind);
+}
