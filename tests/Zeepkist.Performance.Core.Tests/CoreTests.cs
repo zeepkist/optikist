@@ -13,34 +13,100 @@ public sealed class CoreTests
         => Assert.False(new PerformanceOptions().EnableCameraOriginRacerReflections);
 
     [Theory]
-    [InlineData(true, true, true, false, true, true, true, true, true)]
-    [InlineData(false, true, true, false, true, true, true, true, false)]
-    [InlineData(true, false, true, false, true, true, true, true, false)]
-    [InlineData(true, true, false, false, true, true, true, true, false)]
-    [InlineData(true, true, true, true, true, true, true, true, false)]
-    [InlineData(true, true, true, false, false, true, true, true, false)]
-    [InlineData(true, true, true, false, true, false, true, true, false)]
-    [InlineData(true, true, true, false, true, true, false, true, false)]
-    [InlineData(true, true, true, false, true, true, true, false, false)]
-    public void CameraOriginCaptureRequiresEveryGuard(
+    [InlineData(true, true, true, false, true, true, true)]
+    [InlineData(false, true, true, false, true, true, false)]
+    [InlineData(true, false, true, false, true, true, false)]
+    [InlineData(true, true, false, false, true, true, false)]
+    [InlineData(true, true, true, true, true, true, false)]
+    [InlineData(true, true, true, false, false, true, false)]
+    [InlineData(true, true, true, false, true, false, false)]
+    public void CameraFollowerRequiresEveryGuard(
         bool pluginEnabled,
         bool optionEnabled,
         bool realtimeReflectionsEnabled,
         bool splitScreen,
         bool probeActive,
         bool activeCameraAvailable,
-        bool localPlayerAvailable,
-        bool targetReflectionCamera,
         bool expected)
-        => Assert.Equal(expected, ReflectionCapturePolicy.ShouldUseCameraOrigin(
+        => Assert.Equal(expected, ReflectionCapturePolicy.ShouldFollowCamera(
             pluginEnabled,
             optionEnabled,
             realtimeReflectionsEnabled,
             splitScreen,
             probeActive,
-            activeCameraAvailable,
-            localPlayerAvailable,
-            targetReflectionCamera));
+            activeCameraAvailable));
+
+    [Theory]
+    [InlineData(false, false, true, ReflectionCaptureSubjectKind.LocalPlayer)]
+    [InlineData(false, true, true, ReflectionCaptureSubjectKind.LocalPlayer)]
+    [InlineData(true, false, true, ReflectionCaptureSubjectKind.LocalPlayer)]
+    [InlineData(true, true, true, ReflectionCaptureSubjectKind.SpectatedGhost)]
+    [InlineData(true, true, false, ReflectionCaptureSubjectKind.SpectatedGhost)]
+    [InlineData(false, true, false, ReflectionCaptureSubjectKind.None)]
+    [InlineData(true, false, false, ReflectionCaptureSubjectKind.None)]
+    public void ReflectionSubjectSelectionUsesSpectatedGhostOnlyInPhotoMode(
+        bool photoMode,
+        bool spectatedGhostAvailable,
+        bool localPlayerAvailable,
+        ReflectionCaptureSubjectKind expected)
+        => Assert.Equal(expected, ReflectionCapturePolicy.SelectSubject(
+            photoMode,
+            spectatedGhostAvailable,
+            localPlayerAvailable));
+
+    [Theory]
+    [InlineData(false, false, ReflectionTimeSlicingPolicy.Original)]
+    [InlineData(false, true, ReflectionTimeSlicingPolicy.IndividualFaces)]
+    [InlineData(true, false, ReflectionTimeSlicingPolicy.AllFacesAtOnce)]
+    [InlineData(true, true, ReflectionTimeSlicingPolicy.AllFacesAtOnce)]
+    public void CameraFollowingTakesTimeSlicingPrecedence(
+        bool cameraFollowing,
+        bool scriptedProbeTimeSlicing,
+        ReflectionTimeSlicingPolicy expected)
+        => Assert.Equal(expected, ReflectionCapturePolicy.SelectTimeSlicing(
+            cameraFollowing,
+            scriptedProbeTimeSlicing));
+
+    [Fact]
+    public void SafeProxyLayerSelectionRejectsEveryOccupiedInput()
+    {
+        var occupied = new bool[32];
+        occupied[28] = true;
+
+        int result = ReflectionCapturePolicy.SelectSafeProxyLayer(
+            1 << 25,
+            1 << 26,
+            1 << 27,
+            occupied);
+
+        Assert.Equal(29, result);
+    }
+
+    [Fact]
+    public void SafeProxyLayerSelectionReturnsMinusOneWhenNoLayerRemains()
+    {
+        var occupied = new bool[32];
+        for (int layer = ReflectionCapturePolicy.FirstProxyLayer;
+             layer <= ReflectionCapturePolicy.LastProxyLayer;
+             layer++)
+        {
+            occupied[layer] = true;
+        }
+
+        Assert.Equal(-1, ReflectionCapturePolicy.SelectSafeProxyLayer(0, 0, 0, occupied));
+    }
+
+    [Fact]
+    public void ProxyMaskInsertionAndRemovalPreserveUnrelatedBits()
+    {
+        int original = (1 << 2) | (1 << 18);
+        int withProxy = ReflectionCapturePolicy.AddLayerToMask(original, 31);
+
+        Assert.Equal(original | unchecked((int)0x80000000), withProxy);
+        Assert.Equal(original, ReflectionCapturePolicy.RemoveLayerFromMask(withProxy, 31));
+        Assert.Equal(original, ReflectionCapturePolicy.AddLayerToMask(original, 24));
+        Assert.Equal(original, ReflectionCapturePolicy.RemoveLayerFromMask(original, 32));
+    }
 
     [Fact]
     public void OptionsNormalizeBudgetsAndResolution()

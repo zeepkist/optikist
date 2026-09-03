@@ -90,6 +90,9 @@ internal static class PatchCoordinator
             Type.EmptyTypes, postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.LocalCarSetupPostfix)));
         Patch(harmony, logger, "split-screen reflection renderer cache", typeof(SetupCar), nameof(SetupCar.DoCarSetup),
             new[] { typeof(int), typeof(Rect) }, postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.LocalCarSetupPostfix)));
+        Patch(harmony, logger, "online reflection renderer cache", typeof(SetupModelCar), nameof(SetupModelCar.DoCarSetup),
+            new[] { typeof(CosmeticsV16), typeof(bool), typeof(bool), typeof(bool) },
+            postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.ModelCarSetupPostfix)));
     }
 
     private static void Patch(

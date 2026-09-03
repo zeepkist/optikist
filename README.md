@@ -55,13 +55,16 @@ Experimental options default off:
 - Realtime reflection probe switches from `EveryFrame` to `ViaScripting`, renders immediately after
   activation/settings/movement, then caps at 10 Hz. Unfinished renders are never duplicated.
 - Scripted reflection probes can use `IndividualFaces` time slicing.
-- Camera-origin racer reflections capture from the active player camera while keeping probe influence
-  on the soapbox. Only local soapbox and character mesh renderers are injected; their probe sampling
-  is disabled during capture to prevent recursive feedback.
+- Camera-origin racer reflections move the actual realtime probe and its influence volume to the
+  active player camera. Capture uses `AllFacesAtOnce` so every cubemap face shares one origin.
+  Renderer-only proxies inject the local racer while driving or in offline photo mode, and the
+  currently spectated built-in racer in online photo mode. A capture-only layer keeps proxies hidden
+  from player/photo cameras and prevents recursive reflection sampling.
 - Far-light distance checks can use deterministic phases instead of random polling.
 
-Camera-origin racer reflections preserve vanilla behavior when disabled. Enabling them adds local
-racer draw calls to every rendered cubemap face. GTR procedural ghost rendering is not patched.
+Camera-origin racer reflections preserve vanilla behavior when disabled and bypass split-screen.
+Enabling them adds one racer's geometry to every rendered cubemap face. Other online racers remain
+excluded. GTR procedural ghost rendering is not patched.
 
 Reflected sky cubemap resolution defaults to vanilla 2048. Selecting 1024, 512, or 256 is an explicit
 quality/memory tradeoff. Each halving reduces raw RGBA cubemap face payload by four.
