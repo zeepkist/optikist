@@ -22,6 +22,7 @@ internal sealed class DxrMaterialMapper : IDisposable
         Color emission = ReadColor(source, "_EmissionColor", Color.black);
         float metallic = ReadFloat(source, "_Metallic", 0f);
         float smoothness = ReadFloat(source, "_Smoothness", ReadFloat(source, "_Glossiness", 0.5f));
+        float cutoff = ReadFloat(source, "_Cutoff", 0.5f);
         var values = DxrMaterialPolicy.Map(new DxrMaterialInput(mainTexture != null, metallic, smoothness, emission.maxColorComponent));
 
         var material = new Material(_captureShader)
@@ -34,6 +35,7 @@ internal sealed class DxrMaterialMapper : IDisposable
         material.SetColor("_EmissionColor", emission);
         material.SetFloat("_Metallic", values.Metallic);
         material.SetFloat("_Smoothness", values.Smoothness);
+        material.SetFloat("_Cutoff", cutoff);
 
         string textureProperty = source.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex";
         if (source.HasProperty(textureProperty))
@@ -57,22 +59,25 @@ internal sealed class DxrMaterialMapper : IDisposable
         _materials.Clear();
     }
 
-    public static bool IsOpaque(Material material)
+    public static DxrSurfaceKind Classify(Material material)
     {
         if (material == null || material.shader == null)
-            return false;
-        if (material.renderQueue >= 2450)
-            return false;
-        if (material.HasProperty("_Mode") && material.GetFloat("_Mode") > 0.01f)
-            return false;
-        if (material.HasProperty("_Surface") && material.GetFloat("_Surface") > 0.01f)
-            return false;
-        if (material.IsKeywordEnabled("_ALPHATEST_ON") || material.IsKeywordEnabled("_ALPHABLEND_ON") || material.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON"))
-            return false;
+            return DxrSurfacePolicy.Classify(false, false, false, false);
+        bool alphaBlend = material.IsKeywordEnabled("_ALPHABLEND_ON") ||
+            material.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON") ||
+            (material.HasProperty("_Surface") && material.GetFloat("_Surface") > 0.01f);
 
+        bool cutout = material.IsKeywordEnabled("_ALPHATEST_ON") ||
+            material.renderQueue == 2450 ||
+            string.Equals(material.GetTag("RenderType", false, string.Empty), "TransparentCutout", StringComparison.OrdinalIgnoreCase);
         string renderType = material.GetTag("RenderType", false, "Opaque");
-        return string.Equals(renderType, "Opaque", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(renderType);
+        bool opaque = material.renderQueue <= 2450 &&
+            (!material.HasProperty("_Mode") || material.GetFloat("_Mode") <= 0.01f) &&
+            (string.Equals(renderType, "Opaque", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(renderType));
+        return DxrSurfacePolicy.Classify(true, alphaBlend, cutout, opaque);
     }
+
+    public static bool IsOpaque(Material material) => Classify(material) == DxrSurfaceKind.Opaque;
 
     private static Color ReadColor(Material material, string property, Color fallback)
         => material.HasProperty(property) ? material.GetColor(property) : fallback;

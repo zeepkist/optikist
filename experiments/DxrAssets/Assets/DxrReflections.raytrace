@@ -3,7 +3,16 @@
 RaytracingAccelerationStructure _AccelerationStructure;
 RWTexture2D<float4> _Output;
 RWTexture2D<float2> _OutputMetadata;
+RWTexture2D<float2> _ShadowSunOutput;
+RWTexture2D<float4> _ShadowLocalOutput;
+Texture2D<float2> _PreviousShadowSun;
+Texture2D<float4> _PreviousShadowLocal;
+RWTexture2D<float4> _VolumeOutput;
+RWTexture2D<float> _VolumeDepthOutput;
+Texture2D<float4> _PreviousVolume;
+Texture2D<float> _PreviousVolumeDepth;
 Texture2D<float> _CameraDepthTexture;
+Texture2D<float4> _CameraGBufferTexture0;
 Texture2D<float4> _CameraGBufferTexture1;
 Texture2D<float4> _CameraGBufferTexture2;
 TextureCube<float4> _SkyCubemap;
@@ -11,11 +20,36 @@ SamplerState sampler_SkyCubemap;
 
 float4x4 _CameraInverseProjection;
 float4x4 _CameraToWorld;
+float4x4 _PreviousViewProjection;
 float4 _SourceSize;
 float3 _DxrCameraPosition;
 float _MaxRayDistance;
 float _SmoothnessThreshold;
 int _FrameIndex;
+int _HasShadowSun;
+int _ShadowLightCount;
+int _ShadowHistoryValid;
+int _ShadowGroupCount;
+float4 _ShadowBaseSize;
+float4 _DxrSunDirection;
+float4 _DxrSunColor;
+float4 _DxrVolumeSunDirection;
+float4 _DxrVolumeSunColor;
+float _ShadowMaxDistance;
+float4 _ShadowLightPositions[16];
+float4 _ShadowLightDirections[16];
+float4 _ShadowLightColors[16];
+float4 _ShadowLightParameters[16];
+int _VolumeLightCount;
+int _VolumeHistoryValid;
+float4 _VolumeGlobal;
+float4 _VolumeHeight;
+float4 _VolumeAmbient;
+float4 _VolumeLightPositions[32];
+float4 _VolumeLightDirections[32];
+float4 _VolumeLightColors[32];
+float4 _VolumeLightScattering[32];
+float4 _VolumeLightFlags[32];
 
 struct ReflectionPayload
 {
@@ -37,6 +71,95 @@ void DxrReflectionMiss(inout ReflectionPayload payload : SV_RayPayload)
     payload.hitKind = 0.5;
 }
 
+float Hash12(float2 value)
+{
+    float3 p3 = frac(float3(value.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return frac((p3.x + p3.y) * p3.z);
+}
+
+bool HasValidDepth(float rawDepth)
+{
+#if defined(UNITY_REVERSED_Z)
+    return rawDepth > 0.000001;
+#else
+    return rawDepth < 0.999999;
+#endif
+}
+
+float3 ReconstructWorldPosition(float2 uv, float rawDepth)
+{
+    float2 clipXY = (uv * 2.0) - 1.0;
+    clipXY.y = -clipXY.y;
+    float4 viewPosition = mul(_CameraInverseProjection, float4(clipXY, rawDepth, 1.0));
+    viewPosition /= max(abs(viewPosition.w), 0.000001);
+    return mul(_CameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
+}
+
+uint2 PreviousHistoryPixel(float3 worldPosition, uint2 dimensions, uint2 fallback)
+{
+    float4 clip = mul(_PreviousViewProjection, float4(worldPosition, 1.0));
+    if (clip.w <= 0.00001)
+        return fallback;
+    float2 uv = (clip.xy / clip.w) * 0.5 + 0.5;
+    uv.y = 1.0 - uv.y;
+    if (any(uv < 0.0) || any(uv > 1.0))
+        return fallback;
+    return min(uint2(uv * dimensions), dimensions - 1);
+}
+
+float3 JitterDirection(float3 direction, float amount, float2 seed)
+{
+    if (amount <= 0.00001)
+        return direction;
+    float3 helper = abs(direction.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0);
+    float3 tangent = normalize(cross(helper, direction));
+    float3 bitangent = cross(direction, tangent);
+    float angle = Hash12(seed) * 6.2831853;
+    float radius = sqrt(Hash12(seed.yx + 19.17)) * amount;
+    return normalize(direction + ((cos(angle) * tangent + sin(angle) * bitangent) * radius));
+}
+
+float TraceVisibility(float3 origin, float3 direction, float maximumDistance)
+{
+    RayDesc ray;
+    ray.Origin = origin;
+    ray.Direction = direction;
+    ray.TMin = 0.02;
+    ray.TMax = max(0.021, maximumDistance);
+    ReflectionPayload payload;
+    payload.color = 0;
+    payload.hitDistance = maximumDistance;
+    payload.hitKind = 0;
+    TraceRay(
+        _AccelerationStructure,
+        RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH,
+        0xff,
+        0,
+        1,
+        0,
+        ray,
+        payload);
+    return payload.hitKind > 0.75 ? 0.0 : 1.0;
+}
+
+float LocalLightAttenuation(float3 samplePosition, int index, out float3 directionToLight, out float distanceToLight)
+{
+    float3 offset = _ShadowLightPositions[index].xyz - samplePosition;
+    distanceToLight = length(offset);
+    directionToLight = offset / max(distanceToLight, 0.0001);
+    float range = max(0.001, _ShadowLightPositions[index].w);
+    float attenuation = saturate(1.0 - (distanceToLight / range));
+    attenuation *= attenuation;
+    float spotCos = _ShadowLightDirections[index].w;
+    if (spotCos >= 0.0)
+    {
+        float cone = dot(-directionToLight, normalize(_ShadowLightDirections[index].xyz));
+        attenuation *= saturate((cone - spotCos) / max(0.001, 1.0 - spotCos));
+    }
+    return attenuation;
+}
+
 [shader("raygeneration")]
 void DxrReflectionsRaygen()
 {
@@ -49,11 +172,7 @@ void DxrReflectionsRaygen()
     float4 gbuffer1 = _CameraGBufferTexture1.Load(int3(sourcePixel, 0));
     float3 normal = normalize((_CameraGBufferTexture2.Load(int3(sourcePixel, 0)).xyz * 2.0) - 1.0);
 
-#if defined(UNITY_REVERSED_Z)
-    bool validDepth = rawDepth > 0.000001;
-#else
-    bool validDepth = rawDepth < 0.999999;
-#endif
+    bool validDepth = HasValidDepth(rawDepth);
     if (!validDepth || gbuffer1.a < _SmoothnessThreshold || dot(normal, normal) < 0.5)
     {
         _Output[outputIndex] = 0;
@@ -61,11 +180,7 @@ void DxrReflectionsRaygen()
         return;
     }
 
-    float2 clipXY = (uv * 2.0) - 1.0;
-    clipXY.y = -clipXY.y;
-    float4 viewPosition = mul(_CameraInverseProjection, float4(clipXY, rawDepth, 1.0));
-    viewPosition /= max(abs(viewPosition.w), 0.000001);
-    float3 worldPosition = mul(_CameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
+    float3 worldPosition = ReconstructWorldPosition(uv, rawDepth);
     float3 incident = normalize(worldPosition - _DxrCameraPosition);
 
     RayDesc ray;
@@ -90,4 +205,173 @@ void DxrReflectionsRaygen()
 
     _Output[outputIndex] = float4(payload.color, 1.0);
     _OutputMetadata[outputIndex] = float2(rawDepth, payload.hitKind);
+}
+
+[shader("raygeneration")]
+void DxrShadowsRaygen()
+{
+    uint2 outputIndex = DispatchRaysIndex().xy;
+    uint groupIndex = outputIndex.x / (uint)_ShadowBaseSize.x;
+    uint2 basePixel = uint2(outputIndex.x - groupIndex * (uint)_ShadowBaseSize.x, outputIndex.y);
+    uint2 outputDimensions = uint2(_ShadowBaseSize.xy);
+    float2 uv = (float2(basePixel) + 0.5) / float2(outputDimensions);
+    uint2 sourcePixel = min(uint2(uv * _SourceSize.xy), uint2(_SourceSize.xy) - 1);
+    float rawDepth = _CameraDepthTexture.Load(int3(sourcePixel, 0));
+    if (!HasValidDepth(rawDepth))
+    {
+        if (groupIndex == 0)
+            _ShadowSunOutput[basePixel] = float2(1.0, rawDepth);
+        _ShadowLocalOutput[outputIndex] = 1.0;
+        return;
+    }
+
+    float3 normal = normalize((_CameraGBufferTexture2.Load(int3(sourcePixel, 0)).xyz * 2.0) - 1.0);
+    float3 worldPosition = ReconstructWorldPosition(uv, rawDepth);
+    if (distance(worldPosition, _DxrCameraPosition) > _ShadowMaxDistance)
+    {
+        if (groupIndex == 0)
+            _ShadowSunOutput[basePixel] = float2(1.0, rawDepth);
+        _ShadowLocalOutput[outputIndex] = 1.0;
+        return;
+    }
+    float2 seed = float2(basePixel) + float2(_FrameIndex * 17 + groupIndex * 43, _FrameIndex * 31);
+    float sunVisibility = 1.0;
+    if (_HasShadowSun != 0 && groupIndex == 0)
+    {
+        float angularRadius = radians(max(0.0, _DxrSunDirection.w));
+        float3 direction = JitterDirection(normalize(_DxrSunDirection.xyz), angularRadius, seed);
+        sunVisibility = TraceVisibility(worldPosition + normal * 0.025, direction, max(1.0, _ShadowMaxDistance));
+    }
+
+    float4 localVisibility = 1.0;
+    [loop]
+    for (int channel = 0; channel < 4; channel++)
+    {
+        int index = (int)groupIndex * 4 + channel;
+        if (index >= _ShadowLightCount)
+            break;
+        float3 direction;
+        float distanceToLight;
+        float attenuation = LocalLightAttenuation(worldPosition, index, direction, distanceToLight);
+        if (attenuation > 0.0001)
+        {
+            float radius = max(0.0, _ShadowLightParameters[index].y) / max(distanceToLight, 0.1);
+            direction = JitterDirection(direction, radius, seed + index * 7.13);
+            localVisibility[channel] = TraceVisibility(worldPosition + normal * 0.025, direction, distanceToLight - 0.04);
+        }
+    }
+
+    if (_ShadowHistoryValid != 0)
+    {
+        uint2 previousPixel = PreviousHistoryPixel(worldPosition, outputDimensions, basePixel);
+        float2 previousSun = _PreviousShadowSun.Load(int3(previousPixel, 0));
+        if (abs(previousSun.y - rawDepth) < 0.0025)
+        {
+            sunVisibility = lerp(sunVisibility, previousSun.x, 0.85);
+            uint2 previousLocalPixel = uint2(previousPixel.x + groupIndex * outputDimensions.x, previousPixel.y);
+            localVisibility = lerp(localVisibility, _PreviousShadowLocal.Load(int3(previousLocalPixel, 0)), 0.85);
+        }
+    }
+    if (groupIndex == 0)
+        _ShadowSunOutput[basePixel] = float2(sunVisibility, rawDepth);
+    _ShadowLocalOutput[outputIndex] = localVisibility;
+}
+
+float PhaseHenyeyGreenstein(float cosineAngle, float anisotropy)
+{
+    float g2 = anisotropy * anisotropy;
+    return (1.0 - g2) / max(0.001, 12.56637 * pow(1.0 + g2 - (2.0 * anisotropy * cosineAngle), 1.5));
+}
+
+[shader("raygeneration")]
+void DxrVolumetricsRaygen()
+{
+    uint2 outputIndex = DispatchRaysIndex().xy;
+    uint2 outputDimensions = DispatchRaysDimensions().xy;
+    float2 uv = (float2(outputIndex) + 0.5) / float2(outputDimensions);
+    uint2 sourcePixel = min(uint2(uv * _SourceSize.xy), uint2(_SourceSize.xy) - 1);
+    float rawDepth = _CameraDepthTexture.Load(int3(sourcePixel, 0));
+    float3 surfacePosition = HasValidDepth(rawDepth)
+        ? ReconstructWorldPosition(uv, rawDepth)
+        : _DxrCameraPosition + mul((float3x3)_CameraToWorld, float3((uv * 2.0) - 1.0, 1.0)) * _VolumeGlobal.w;
+    float3 viewRay = surfacePosition - _DxrCameraPosition;
+    float rayLength = min(length(viewRay), max(1.0, _VolumeGlobal.w));
+    float3 rayDirection = viewRay / max(0.001, length(viewRay));
+    float random = Hash12(float2(outputIndex) + float2(_FrameIndex * 11, _FrameIndex * 23));
+    float3 samplePosition = _DxrCameraPosition + rayDirection * rayLength * random;
+
+    float density = max(0.0, _VolumeGlobal.x);
+    if (_VolumeHeight.w > 0.5)
+    {
+        float heightFactor = saturate((_VolumeHeight.x - samplePosition.y) / max(0.001, _VolumeHeight.y));
+        density *= lerp(saturate(_VolumeHeight.z), 1.0, heightFactor);
+    }
+    float noise = lerp(1.0, 0.5 + Hash12(samplePosition.xz * 0.071 + _FrameIndex), saturate(_VolumeAmbient.w * 0.25));
+    density *= noise;
+
+    float3 lighting = _VolumeAmbient.rgb;
+    float viewSunCos = dot(-rayDirection, normalize(_DxrVolumeSunDirection.xyz));
+    if (dot(_DxrVolumeSunColor.rgb, _DxrVolumeSunColor.rgb) > 0.00001)
+    {
+        float visibility = _DxrVolumeSunDirection.w > 0.5
+            ? TraceVisibility(samplePosition, normalize(_DxrVolumeSunDirection.xyz), max(1.0, _VolumeGlobal.w))
+            : 1.0;
+        lighting += _DxrVolumeSunColor.rgb * _DxrVolumeSunColor.w * visibility *
+            PhaseHenyeyGreenstein(viewSunCos, _VolumeGlobal.y);
+    }
+
+    float bestStrength = 0.0;
+    int bestLight = -1;
+    float3 bestDirection = 0;
+    float bestDistance = 0;
+    [loop]
+    for (int index = 0; index < _VolumeLightCount; index++)
+    {
+        float3 offset = _VolumeLightPositions[index].xyz - samplePosition;
+        float distanceToLight = length(offset);
+        float3 directionToLight = offset / max(0.001, distanceToLight);
+        float attenuation = saturate(1.0 - distanceToLight / max(0.001, _VolumeLightPositions[index].w));
+        attenuation *= attenuation;
+        float spotCos = _VolumeLightDirections[index].w;
+        if (spotCos >= 0.0)
+        {
+            float cone = dot(-directionToLight, normalize(_VolumeLightDirections[index].xyz));
+            attenuation *= saturate((cone - spotCos) / max(0.001, 1.0 - spotCos));
+        }
+        float localDensity = max(0.0, _VolumeLightScattering[index].x);
+        float localExtinction = max(0.0001, _VolumeLightScattering[index].z);
+        float transmittanceToLight = exp(-localExtinction * localDensity * distanceToLight);
+        float strength = attenuation * localDensity * transmittanceToLight *
+            dot(_VolumeLightColors[index].rgb, float3(0.2126, 0.7152, 0.0722));
+        if (strength > bestStrength)
+        {
+            bestStrength = strength;
+            bestLight = index;
+            bestDirection = directionToLight;
+            bestDistance = distanceToLight;
+        }
+    }
+    if (bestLight >= 0)
+    {
+        float visibility = _VolumeLightFlags[bestLight].x > 0.5
+            ? TraceVisibility(samplePosition, bestDirection, bestDistance - 0.02)
+            : 1.0;
+        float phase = PhaseHenyeyGreenstein(dot(-rayDirection, bestDirection), _VolumeLightScattering[bestLight].y);
+        lighting += _VolumeLightColors[bestLight].rgb * _VolumeLightColors[bestLight].w *
+            bestStrength * visibility * phase;
+    }
+
+    float opticalDepth = density * rayLength;
+    float transmittance = exp(-max(0.0001, _VolumeGlobal.z) * opticalDepth);
+    float3 scattering = lighting * opticalDepth * 0.02;
+    float4 result = float4(scattering, transmittance);
+    if (_VolumeHistoryValid != 0)
+    {
+        uint2 previousPixel = PreviousHistoryPixel(surfacePosition, outputDimensions, outputIndex);
+        float previousDepth = _PreviousVolumeDepth.Load(int3(previousPixel, 0));
+        if (abs(previousDepth - rawDepth) < 0.0025)
+            result = lerp(result, _PreviousVolume.Load(int3(previousPixel, 0)), 0.9);
+    }
+    _VolumeOutput[outputIndex] = result;
+    _VolumeDepthOutput[outputIndex] = rawDepth;
 }

@@ -46,6 +46,18 @@ public static class DxrMaterialPolicy
     private static float Clamp01(float value) => Math.Max(0f, Math.Min(1f, value));
 }
 
+public static class DxrSurfacePolicy
+{
+    public static DxrSurfaceKind Classify(bool validShader, bool alphaBlend, bool alphaCutout, bool opaque)
+    {
+        if (!validShader || alphaBlend)
+            return DxrSurfaceKind.Unsupported;
+        if (alphaCutout)
+            return DxrSurfaceKind.Cutout;
+        return opaque ? DxrSurfaceKind.Opaque : DxrSurfaceKind.Unsupported;
+    }
+}
+
 public sealed class DxrOwnedState<T>
 {
     private T? _value;

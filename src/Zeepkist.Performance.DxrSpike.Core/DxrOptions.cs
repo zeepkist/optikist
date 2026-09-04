@@ -7,6 +7,9 @@ public enum DxrDebugView
     Composite,
     DxrOnly,
     HitMask,
+    ShadowVisibility,
+    Volumetrics,
+    DynamicGeometry,
 }
 
 public sealed class DxrOptions
@@ -14,6 +17,19 @@ public sealed class DxrOptions
     private static readonly float[] SupportedRenderScales = { 0.25f, 0.5f, 1f };
 
     public bool Enabled { get; set; }
+    public bool EnableReflections { get; set; } = true;
+    public bool IncludeRacerGeometry { get; set; } = true;
+    public bool IncludeDynamicObjects { get; set; } = true;
+    public int MaxReflectedRemoteRacers { get; set; } = 8;
+    public int MaxDynamicRenderers { get; set; } = 512;
+    public int MaxDynamicTriangles { get; set; } = 1_000_000;
+    public bool EnableDxrSunShadows { get; set; }
+    public bool EnableDxrLocalShadows { get; set; }
+    public float ShadowRenderScale { get; set; } = 0.5f;
+    public int MaxLocalShadowLights { get; set; } = 4;
+    public bool EnableDxrVolumetricLighting { get; set; }
+    public float VolumetricRenderScale { get; set; } = 0.5f;
+    public int MaxVolumetricLocalLights { get; set; } = 8;
     public float RenderScale { get; set; } = 0.5f;
     public float MaxRayDistance { get; set; } = 64f;
     public float SmoothnessThreshold { get; set; } = 0.8f;
@@ -24,14 +40,27 @@ public sealed class DxrOptions
     public DxrDebugView DebugView { get; set; } = DxrDebugView.Composite;
     public bool DiagnosticLogging { get; set; } = true;
 
+    public bool AnyFeatureEnabled =>
+        EnableReflections ||
+        EnableDxrSunShadows ||
+        EnableDxrLocalShadows ||
+        EnableDxrVolumetricLighting;
+
     public void Normalize()
     {
         RenderScale = ClosestRenderScale(RenderScale);
+        ShadowRenderScale = ClosestRenderScale(ShadowRenderScale);
+        VolumetricRenderScale = ClosestRenderScale(VolumetricRenderScale);
         MaxRayDistance = Clamp(MaxRayDistance, 8f, 256f);
         SmoothnessThreshold = Clamp(SmoothnessThreshold, 0.5f, 1f);
         GeometryRadius = Clamp(GeometryRadius, 32f, 512f);
         GeometryRecenterDistance = Clamp(GeometryRecenterDistance, 8f, Math.Min(128f, GeometryRadius * 0.5f));
         MaxTracedTriangles = Math.Max(100_000, Math.Min(10_000_000, MaxTracedTriangles));
+        MaxReflectedRemoteRacers = Math.Max(0, Math.Min(63, MaxReflectedRemoteRacers));
+        MaxDynamicRenderers = Math.Max(0, Math.Min(4096, MaxDynamicRenderers));
+        MaxDynamicTriangles = Math.Max(0, Math.Min(10_000_000, MaxDynamicTriangles));
+        MaxLocalShadowLights = Math.Max(0, Math.Min(16, MaxLocalShadowLights));
+        MaxVolumetricLocalLights = Math.Max(0, Math.Min(32, MaxVolumetricLocalLights));
     }
 
     public static bool TryParseDebugView(string value, out DxrDebugView view)

@@ -7,6 +7,8 @@ Shader "ZeepCentraal/DXR/Capture"
         _EmissionColor ("Emission", Color) = (0,0,0,0)
         _Metallic ("Metallic", Range(0,1)) = 0
         _Smoothness ("Smoothness", Range(0,1)) = 0.5
+        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.5
+        _GeometryKind ("Geometry Kind", Float) = 0
     }
 
     SubShader
@@ -27,6 +29,8 @@ Shader "ZeepCentraal/DXR/Capture"
             float4 _EmissionColor;
             float _Metallic;
             float _Smoothness;
+            float _Cutoff;
+            float _GeometryKind;
 
             struct ReflectionPayload
             {
@@ -63,7 +67,26 @@ Shader "ZeepCentraal/DXR/Capture"
                 float3 specular = lerp(0.04.xxx, albedo, metallic) * smoothness;
                 payload.color = diffuse + specular + _EmissionColor.rgb;
                 payload.hitDistance = RayTCurrent();
-                payload.hitKind = 1.0;
+                payload.hitKind = 1.0 + (saturate(_GeometryKind) * 0.1);
+            }
+
+            [shader("anyhit")]
+            void DxrReflectionAnyHit(
+                inout ReflectionPayload payload : SV_RayPayload,
+                AttributeData attributes : SV_IntersectionAttributes)
+            {
+                uint3 indices = UnityRayTracingFetchTriangleIndices(PrimitiveIndex());
+                float2 uv0 = UnityRayTracingFetchVertexAttribute2(indices.x, kVertexAttributeTexCoord0);
+                float2 uv1 = UnityRayTracingFetchVertexAttribute2(indices.y, kVertexAttributeTexCoord0);
+                float2 uv2 = UnityRayTracingFetchVertexAttribute2(indices.z, kVertexAttributeTexCoord0);
+                float3 barycentrics = float3(
+                    1.0 - attributes.barycentrics.x - attributes.barycentrics.y,
+                    attributes.barycentrics.x,
+                    attributes.barycentrics.y);
+                float2 uv = ((uv0 * barycentrics.x) + (uv1 * barycentrics.y) + (uv2 * barycentrics.z));
+                uv = (uv * _MainTex_ST.xy) + _MainTex_ST.zw;
+                if ((_MainTex.SampleLevel(sampler_MainTex, uv, 0).a * _BaseColor.a) < _Cutoff)
+                    IgnoreHit();
             }
             ENDHLSL
         }

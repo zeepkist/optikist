@@ -112,9 +112,9 @@ Do not copy `ZeepSDK.dll` from build output. Install ZeepSDK separately through 
 ## Experimental DXR spike
 
 `Zeepkist.Performance.DxrSpike` is an isolated feasibility plugin. It does not ship in the normal
-Performance Mod build and defaults disabled. It uses Unity's experimental hardware ray-tracing API
-to add off-screen reflections for nearby static opaque level meshes. This is a custom DXR render
-pass, not Unity HDRP and not a screen-space effect.
+Performance Mod build and defaults disabled. Version 0.2 uses one camera-centred acceleration
+structure for independent hardware-raytraced reflections, shadows, and volumetric lighting. This is
+a custom DXR renderer, not Unity HDRP and not a screen-space effect.
 
 Requirements:
 
@@ -137,22 +137,34 @@ zeepkist.performance.dxr
 ```
 
 Copy both files into the same BepInEx plugin directory, or pass `-ZeepkistPath` to the build script.
-Settings appear under **ZeepCentraal DXR Reflections Spike** in ZeepSDK's mod settings panel and
-persist only through its normal BepInEx `ConfigEntry<T>` integration. No secondary store exists.
+Settings appear under **ZeepCentraal DXR Rendering Spike** in ZeepSDK's mod settings panel. Existing
+reflection keys remain in the `DXR Reflections Spike` section; new `DXR Shadows` and
+`DXR Volumetrics` tabs configure optional effects. Master and reflection switches default to their
+0.1 behavior. DXR shadows and volumetrics default off. No secondary settings store exists.
 
-Static geometry is selected deterministically by camera distance, radius, and triangle budget.
-Proxy creation is batched to a 4 ms frame budget. Rebuilds occur after configured camera movement,
-at most once every two seconds; normal probe reflections remain active during rebuild. With
-**Replace Realtime Probe** enabled, the realtime cubemap probe is suspended only after DXR output is
-ready and its exact state is restored on disable, scene unload, failure, or plugin unload.
+Static, cutout, skinned, racer, ghost, and nearby dynamic renderer geometry is selected
+deterministically under separate static and dynamic budgets. Local or spectated racer is reserved;
+remote racers have their own cap. Double-buffered proxy construction is batched to a 4 ms frame
+budget, so active DXR output remains available while next structure builds. Structure transform and
+skinned-geometry updates occur before each dispatch. No CPU `BakeMesh` fallback is used.
 
-The spike deliberately excludes transparent, cutout, skinned, racer, ghost, particle, and dynamic
-rigidbody geometry. Hit shading approximates albedo and emission. It does not implement rough-ray
-sampling, denoising, GI, ray-traced shadows, multiple bounces, or volumetric integration.
+Reflections remain perfect-specular, single-bounce rays with approximate albedo and emission. With
+**Replace Realtime Probe** enabled, realtime cubemap probe is suspended only after reflection output
+is ready and its exact state is restored on disable, scene unload, failure, or unload.
 
-Use `Composite`, `DxrOnly`, and `HitMask` views to verify off-screen hits. Unity/driver support,
-visual correctness, GPU cost, VRAM, and repeated-scene cleanup require live-game validation. Build
-success alone does not establish an FPS improvement.
+Optional shadows handle directional sun plus capped active point/spot lights. Selected raster shadow
+maps are suppressed only around active camera render and restored by post-render/watchdog paths.
+Cookies and unsupported light types retain raster shadows.
+
+Optional volumetrics map active Hx atmosphere and light settings into a temporal half-resolution DXR
+pass, then disable only active Hx camera after valid output. Hx light components remain authoritative
+settings data. Hx density volumes, particle-density injection, transparent-object integration, GI,
+multiple bounces, and true alpha-blended geometry remain unsupported.
+
+Use `Composite`, `DXR Only`, `Hit Mask`, `Shadow Visibility`, `Volumetrics`, and `Dynamic Geometry`
+debug views. Particle, trail, line, UI, decal, transparent, and procedural VFX geometry remains
+excluded. Unity/driver support, visual correctness, GPU cost, VRAM, and repeated-scene cleanup require
+live-game validation. Build success does not establish FPS improvement.
 
 ## Compatibility and diagnostics
 
