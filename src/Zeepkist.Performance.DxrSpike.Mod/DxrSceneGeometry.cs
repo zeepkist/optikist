@@ -359,7 +359,8 @@ internal sealed class DxrSceneGeometry : IDisposable
     private bool TryCreateCandidate(Renderer source, out Candidate? candidate)
     {
         candidate = null;
-        if (source == null || IsProxy(source) || source.GetComponentInParent<DisplayPlayerName>() != null)
+        if (source == null || !source.enabled || source.forceRenderingOff ||
+            IsProxy(source) || source.GetComponentInParent<DisplayPlayerName>() != null)
             return false;
         Scene scene = source.gameObject.scene;
         bool selectedRacer = IsUnderAnyRoot(source.transform, _selectedRacerRoots);

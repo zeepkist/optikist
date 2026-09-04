@@ -50,6 +50,10 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<float> _realtimeProbeMovementThreshold;
     private readonly ConfigEntry<bool> _enableScriptedProbeTimeSlicing;
     private readonly ConfigEntry<bool> _enableCameraOriginRacerReflections;
+    private readonly ConfigEntry<bool> _enableStaticLevelMeshCombining;
+    private readonly ConfigEntry<int> _staticMeshCombineChunkSize;
+    private readonly ConfigEntry<int> _staticMeshCombineBuildBudgetMs;
+    private readonly ConfigEntry<int> _staticMeshCombineMinRenderers;
     private readonly ConfigEntry<bool> _enableLightLodScheduler;
     private readonly ConfigEntry<int> _lightLodIntervalFrames;
 
@@ -120,6 +124,16 @@ internal sealed class PerformanceConfigService : IDisposable
             "Render one cubemap face per frame for scripted probes.");
         _enableCameraOriginRacerReflections = Bind(config, ExperimentalSection, "7.1 Camera-Origin Racer Reflections", false,
             "Capture realtime reflections from the active camera and include only the local soapbox and character.");
+        _enableStaticLevelMeshCombining = Bind(config, ExperimentalSection, "7.2 Static Level Mesh Combining", false,
+            "Combine conservative groups of static gameplay meshes on the next level load.");
+        _staticMeshCombineChunkSize = Bind(config, ExperimentalSection, "7.3 Static Mesh Chunk Size", 64,
+            new ConfigDescription(
+                "Horizontal spatial chunk size in metres. Smaller chunks preserve finer culling.",
+                new AcceptableValueList<int>(32, 64, 128, 256)));
+        _staticMeshCombineBuildBudgetMs = Bind(config, ExperimentalSection, "7.4 Static Mesh Build Budget (ms)", 4,
+            Range("Main-thread discovery and mesh-construction budget per loading frame.", 1, 20));
+        _staticMeshCombineMinRenderers = Bind(config, ExperimentalSection, "7.5 Static Mesh Minimum Renderers", 4,
+            Range("Minimum compatible renderers required for each combined output.", 2, 64));
         _enableLightLodScheduler = Bind(config, ExperimentalSection, "8. Deterministic Light LOD", false,
             "Replace random far-light polling with fixed phases.");
         _lightLodIntervalFrames = Bind(config, ExperimentalSection, "9. Light LOD Interval", 4,
@@ -206,6 +220,10 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.RealtimeProbeMovementThreshold = _realtimeProbeMovementThreshold.Value;
         Options.EnableScriptedProbeTimeSlicing = _enableScriptedProbeTimeSlicing.Value;
         Options.EnableCameraOriginRacerReflections = _enableCameraOriginRacerReflections.Value;
+        Options.EnableStaticLevelMeshCombining = _enableStaticLevelMeshCombining.Value;
+        Options.StaticMeshCombineChunkSize = _staticMeshCombineChunkSize.Value;
+        Options.StaticMeshCombineBuildBudgetMs = _staticMeshCombineBuildBudgetMs.Value;
+        Options.StaticMeshCombineMinRenderers = _staticMeshCombineMinRenderers.Value;
         Options.EnableLightLodScheduler = _enableLightLodScheduler.Value;
         Options.LightLodIntervalFrames = _lightLodIntervalFrames.Value;
 

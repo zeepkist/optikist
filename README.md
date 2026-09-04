@@ -60,6 +60,11 @@ Experimental options default off:
   Renderer-only proxies inject the local racer while driving or in offline photo mode, and the
   currently spectated built-in racer in online photo mode. A capture-only layer keeps proxies hidden
   from player/photo cameras and prevents recursive reflection sampling.
+- Static level mesh combining replaces compatible repeated renderers with spatially chunked combined
+  meshes after level construction and before gameplay starts. Default 64 m chunks, four-renderer
+  minimum, 60,000-vertex outputs, and a 4 ms loading-frame budget reduce draw submissions while
+  preserving source colliders and scripts. Original renderers restore on disable, failure, unload,
+  or plugin shutdown.
 - Far-light distance checks can use deterministic phases instead of random polling.
 
 Camera-origin racer reflections preserve vanilla behavior when disabled and bypass split-screen.
@@ -68,6 +73,14 @@ excluded. GTR procedural ghost rendering is not patched.
 
 Reflected sky cubemap resolution defaults to vanilla 2048. Selecting 1024, 512, or 256 is an explicit
 quality/memory tradeoff. Each halving reduces raw RGBA cubemap face payload by four.
+
+Static mesh combining is deliberately conservative: gameplay-only, readable one-submesh
+`MeshRenderer` geometry, one opaque/cutout material, stable transforms across two end-of-frame
+observations, exact compatible render/lightmap/probe/shadow state, and no property block. Dynamic,
+logic-controlled, special, animated, skinned, light, particle, unsafe-callback, mirrored, geometry-LOD,
+and logic-door-target blocks remain untouched. This is not GPU instancing. Larger chunks can reduce
+draw calls further but weaken renderer culling and can increase overdraw; live profiling determines
+whether a level benefits.
 
 ## Settings and local data
 

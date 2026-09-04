@@ -12,7 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance";
     public const string PluginName = "ZeepCentraal Zeepkist Performance";
-    public const string PluginVersion = "1.2.1";
+    public const string PluginVersion = "1.3.0";
 
     private Harmony? _harmony;
     private PerformanceConfigService? _configService;
@@ -78,6 +78,7 @@ internal static class PerformanceRuntime
     public static void OnOptionsChanged()
     {
         Options.Normalize();
+        StaticMeshCombineRuntime.OnOptionsChanged();
         GhostRuntime.OnOptionsChanged();
         CustomLightBudgetRuntime.OnOptionsChanged();
         LightingRuntime.OnOptionsChanged();
@@ -86,6 +87,7 @@ internal static class PerformanceRuntime
 
     public static void SceneUnloaded(Scene scene)
     {
+        StaticMeshCombineRuntime.SceneUnloaded(scene);
         ReflectionRuntime.SceneUnloaded();
         CustomLightBudgetRuntime.SceneUnloaded();
         GhostRuntime.PruneDestroyed();
@@ -94,6 +96,7 @@ internal static class PerformanceRuntime
 
     public static void Shutdown()
     {
+        StaticMeshCombineRuntime.Shutdown();
         CustomLightBudgetRuntime.Shutdown();
         LoadingRuntime.Shutdown();
         GhostRuntime.Shutdown();
@@ -109,7 +112,10 @@ internal static class PerformanceRuntime
            $"custom lights={OnOff(Options.EnableCustomLightBudget)} " +
            $"({Options.MaxCustomDirectLights}/{Options.MaxCustomVolumetricLights}/{Options.CustomLightShadowFaceBudget}); " +
            $"realtime probe throttle={OnOff(Options.EnableRealtimeProbeThrottling)}; " +
-           $"camera-following racer reflections={OnOff(Options.EnableCameraOriginRacerReflections)} (experimental).";
+           $"camera-following racer reflections={OnOff(Options.EnableCameraOriginRacerReflections)}; " +
+           $"static mesh combining={OnOff(Options.EnableStaticLevelMeshCombining)} " +
+           $"({Options.StaticMeshCombineChunkSize} m/{Options.StaticMeshCombineBuildBudgetMs} ms/" +
+           $"min {Options.StaticMeshCombineMinRenderers}) (experimental).";
 
     private static string OnOff(bool value) => value ? "on" : "off";
 }

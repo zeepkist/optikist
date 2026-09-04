@@ -93,6 +93,45 @@ internal static class PatchCoordinator
         Patch(harmony, logger, "online reflection renderer cache", typeof(SetupModelCar), nameof(SetupModelCar.DoCarSetup),
             new[] { typeof(CosmeticsV16), typeof(bool), typeof(bool), typeof(bool) },
             postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.ModelCarSetupPostfix)));
+
+        PatchStaticMeshCombinerModule(harmony, logger);
+    }
+
+    private static void PatchStaticMeshCombinerModule(Harmony harmony, ManualLogSource logger)
+    {
+        MethodInfo? endStart = AccessTools.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
+        MethodInfo? register = AccessTools.Method(typeof(BlockProperties), nameof(BlockProperties.RegisterYannicBatching), Type.EmptyTypes);
+        MethodInfo? combine = AccessTools.Method(
+            typeof(StaticMeshCombiner),
+            nameof(StaticMeshCombiner.CombineBlockMeshes),
+            new[] { typeof(System.Collections.Generic.List<MeshFilter>), typeof(Vector3) });
+        FieldInfo? sceneLods = AccessTools.Field(typeof(LODManager), "SceneLODs");
+        if (endStart == null || register == null || combine == null ||
+            endStart.ReturnType != typeof(void) || register.ReturnType != typeof(void) || combine.ReturnType != typeof(void) ||
+            sceneLods == null || sceneLods.FieldType != typeof(System.Collections.Generic.List<CustomLOD>))
+        {
+            StaticMeshCombineRuntime.ConfigureModule(null, false);
+            logger.LogWarning("Performance module 'static mesh combining' disabled: one or more target members are missing.");
+            return;
+        }
+
+        try
+        {
+            harmony.Patch(
+                endStart,
+                prefix: new HarmonyMethod(Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.EndStartPrefix))));
+            HarmonyMethod nativePrefix = new HarmonyMethod(
+                Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.NativeBatchingPrefix)));
+            harmony.Patch(register, prefix: nativePrefix);
+            harmony.Patch(combine, prefix: nativePrefix);
+            StaticMeshCombineRuntime.ConfigureModule(endStart, true);
+        }
+        catch (Exception exception)
+        {
+            StaticMeshCombineRuntime.ConfigureModule(null, false);
+            logger.LogWarning(
+                $"Performance module 'static mesh combining' disabled: {exception.GetBaseException().Message}");
+        }
     }
 
     private static void Patch(
