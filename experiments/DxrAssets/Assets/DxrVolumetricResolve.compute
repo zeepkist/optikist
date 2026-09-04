@@ -1,0 +1,120 @@
+#pragma kernel ResolveVolumetrics
+#pragma kernel CopyNoiseVolume
+
+Texture2D<float4> _DxrVolumeRaw;
+Texture2D<float> _DxrVolumeRawDepth;
+Texture2D<float4> _DxrPreviousVolume;
+Texture2D<float> _DxrPreviousVolumeDepth;
+RWTexture2D<float4> _DxrResolvedVolume;
+RWTexture2D<float> _DxrResolvedVolumeDepth;
+
+float4 _DxrVolumeSize;
+float4 _DxrSourceSize;
+float4 _DxrVolumeTemporal;
+float4 _DxrVolumeResolve;
+float4 _DxrVolumeBlur;
+float4x4 _DxrCameraInverseProjection;
+float4x4 _DxrCameraToWorld;
+float4x4 _DxrPreviousViewProjection;
+int _DxrVolumeHistoryValid;
+
+Texture3D<float4> _DxrNoiseSource;
+SamplerState sampler_DxrNoiseSource;
+RWTexture3D<float4> _DxrNoiseAtlas;
+int _DxrNoiseSlice;
+
+bool HasValidDepth(float rawDepth)
+{
+#if defined(UNITY_REVERSED_Z)
+    return rawDepth > 0.000001;
+#else
+    return rawDepth < 0.999999;
+#endif
+}
+
+float3 ReconstructWorldPosition(float2 uv, float rawDepth)
+{
+    float2 clipXY = (uv * 2.0) - 1.0;
+    clipXY.y = -clipXY.y;
+    float4 viewPosition = mul(_DxrCameraInverseProjection, float4(clipXY, rawDepth, 1.0));
+    viewPosition /= max(abs(viewPosition.w), 0.000001);
+    return mul(_DxrCameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
+}
+
+float SpatialWeight(float centerDepth, float sampleDepth, int2 offset)
+{
+    float depthWeight = exp2(
+        -abs(centerDepth - sampleDepth) * max(0.001, _DxrVolumeBlur.x) /
+        max(0.00001, _DxrVolumeResolve.z));
+    float gaussian = _DxrVolumeResolve.w > 0.5
+        ? exp2(-dot(float2(offset), float2(offset)))
+        : 1.0;
+    return depthWeight * gaussian;
+}
+
+[numthreads(8, 8, 1)]
+void ResolveVolumetrics(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint2 dimensions = uint2(_DxrVolumeSize.xy);
+    if (any(dispatchId.xy >= dimensions))
+        return;
+
+    uint2 pixel = dispatchId.xy;
+    float centerDepth = _DxrVolumeRawDepth.Load(int3(pixel, 0));
+    float4 filtered = 0;
+    float totalWeight = 0;
+    int radius = min(2, (int)max(_DxrVolumeResolve.x, _DxrVolumeResolve.y));
+    [loop]
+    for (int y = -radius; y <= radius; y++)
+    {
+        [loop]
+        for (int x = -radius; x <= radius; x++)
+        {
+            int2 samplePixel = clamp(int2(pixel) + int2(x, y), int2(0, 0), int2(dimensions) - 1);
+            float sampleDepth = _DxrVolumeRawDepth.Load(int3(samplePixel, 0));
+            float weight = SpatialWeight(centerDepth, sampleDepth, int2(x, y));
+            filtered += _DxrVolumeRaw.Load(int3(samplePixel, 0)) * weight;
+            totalWeight += weight;
+        }
+    }
+    filtered /= max(0.0001, totalWeight);
+
+    if (_DxrVolumeHistoryValid != 0 && _DxrVolumeTemporal.w > 0.5 && HasValidDepth(centerDepth))
+    {
+        float2 uv = (float2(pixel) + 0.5) * _DxrVolumeSize.zw;
+        float3 worldPosition = ReconstructWorldPosition(uv, centerDepth);
+        float4 previousClip = mul(_DxrPreviousViewProjection, float4(worldPosition, 1.0));
+        if (previousClip.w > 0.00001)
+        {
+            float2 previousUv = previousClip.xy / previousClip.w * 0.5 + 0.5;
+            previousUv.y = 1.0 - previousUv.y;
+            if (all(previousUv >= 0.0) && all(previousUv <= 1.0))
+            {
+                uint2 previousPixel = min(uint2(previousUv * dimensions), dimensions - 1);
+                float previousDepth = _DxrPreviousVolumeDepth.Load(int3(previousPixel, 0));
+                if (abs(previousDepth - centerDepth) <= max(0.0001, _DxrVolumeResolve.z))
+                {
+                    float4 history = _DxrPreviousVolume.Load(int3(previousPixel, 0));
+                    float currentLuma = dot(filtered.rgb, float3(0.2126, 0.7152, 0.0722));
+                    float historyLuma = dot(history.rgb, float3(0.2126, 0.7152, 0.0722));
+                    float luminanceAgreement = saturate(1.0 - abs(currentLuma - historyLuma));
+                    float historyWeight = min(_DxrVolumeTemporal.z, _DxrVolumeTemporal.y * luminanceAgreement);
+                    filtered = lerp(filtered, history, saturate(historyWeight));
+                }
+            }
+        }
+    }
+
+    _DxrResolvedVolume[pixel] = filtered;
+    _DxrResolvedVolumeDepth[pixel] = centerDepth;
+}
+
+[numthreads(4, 4, 4)]
+void CopyNoiseVolume(uint3 dispatchId : SV_DispatchThreadID)
+{
+    if (any(dispatchId >= 32))
+        return;
+    float3 uvw = (float3(dispatchId) + 0.5) / 32.0;
+    uint3 destination = uint3(dispatchId.xy, dispatchId.z + (uint)_DxrNoiseSlice * 32);
+    _DxrNoiseAtlas[destination] = _DxrNoiseSource.SampleLevel(sampler_DxrNoiseSource, uvw, 0);
+}

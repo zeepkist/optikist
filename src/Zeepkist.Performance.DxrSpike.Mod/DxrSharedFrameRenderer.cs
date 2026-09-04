@@ -17,10 +17,28 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
     private readonly ManualLogSource _logger;
     private readonly RayTracingShader _rayTracingShader;
+    private readonly ComputeShader _volumetricResolveShader;
+    private readonly int _volumetricResolveKernel;
+    private readonly int _noiseCopyKernel;
     private readonly Material _compositeMaterial;
     private readonly CommandBuffer _preLighting = new CommandBuffer { name = "ZeepCentraal DXR Pre-Lighting" };
     private readonly CommandBuffer _composite = new CommandBuffer { name = "ZeepCentraal DXR Composite" };
     private readonly Cubemap _fallbackSky;
+    private readonly Texture3D _fallbackNoise;
+    private readonly ComputeBuffer _shadowLightBuffer;
+    private readonly ComputeBuffer _volumeLightBuffer;
+    private readonly ComputeBuffer _atmosphereBuffer;
+    private readonly ComputeBuffer _directionalLightBuffer;
+    private readonly Texture2DArray _shadowCookieAtlas;
+    private readonly Texture2DArray _volumeCookieAtlas;
+    private readonly Texture2DArray _volumeFalloffAtlas;
+    private readonly RenderTexture _atlasStaging;
+    private readonly RenderTexture _volumeNoiseAtlas;
+    private readonly CommandBuffer _noiseCopy = new CommandBuffer { name = "ZeepCentraal DXR Noise Atlas" };
+    private readonly int[] _shadowCookieIds = CreateIdArray(DxrLightFrame.MaximumShadowLights);
+    private readonly int[] _volumeCookieIds = CreateIdArray(DxrLightFrame.MaximumVolumetricLights);
+    private readonly int[] _volumeFalloffIds = CreateIdArray(DxrLightFrame.MaximumVolumetricLights);
+    private readonly int[] _volumeNoiseIds = CreateIdArray(DxrLightFrame.MaximumVolumetricLights + 2);
 
     private Camera? _camera;
     private DxrCameraHook? _hook;
@@ -30,25 +48,52 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private readonly RenderTexture?[] _shadowLocal = new RenderTexture?[2];
     private readonly RenderTexture?[] _volume = new RenderTexture?[2];
     private readonly RenderTexture?[] _volumeDepth = new RenderTexture?[2];
+    private RenderTexture? _volumeRaw;
+    private RenderTexture? _volumeRawDepth;
+    private RenderTexture? _volumeDiagnostics;
     private bool _addedDepthMode;
     private bool _shadowHistoryValid;
     private bool _volumeHistoryValid;
+    private bool _volumeHasOutput;
     private int _frameIndex;
     private bool _hasPreviousCamera;
     private Matrix4x4 _previousViewProjection;
     private Vector3 _previousCameraPosition;
     private Quaternion _previousCameraRotation;
+    private bool _hasLightStateHash;
+    private bool _volumeFaulted;
+    private int _lastLightStateHash;
+    private int _lastSkyInstanceId;
 
     public DxrSharedFrameRenderer(DxrAssets assets, ManualLogSource logger)
     {
         _logger = logger;
         _rayTracingShader = assets.RayTracingShader;
+        _volumetricResolveShader = assets.VolumetricResolveShader;
+        _volumetricResolveKernel = _volumetricResolveShader.FindKernel("ResolveVolumetrics");
+        _noiseCopyKernel = _volumetricResolveShader.FindKernel("CopyNoiseVolume");
         _compositeMaterial = new Material(assets.CompositeShader)
         {
             name = "[ZeepCentraal DXR] Composite",
             hideFlags = HideFlags.HideAndDontSave,
         };
         _fallbackSky = CreateFallbackSky();
+        _fallbackNoise = CreateFallbackNoise();
+        _shadowLightBuffer = new ComputeBuffer(
+            DxrLightFrame.MaximumShadowLights,
+            DxrGpuShadowLight.Stride,
+            ComputeBufferType.Structured);
+        _volumeLightBuffer = new ComputeBuffer(
+            DxrLightFrame.MaximumVolumetricLights,
+            DxrGpuVolumeLight.Stride,
+            ComputeBufferType.Structured);
+        _atmosphereBuffer = new ComputeBuffer(1, DxrGpuAtmosphere.Stride, ComputeBufferType.Structured);
+        _directionalLightBuffer = new ComputeBuffer(1, DxrGpuDirectionalLight.Stride, ComputeBufferType.Structured);
+        _shadowCookieAtlas = CreateAtlas("Shadow Cookies", DxrLightFrame.MaximumShadowLights);
+        _volumeCookieAtlas = CreateAtlas("Volume Cookies", DxrLightFrame.MaximumVolumetricLights);
+        _volumeFalloffAtlas = CreateAtlas("Volume Falloff", DxrLightFrame.MaximumVolumetricLights);
+        _atlasStaging = CreateAtlasStaging();
+        _volumeNoiseAtlas = CreateNoiseAtlas();
     }
 
     public bool ShadowOutputReady { get; private set; }
@@ -87,6 +132,15 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         int sourceWidth = Math.Max(1, camera.pixelWidth);
         int sourceHeight = Math.Max(1, camera.pixelHeight);
         EnsureTargets(sourceWidth, sourceHeight, options);
+        UploadLightBuffers(lights);
+        int skyInstanceId = skyCubemap == null ? 0 : skyCubemap.GetInstanceID();
+        if (!_hasLightStateHash || _lastLightStateHash != lights.StateHash || _lastSkyInstanceId != skyInstanceId)
+        {
+            ResetHistory();
+            _lastLightStateHash = lights.StateHash;
+            _lastSkyInstanceId = skyInstanceId;
+            _hasLightStateHash = true;
+        }
         Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(camera.projectionMatrix, false);
         Matrix4x4 inverseProjection = gpuProjection.inverse;
         Matrix4x4 cameraToWorld = camera.cameraToWorldMatrix;
@@ -105,8 +159,8 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
         ShadowOutputReady = (options.EnableDxrSunShadows && lights.Sun != null) ||
             (options.EnableDxrLocalShadows && lights.ShadowLightCount != 0);
-        VolumeOutputReady = options.EnableDxrVolumetricLighting && lights.VolumeEnabled;
-        VolumeTakeoverReady = VolumeOutputReady && _volumeHistoryValid;
+        VolumeOutputReady = options.EnableDxrVolumetricLighting && lights.VolumeEnabled && !_volumeFaulted;
+        VolumeTakeoverReady = VolumeOutputReady && _volumeHasOutput;
 
         BuildPreLighting(
             camera, options, geometry, lights, accelerationStructure, inverseProjection, cameraToWorld,
@@ -117,6 +171,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
         _shadowHistoryValid |= ShadowOutputReady;
         _volumeHistoryValid |= VolumeOutputReady;
+        _volumeHasOutput |= VolumeOutputReady;
         _previousViewProjection = currentViewProjection;
         _previousCameraPosition = camera.transform.position;
         _previousCameraRotation = camera.transform.rotation;
@@ -140,6 +195,21 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         VolumeTakeoverReady = false;
     }
 
+    public void DisableVolumetrics()
+    {
+        _volumeFaulted = true;
+        _volumeHistoryValid = false;
+        _volumeHasOutput = false;
+        VolumeOutputReady = false;
+        VolumeTakeoverReady = false;
+        _preLighting.Clear();
+        _composite.Clear();
+    }
+
+    public void ResetVolumetricFailure() => _volumeFaulted = false;
+
+    public void ResetVolumetricHistory() => _volumeHistoryValid = false;
+
     public void Dispose()
     {
         DetachCamera();
@@ -148,6 +218,19 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _composite.Release();
         UnityEngine.Object.Destroy(_compositeMaterial);
         UnityEngine.Object.Destroy(_fallbackSky);
+        UnityEngine.Object.Destroy(_fallbackNoise);
+        _shadowLightBuffer.Release();
+        _volumeLightBuffer.Release();
+        _atmosphereBuffer.Release();
+        _directionalLightBuffer.Release();
+        UnityEngine.Object.Destroy(_shadowCookieAtlas);
+        UnityEngine.Object.Destroy(_volumeCookieAtlas);
+        UnityEngine.Object.Destroy(_volumeFalloffAtlas);
+        _atlasStaging.Release();
+        UnityEngine.Object.Destroy(_atlasStaging);
+        _volumeNoiseAtlas.Release();
+        UnityEngine.Object.Destroy(_volumeNoiseAtlas);
+        _noiseCopy.Release();
     }
 
     private void BuildPreLighting(
@@ -249,32 +332,60 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
         RenderTexture? currentVolume = _volume[currentHistory];
         RenderTexture? currentVolumeDepth = _volumeDepth[currentHistory];
-        if (options.EnableDxrVolumetricLighting && lights.VolumeEnabled &&
-            currentVolume != null && currentVolumeDepth != null)
+        if (options.EnableDxrVolumetricLighting && lights.VolumeEnabled && !_volumeFaulted &&
+            currentVolume != null && currentVolumeDepth != null &&
+            _volumeRaw != null && _volumeRawDepth != null && _volumeDiagnostics != null)
         {
             _composite.BeginSample("ZeepCentraal DXR Volumetric Dispatch");
-            _composite.SetRayTracingTextureParam(_rayTracingShader, "_VolumeOutput", currentVolume);
-            _composite.SetRayTracingTextureParam(_rayTracingShader, "_VolumeDepthOutput", currentVolumeDepth);
-            _composite.SetRayTracingTextureParam(
-                _rayTracingShader,
-                "_PreviousVolume",
-                _volume[previousHistory] ?? currentVolume);
-            _composite.SetRayTracingTextureParam(
-                _rayTracingShader,
-                "_PreviousVolumeDepth",
-                _volumeDepth[previousHistory] ?? currentVolumeDepth);
-            _composite.SetRayTracingVectorParam(_rayTracingShader, "_VolumeGlobal", lights.VolumeGlobal);
-            _composite.SetRayTracingVectorParam(_rayTracingShader, "_VolumeHeight", lights.VolumeHeight);
-            _composite.SetRayTracingVectorParam(_rayTracingShader, "_VolumeAmbient", lights.VolumeAmbient);
-            _composite.SetRayTracingIntParam(_rayTracingShader, "_VolumeHistoryValid", _volumeHistoryValid ? 1 : 0);
+            _composite.SetRayTracingTextureParam(_rayTracingShader, "_VolumeOutput", _volumeRaw);
+            _composite.SetRayTracingTextureParam(_rayTracingShader, "_VolumeDepthOutput", _volumeRawDepth);
+            _composite.SetRayTracingTextureParam(_rayTracingShader, "_VolumeDiagnosticsOutput", _volumeDiagnostics);
+            _composite.SetRayTracingIntParam(_rayTracingShader, "_VolumeHistoryValid", 0);
             _composite.SetRayTracingIntParam(_rayTracingShader, "_FrameIndex", _frameIndex);
             _composite.DispatchRays(
                 _rayTracingShader,
                 VolumetricRayGeneration,
-                (uint)currentVolume.width,
-                (uint)currentVolume.height,
+                (uint)_volumeRaw.width,
+                (uint)_volumeRaw.height,
                 1,
                 camera);
+
+            _composite.SetComputeTextureParam(
+                _volumetricResolveShader, _volumetricResolveKernel, "_DxrVolumeRaw", _volumeRaw);
+            _composite.SetComputeTextureParam(
+                _volumetricResolveShader, _volumetricResolveKernel, "_DxrVolumeRawDepth", _volumeRawDepth);
+            _composite.SetComputeTextureParam(
+                _volumetricResolveShader, _volumetricResolveKernel, "_DxrPreviousVolume",
+                _volume[previousHistory] ?? currentVolume);
+            _composite.SetComputeTextureParam(
+                _volumetricResolveShader, _volumetricResolveKernel, "_DxrPreviousVolumeDepth",
+                _volumeDepth[previousHistory] ?? currentVolumeDepth);
+            _composite.SetComputeTextureParam(
+                _volumetricResolveShader, _volumetricResolveKernel, "_DxrResolvedVolume", currentVolume);
+            _composite.SetComputeTextureParam(
+                _volumetricResolveShader, _volumetricResolveKernel, "_DxrResolvedVolumeDepth", currentVolumeDepth);
+            _composite.SetComputeVectorParam(
+                _volumetricResolveShader, "_DxrVolumeSize",
+                new Vector4(currentVolume.width, currentVolume.height, 1f / currentVolume.width, 1f / currentVolume.height));
+            _composite.SetComputeVectorParam(
+                _volumetricResolveShader, "_DxrSourceSize",
+                new Vector4(sourceWidth, sourceHeight, 1f / sourceWidth, 1f / sourceHeight));
+            _composite.SetComputeVectorParam(_volumetricResolveShader, "_DxrVolumeTemporal", lights.VolumeTemporal);
+            _composite.SetComputeVectorParam(_volumetricResolveShader, "_DxrVolumeResolve", lights.VolumeResolve);
+            _composite.SetComputeVectorParam(_volumetricResolveShader, "_DxrVolumeBlur", lights.VolumeBlur);
+            _composite.SetComputeMatrixParam(_volumetricResolveShader, "_DxrCameraInverseProjection", inverseProjection);
+            _composite.SetComputeMatrixParam(_volumetricResolveShader, "_DxrCameraToWorld", cameraToWorld);
+            _composite.SetComputeMatrixParam(
+                _volumetricResolveShader, "_DxrPreviousViewProjection",
+                _hasPreviousCamera ? _previousViewProjection : Matrix4x4.identity);
+            _composite.SetComputeIntParam(
+                _volumetricResolveShader, "_DxrVolumeHistoryValid", _volumeHistoryValid ? 1 : 0);
+            _composite.DispatchCompute(
+                _volumetricResolveShader,
+                _volumetricResolveKernel,
+                (currentVolume.width + 7) / 8,
+                (currentVolume.height + 7) / 8,
+                1);
             _composite.EndSample("ZeepCentraal DXR Volumetric Dispatch");
         }
 
@@ -331,6 +442,10 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
     private void SetLightRayParameters(CommandBuffer command, DxrLightFrame lights)
     {
+        command.SetRayTracingBufferParam(_rayTracingShader, "_DxrShadowLights", _shadowLightBuffer);
+        command.SetRayTracingBufferParam(_rayTracingShader, "_DxrVolumeLights", _volumeLightBuffer);
+        command.SetRayTracingBufferParam(_rayTracingShader, "_DxrAtmosphere", _atmosphereBuffer);
+        command.SetRayTracingBufferParam(_rayTracingShader, "_DxrDirectionalLights", _directionalLightBuffer);
         command.SetRayTracingVectorParam(_rayTracingShader, "_DxrSunDirection", lights.SunDirection);
         command.SetRayTracingVectorParam(_rayTracingShader, "_DxrSunColor", lights.SunColor);
         command.SetRayTracingVectorParam(_rayTracingShader, "_DxrVolumeSunDirection", lights.VolumeSunDirection);
@@ -338,16 +453,32 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         command.SetRayTracingFloatParam(_rayTracingShader, "_ShadowMaxDistance", lights.ShadowMaxDistance);
         command.SetRayTracingIntParam(_rayTracingShader, "_HasShadowSun", lights.Sun == null ? 0 : 1);
         command.SetRayTracingIntParam(_rayTracingShader, "_ShadowLightCount", lights.ShadowLightCount);
-        command.SetRayTracingVectorArrayParam(_rayTracingShader, "_ShadowLightPositions", lights.ShadowPositions);
-        command.SetRayTracingVectorArrayParam(_rayTracingShader, "_ShadowLightDirections", lights.ShadowDirections);
-        command.SetRayTracingVectorArrayParam(_rayTracingShader, "_ShadowLightColors", lights.ShadowColors);
-        command.SetRayTracingVectorArrayParam(_rayTracingShader, "_ShadowLightParameters", lights.ShadowParameters);
         command.SetRayTracingIntParam(_rayTracingShader, "_VolumeLightCount", lights.VolumeLightCount);
-        command.SetRayTracingVectorArrayParam(_rayTracingShader, "_VolumeLightPositions", lights.VolumePositions);
-        command.SetRayTracingVectorArrayParam(_rayTracingShader, "_VolumeLightDirections", lights.VolumeDirections);
-        command.SetRayTracingVectorArrayParam(_rayTracingShader, "_VolumeLightColors", lights.VolumeColors);
-        command.SetRayTracingVectorArrayParam(_rayTracingShader, "_VolumeLightScattering", lights.VolumeScattering);
-        command.SetRayTracingVectorArrayParam(_rayTracingShader, "_VolumeLightFlags", lights.VolumeFlags);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeGlobal", lights.VolumeGlobal);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeHeight", lights.VolumeHeight);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeAmbient", lights.VolumeAmbient);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeAmbientSky", lights.VolumeAmbientSky);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeAmbientEquator", lights.VolumeAmbientEquator);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeAmbientGround", lights.VolumeAmbientGround);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeNoiseScale", lights.VolumeNoiseScale);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeNoiseOffset", lights.VolumeNoiseOffset);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeTemporal", lights.VolumeTemporal);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeResolve", lights.VolumeResolve);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeExtinction", lights.VolumeExtinction);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeTint", lights.VolumeTint);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeTintEdge", lights.VolumeTintEdge);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeTintParameters", lights.VolumeTintParameters);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeCelestial", lights.VolumeCelestial);
+        command.SetRayTracingTextureParam(
+            _rayTracingShader,
+            "_DxrVolumeNoiseAtlas",
+            new RenderTargetIdentifier(_volumeNoiseAtlas));
+        command.SetRayTracingTextureParam(
+            _rayTracingShader, "_DxrShadowCookieAtlas", new RenderTargetIdentifier(_shadowCookieAtlas));
+        command.SetRayTracingTextureParam(
+            _rayTracingShader, "_DxrVolumeCookieAtlas", new RenderTargetIdentifier(_volumeCookieAtlas));
+        command.SetRayTracingTextureParam(
+            _rayTracingShader, "_DxrVolumeFalloffAtlas", new RenderTargetIdentifier(_volumeFalloffAtlas));
     }
 
     private void ConfigureCompositeMaterial(
@@ -362,7 +493,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     {
         _compositeMaterial.SetInt("_EnableReflections", options.EnableReflections ? 1 : 0);
         _compositeMaterial.SetInt("_EnableShadows", ShadowOutputReady ? 1 : 0);
-        _compositeMaterial.SetInt("_EnableVolumetrics", VolumeOutputReady ? 1 : 0);
+        _compositeMaterial.SetInt("_EnableVolumetrics", VolumeTakeoverReady ? 1 : 0);
         _compositeMaterial.SetInt("_DebugView", (int)options.DebugView);
         _compositeMaterial.SetFloat("_SmoothnessThreshold", options.SmoothnessThreshold);
         _compositeMaterial.SetMatrix("_CameraInverseProjection", inverseProjection);
@@ -372,16 +503,18 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _compositeMaterial.SetVector("_DxrSunColor", lights.SunColor);
         _compositeMaterial.SetInt("_HasShadowSun", lights.Sun == null ? 0 : 1);
         _compositeMaterial.SetInt("_ShadowLightCount", lights.ShadowLightCount);
-        _compositeMaterial.SetVectorArray("_ShadowLightPositions", lights.ShadowPositions);
-        _compositeMaterial.SetVectorArray("_ShadowLightDirections", lights.ShadowDirections);
-        _compositeMaterial.SetVectorArray("_ShadowLightColors", lights.ShadowColors);
-        _compositeMaterial.SetVectorArray("_ShadowLightParameters", lights.ShadowParameters);
+        _compositeMaterial.SetInt("_HxFallbackReason", (int)lights.HxFallbackReason);
+        _compositeMaterial.SetBuffer("_DxrShadowLights", _shadowLightBuffer);
+        _compositeMaterial.SetBuffer("_DxrDirectionalLights", _directionalLightBuffer);
+        _compositeMaterial.SetBuffer("_DxrAtmosphere", _atmosphereBuffer);
+        _compositeMaterial.SetTexture("_DxrShadowCookieAtlas", _shadowCookieAtlas);
         _compositeMaterial.SetTexture("_DxrReflectionTexture", TextureOrFallback(_reflection, Texture2D.blackTexture));
         _compositeMaterial.SetTexture("_DxrReflectionMetadata", TextureOrFallback(_reflectionMetadata, Texture2D.blackTexture));
         _compositeMaterial.SetTexture("_DxrShadowSun", TextureOrFallback(_shadowSun[currentHistory], Texture2D.whiteTexture));
         _compositeMaterial.SetTexture("_DxrShadowLocal", TextureOrFallback(_shadowLocal[currentHistory], Texture2D.whiteTexture));
         _compositeMaterial.SetTexture("_DxrVolumeTexture", TextureOrFallback(_volume[currentHistory], Texture2D.blackTexture));
         _compositeMaterial.SetTexture("_DxrVolumeDepth", TextureOrFallback(_volumeDepth[currentHistory], Texture2D.blackTexture));
+        _compositeMaterial.SetTexture("_DxrVolumeDiagnostics", TextureOrFallback(_volumeDiagnostics, Texture2D.blackTexture));
         _compositeMaterial.SetVector(
             "_DxrTextureSize",
             _reflection == null
@@ -432,6 +565,9 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             int volumeHeight = Scaled(sourceHeight, options.VolumetricRenderScale);
             EnsureHistoryPair(_volume, volumeWidth, volumeHeight, "Volumetrics", RenderTextureFormat.ARGBHalf, options.DiagnosticLogging);
             EnsureHistoryPair(_volumeDepth, volumeWidth, volumeHeight, "Volumetric Depth", RenderTextureFormat.RHalf, options.DiagnosticLogging);
+            EnsureSingle(ref _volumeRaw, volumeWidth, volumeHeight, "Volumetric Raw", RenderTextureFormat.ARGBHalf);
+            EnsureSingle(ref _volumeRawDepth, volumeWidth, volumeHeight, "Volumetric Raw Depth", RenderTextureFormat.RHalf);
+            EnsureSingle(ref _volumeDiagnostics, volumeWidth, volumeHeight, "Volumetric Diagnostics", RenderTextureFormat.ARGBHalf);
         }
         else
         {
@@ -439,6 +575,9 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             ReleaseTarget(ref _volume[1]);
             ReleaseTarget(ref _volumeDepth[0]);
             ReleaseTarget(ref _volumeDepth[1]);
+            ReleaseTarget(ref _volumeRaw);
+            ReleaseTarget(ref _volumeRawDepth);
+            ReleaseTarget(ref _volumeDiagnostics);
             _volumeHistoryValid = false;
         }
     }
@@ -471,6 +610,20 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _logger.LogInfo($"DXR {label} history created: {width}x{height}.");
     }
 
+    private void EnsureSingle(
+        ref RenderTexture? target,
+        int width,
+        int height,
+        string label,
+        RenderTextureFormat format)
+    {
+        if (target != null && target.width == width && target.height == height)
+            return;
+        ReleaseTarget(ref target);
+        target = CreateTarget($"[ZeepCentraal DXR] {label}", width, height, format);
+        ResetHistory();
+    }
+
     private void DetachCamera()
     {
         Suspend();
@@ -500,7 +653,68 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         ReleaseTarget(ref _volume[1]);
         ReleaseTarget(ref _volumeDepth[0]);
         ReleaseTarget(ref _volumeDepth[1]);
+        ReleaseTarget(ref _volumeRaw);
+        ReleaseTarget(ref _volumeRawDepth);
+        ReleaseTarget(ref _volumeDiagnostics);
         ResetHistory();
+    }
+
+    private void UploadLightBuffers(DxrLightFrame lights)
+    {
+        _shadowLightBuffer.SetData(lights.ShadowData);
+        _volumeLightBuffer.SetData(lights.VolumeData);
+        _atmosphereBuffer.SetData(lights.AtmosphereData);
+        _directionalLightBuffer.SetData(lights.DirectionalData);
+        UpdateAtlas(lights.ShadowCookies, lights.ShadowLightCount, _shadowCookieIds, _shadowCookieAtlas);
+        UpdateAtlas(lights.VolumeCookies, lights.VolumeLightCount, _volumeCookieIds, _volumeCookieAtlas);
+        UpdateAtlas(lights.VolumeFalloffs, lights.VolumeLightCount, _volumeFalloffIds, _volumeFalloffAtlas);
+        UpdateNoiseAtlas(lights);
+    }
+
+    private void UpdateNoiseAtlas(DxrLightFrame lights)
+    {
+        _noiseCopy.Clear();
+        bool changed = AddNoiseCopy(lights.VolumeNoiseTexture ?? _fallbackNoise, 0);
+        changed |= AddNoiseCopy(lights.VolumeDirectionalNoiseTexture ?? _fallbackNoise, 1);
+        for (int index = 0; index < lights.VolumeLightCount; index++)
+            changed |= AddNoiseCopy(lights.VolumeNoiseTextures[index] ?? _fallbackNoise, index + 2);
+        if (changed)
+            Graphics.ExecuteCommandBuffer(_noiseCopy);
+    }
+
+    private bool AddNoiseCopy(Texture3D source, int slice)
+    {
+        int id = source.GetInstanceID();
+        if (_volumeNoiseIds[slice] == id)
+            return false;
+        _noiseCopy.SetComputeTextureParam(
+            _volumetricResolveShader,
+            _noiseCopyKernel,
+            "_DxrNoiseSource",
+            new RenderTargetIdentifier(source));
+        _noiseCopy.SetComputeTextureParam(
+            _volumetricResolveShader,
+            _noiseCopyKernel,
+            "_DxrNoiseAtlas",
+            new RenderTargetIdentifier(_volumeNoiseAtlas));
+        _noiseCopy.SetComputeIntParam(_volumetricResolveShader, "_DxrNoiseSlice", slice);
+        _noiseCopy.DispatchCompute(_volumetricResolveShader, _noiseCopyKernel, 8, 8, 8);
+        _volumeNoiseIds[slice] = id;
+        return true;
+    }
+
+    private void UpdateAtlas(Texture?[] sources, int count, int[] cachedIds, Texture2DArray atlas)
+    {
+        for (int index = 0; index < count; index++)
+        {
+            Texture source = sources[index] is Texture2D texture ? texture : Texture2D.whiteTexture;
+            int id = source.GetInstanceID();
+            if (cachedIds[index] == id)
+                continue;
+            Graphics.Blit(source, _atlasStaging);
+            Graphics.CopyTexture(_atlasStaging, 0, 0, atlas, index, 0);
+            cachedIds[index] = id;
+        }
     }
 
     private static int Scaled(int source, float scale) => Math.Max(1, Mathf.CeilToInt(source * scale));
@@ -544,5 +758,73 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             cubemap.SetPixel((CubemapFace)face, 0, 0, Color.black);
         cubemap.Apply(false, true);
         return cubemap;
+    }
+
+    private static Texture3D CreateFallbackNoise()
+    {
+        var texture = new Texture3D(1, 1, 1, TextureFormat.RGBA32, false)
+        {
+            name = "[ZeepCentraal DXR] Fallback Noise",
+            hideFlags = HideFlags.HideAndDontSave,
+            wrapMode = TextureWrapMode.Repeat,
+            filterMode = FilterMode.Bilinear,
+        };
+        texture.SetPixel(0, 0, 0, Color.white);
+        texture.Apply(false, true);
+        return texture;
+    }
+
+    private static Texture2DArray CreateAtlas(string label, int slices)
+    {
+        var texture = new Texture2DArray(128, 128, slices, TextureFormat.RGBA32, false, true)
+        {
+            name = $"[ZeepCentraal DXR] {label}",
+            hideFlags = HideFlags.HideAndDontSave,
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+        };
+        texture.Apply(false, false);
+        return texture;
+    }
+
+    private static RenderTexture CreateAtlasStaging()
+    {
+        var texture = new RenderTexture(128, 128, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
+        {
+            name = "[ZeepCentraal DXR] Texture Atlas Staging",
+            hideFlags = HideFlags.HideAndDontSave,
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+            useMipMap = false,
+            autoGenerateMips = false,
+        };
+        texture.Create();
+        return texture;
+    }
+
+    private static RenderTexture CreateNoiseAtlas()
+    {
+        var texture = new RenderTexture(32, 32, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
+        {
+            name = "[ZeepCentraal DXR] Volume Noise Atlas",
+            dimension = TextureDimension.Tex3D,
+            volumeDepth = 32 * (DxrLightFrame.MaximumVolumetricLights + 2),
+            enableRandomWrite = true,
+            hideFlags = HideFlags.HideAndDontSave,
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Trilinear,
+            useMipMap = false,
+            autoGenerateMips = false,
+        };
+        texture.Create();
+        return texture;
+    }
+
+    private static int[] CreateIdArray(int length)
+    {
+        var ids = new int[length];
+        for (int index = 0; index < ids.Length; index++)
+            ids[index] = int.MinValue;
+        return ids;
     }
 }

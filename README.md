@@ -125,9 +125,10 @@ Do not copy `ZeepSDK.dll` from build output. Install ZeepSDK separately through 
 ## Experimental DXR spike
 
 `Zeepkist.Performance.DxrSpike` is an isolated feasibility plugin. It does not ship in the normal
-Performance Mod build and defaults disabled. Version 0.2 uses one camera-centred acceleration
-structure for independent hardware-raytraced reflections, shadows, and volumetric lighting. This is
-a custom DXR renderer, not Unity HDRP and not a screen-space effect.
+Performance Mod build and defaults disabled. Version 0.3 uses one camera-centred acceleration
+structure for independent hardware-raytraced reflections, surface shadows, and complete supported
+Hx volumetric replacement. This is a custom DXR renderer, not Unity HDRP and not a screen-space
+effect.
 
 Requirements:
 
@@ -165,19 +166,31 @@ Reflections remain perfect-specular, single-bounce rays with approximate albedo 
 **Replace Realtime Probe** enabled, realtime cubemap probe is suspended only after reflection output
 is ready and its exact state is restored on disable, scene unload, failure, or unload.
 
-Optional shadows handle directional sun plus capped active point/spot lights. Selected raster shadow
-maps are suppressed only around active camera render and restored by post-render/watchdog paths.
-Cookies and unsupported light types retain raster shadows.
+Optional surface shadows handle directional sun plus capped active point/spot lights. Selected raster
+shadow maps are suppressed only around active camera render and restored by post-render/watchdog
+paths. Unity deferred lights still provide surface illumination. Spot cookies are resampled into a
+mod-owned GPU atlas; unsupported point-cookie types retain raster shadows.
 
-Optional volumetrics map active Hx atmosphere and light settings into a temporal half-resolution DXR
-pass, then disable only active Hx camera after valid output. Hx light components remain authoritative
-settings data. Hx density volumes, particle-density injection, transparent-object integration, GI,
-multiple bounces, and true alpha-blended geometry remain unsupported.
+Optional volumetrics preflight every active Hx contributor, mirror supported camera and light state,
+render one valid custom frame, then atomically disable all participating Hx cameras, image effects,
+light components, callbacks, command buffers, octree membership, and temporary render targets.
+Directional sun plus ranked point/spot winners use custom DXR visibility, Beer-Lambert extinction,
+Henyey-Greenstein scattering, height fog, animated 3D noise, tint, falloff/cookie atlases, temporal
+resolve, depth-aware filtering, and geometry-occluded godrays. Sun, bright-sun, moon, and blood-moon
+renderers align celestial shafts; directional light direction remains illumination source.
 
-Use `Composite`, `DXR Only`, `Hit Mask`, `Shadow Visibility`, `Volumetrics`, and `Dynamic Geometry`
-debug views. Particle, trail, line, UI, decal, transparent, and procedural VFX geometry remains
-excluded. Unity/driver support, visual correctness, GPU cost, VRAM, and repeated-scene cleanup require
-live-game validation. Build success does not establish FPS improvement.
+Enabled Hx dummy/projector/area lights, density volumes, volumetric particles, particle-density
+support, transparency support, non-2D light cookies, missing shader assets, or missing Harmony contracts trigger full Hx
+volumetric fallback. Reflections and optional surface DXR shadows continue independently. Takeover
+retries after unsupported input disappears or scene/settings state changes. `Max Volumetric Local
+Lights = 0` keeps directional atmosphere and godrays only.
+
+Debug views include `Composite`, `DXR Only`, `Hit Mask`, `Shadow Visibility`, `Volumetrics`, `Dynamic
+Geometry`, `Volumetric Density`, `Volumetric Scattering`, `Volumetric Transmittance`, `Volumetric
+Light Selection`, `Godray Visibility`, and `HX Fallback Reason`. Particle, trail, line, UI, decal,
+true transparent, and procedural VFX geometry remains excluded. Unity/driver support, visual
+correctness, GPU cost, VRAM, and repeated-scene cleanup require live-game validation. Build success
+does not establish FPS improvement.
 
 ## Compatibility and diagnostics
 

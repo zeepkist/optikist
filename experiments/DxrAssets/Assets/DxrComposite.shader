@@ -22,6 +22,9 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
             sampler2D _DxrShadowLocal;
             sampler2D _DxrVolumeTexture;
             sampler2D _DxrVolumeDepth;
+            sampler2D _DxrVolumeDiagnostics;
+            Texture2DArray<float4> _DxrShadowCookieAtlas;
+            SamplerState sampler_DxrShadowCookieAtlas;
             sampler2D _CameraDepthTexture;
             sampler2D _CameraGBufferTexture0;
             sampler2D _CameraGBufferTexture1;
@@ -32,12 +35,54 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
             float4x4 _CameraInverseProjection;
             float4x4 _DxrCameraToWorld;
             float3 _DxrCameraPosition;
-            float4 _DxrSunDirection;
-            float4 _DxrSunColor;
-            float4 _ShadowLightPositions[16];
-            float4 _ShadowLightDirections[16];
-            float4 _ShadowLightColors[16];
-            float4 _ShadowLightParameters[16];
+            struct DxrGpuShadowLight
+            {
+                float4 PositionRange;
+                float4 DirectionCone;
+                float4 Color;
+                float4 Parameters;
+                float4 Cookie;
+            };
+            struct DxrGpuDirectionalLight
+            {
+                float4 SurfaceDirection;
+                float4 SurfaceColor;
+                float4 VolumeDirection;
+                float4 VolumeColor;
+                float4 Scattering;
+                float4 Noise;
+                float4 Fog;
+                float4 Flags;
+                float4 Tint;
+                float4 TintEdge;
+                float4 Extra;
+                float4 NoiseScale;
+                float4 NoiseOffset;
+            };
+            struct DxrGpuAtmosphere
+            {
+                float4 Global;
+                float4 Height;
+                float4 AmbientSky;
+                float4 AmbientEquator;
+                float4 AmbientGround;
+                float4 NoiseScale;
+                float4 NoiseOffset;
+                float4 Temporal;
+                float4 Resolve;
+                float4 Extinction;
+                float4 Tint;
+                float4 TintEdge;
+                float4 TintParameters;
+                float4 Celestial;
+                float4 Blur;
+            };
+            StructuredBuffer<DxrGpuShadowLight> _DxrShadowLights;
+            StructuredBuffer<DxrGpuDirectionalLight> _DxrDirectionalLights;
+            StructuredBuffer<DxrGpuAtmosphere> _DxrAtmosphere;
+#define _DxrSunDirection (_DxrDirectionalLights[0].SurfaceDirection)
+#define _DxrSunColor (_DxrDirectionalLights[0].SurfaceColor)
+#define _VolumeBlur (_DxrAtmosphere[0].Blur)
             float _SmoothnessThreshold;
             int _DebugView;
             int _EnableReflections;
@@ -45,6 +90,7 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
             int _EnableVolumetrics;
             int _HasShadowSun;
             int _ShadowLightCount;
+            int _HxFallbackReason;
 
             struct appdata
             {
@@ -71,6 +117,13 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                 return normalize((tex2D(_CameraGBufferTexture2, uv).xyz * 2.0) - 1.0);
             }
 
+            float Dither(float2 uv)
+            {
+                float3 value = frac(float3(uv.xyx) * 0.1031);
+                value += dot(value, value.yzx + 33.33);
+                return frac((value.x + value.y) * value.z) - 0.5;
+            }
+
             float3 ReconstructWorldPosition(float2 uv, float rawDepth)
             {
                 float2 clipXY = (uv * 2.0) - 1.0;
@@ -90,24 +143,59 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                 float3 lightColor)
             {
                 float nDotL = saturate(dot(normal, lightDirection));
+                float nDotV = saturate(dot(normal, viewDirection));
                 float3 halfDirection = normalize(lightDirection + viewDirection);
-                float specularPower = exp2(3.0 + smoothness * 8.0);
-                float specular = pow(saturate(dot(normal, halfDirection)), specularPower) * smoothness;
-                return (diffuseColor * nDotL + specularColor * specular * nDotL) * lightColor;
+                float nDotH = saturate(dot(normal, halfDirection));
+                float lDotH = saturate(dot(lightDirection, halfDirection));
+                float roughness = max(0.04, 1.0 - smoothness);
+                float alpha = roughness * roughness;
+                float alpha2 = alpha * alpha;
+                float denominator = nDotH * nDotH * (alpha2 - 1.0) + 1.0;
+                float distribution = alpha2 / max(0.0001, UNITY_PI * denominator * denominator);
+                float k = (roughness + 1.0);
+                k = (k * k) * 0.125;
+                float visibilityL = nDotL / max(0.0001, nDotL * (1.0 - k) + k);
+                float visibilityV = nDotV / max(0.0001, nDotV * (1.0 - k) + k);
+                float3 fresnel = specularColor + (1.0 - specularColor) * pow(1.0 - lDotH, 5.0);
+                float3 specular = distribution * visibilityL * visibilityV * fresnel * 0.25;
+                return (diffuseColor / UNITY_PI + specular) * nDotL * lightColor;
+            }
+
+            float2 SpotCookieUv(float3 lightForward, float3 fromLight, float outerCos)
+            {
+                float3 forward = normalize(lightForward);
+                float3 helper = abs(forward.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0);
+                float3 tangent = normalize(cross(helper, forward));
+                float3 bitangent = cross(forward, tangent);
+                float z = max(0.0001, dot(fromLight, forward));
+                float sinOuter = sqrt(saturate(1.0 - outerCos * outerCos));
+                float tanOuter = sinOuter / max(0.0001, outerCos);
+                return 0.5 + float2(dot(fromLight, tangent), dot(fromLight, bitangent)) /
+                    max(0.0001, 2.0 * z * tanOuter);
             }
 
             float LocalAttenuation(float3 worldPosition, int index, out float3 lightDirection)
             {
-                float3 offset = _ShadowLightPositions[index].xyz - worldPosition;
+                DxrGpuShadowLight light = _DxrShadowLights[index];
+                float3 offset = light.PositionRange.xyz - worldPosition;
                 float distanceToLight = length(offset);
                 lightDirection = offset / max(0.001, distanceToLight);
-                float attenuation = saturate(1.0 - distanceToLight / max(0.001, _ShadowLightPositions[index].w));
+                float attenuation = saturate(1.0 - distanceToLight / max(0.001, light.PositionRange.w));
                 attenuation *= attenuation;
-                float spotCos = _ShadowLightDirections[index].w;
+                float spotCos = light.DirectionCone.w;
                 if (spotCos >= 0.0)
                 {
-                    float cone = dot(-lightDirection, normalize(_ShadowLightDirections[index].xyz));
-                    attenuation *= saturate((cone - spotCos) / max(0.001, 1.0 - spotCos));
+                    float cone = dot(-lightDirection, normalize(light.DirectionCone.xyz));
+                    float innerCos = max(spotCos + 0.0001, light.Parameters.w);
+                    attenuation *= saturate((cone - spotCos) / max(0.001, innerCos - spotCos));
+                    if (light.Cookie.x > 0.5)
+                    {
+                        float2 cookieUv = SpotCookieUv(light.DirectionCone.xyz, -lightDirection, spotCos);
+                        attenuation *= _DxrShadowCookieAtlas.SampleLevel(
+                            sampler_DxrShadowCookieAtlas,
+                            float3(cookieUv, light.Cookie.w),
+                            0).a;
+                    }
                 }
                 return attenuation;
             }
@@ -212,6 +300,7 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                 }
 
                 float4 volume = SampleBilateralVolume(uv, rawDepth);
+                float4 volumeDiagnostics = tex2D(_DxrVolumeDiagnostics, uv);
                 if (_DebugView == 4)
                     return float4(volume.rgb + (1.0 - volume.a), 1);
                 if (_DebugView == 5)
@@ -223,6 +312,26 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                     if (hitKind > 0.75)
                         return float4(0.2, 0.4, 1.0, 1);
                     return float4(0, 0, 0, 1);
+                }
+                if (_DebugView == 6)
+                    return float4(volumeDiagnostics.rrr, 1);
+                if (_DebugView == 7)
+                    return float4(volume.rgb, 1);
+                if (_DebugView == 8)
+                    return float4(volume.aaa, 1);
+                if (_DebugView == 9)
+                {
+                    float value = volumeDiagnostics.g;
+                    return float4(frac(value * 7.0), frac(value * 13.0), frac(value * 19.0), 1);
+                }
+                if (_DebugView == 10)
+                    return float4(volumeDiagnostics.b, volumeDiagnostics.b * 0.7, 0, 1);
+                if (_DebugView == 11)
+                {
+                    if (_HxFallbackReason == 0)
+                        return float4(0.05, 0.65, 0.1, 1);
+                    float reason = saturate(_HxFallbackReason / 10.0);
+                    return float4(0.8, reason * 0.6, 0.05, 1);
                 }
 
                 float4 gbuffer0 = tex2D(_CameraGBufferTexture0, uv);
@@ -248,8 +357,9 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                         float attenuation = LocalAttenuation(worldPosition, index, lightDirection);
                         float3 direct = EvaluateDirect(
                             gbuffer0.rgb, gbuffer1.rgb, smoothness, normal, viewDirection,
-                            lightDirection, _ShadowLightColors[index].rgb * attenuation);
-                        result += direct * ((SampleLocalVisibility(uv, index) - 1.0) * saturate(_ShadowLightParameters[index].x));
+                            lightDirection, _DxrShadowLights[index].Color.rgb * attenuation);
+                        result += direct * ((SampleLocalVisibility(uv, index) - 1.0) *
+                            saturate(_DxrShadowLights[index].Parameters.x));
                     }
                 }
 
@@ -262,6 +372,10 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                     result = lerp(result, reflection, weight);
                 if (_EnableVolumetrics != 0)
                     result = result * saturate(volume.a) + volume.rgb;
+                if (_EnableVolumetrics != 0 && _VolumeBlur.z > 0.5)
+                    result = result / (1.0 + max(0.0, result));
+                if (_EnableVolumetrics != 0 && _VolumeBlur.w > 0.5)
+                    result += Dither(uv * _DxrSourceSize.xy) / 1024.0;
                 return float4(result, source.a);
             }
             ENDCG

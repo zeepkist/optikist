@@ -28,6 +28,7 @@ public static class DxrAssetBundleBuilder
                 "Assets/DxrReflections.raytrace",
                 "Assets/DxrCapture.shader",
                 "Assets/DxrComposite.shader",
+                "Assets/DxrVolumetricResolve.compute",
             },
         };
 
@@ -52,7 +53,8 @@ public static class DxrAssetBundleBuilder
         string manifest = File.ReadAllText(manifestPath);
         if (!manifest.Contains("Assets/DxrReflections.raytrace") ||
             !manifest.Contains("Assets/DxrCapture.shader") ||
-            !manifest.Contains("Assets/DxrComposite.shader"))
+            !manifest.Contains("Assets/DxrComposite.shader") ||
+            !manifest.Contains("Assets/DxrVolumetricResolve.compute"))
         {
             throw new InvalidOperationException("Generated bundle manifest is missing one or more DXR assets.");
         }

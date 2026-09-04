@@ -104,6 +104,12 @@ public sealed class DxrPolicyTests
     [InlineData("Shadow Visibility", DxrDebugView.ShadowVisibility)]
     [InlineData("Volumetrics", DxrDebugView.Volumetrics)]
     [InlineData("Dynamic Geometry", DxrDebugView.DynamicGeometry)]
+    [InlineData("Volumetric Density", DxrDebugView.VolumetricDensity)]
+    [InlineData("Volumetric Scattering", DxrDebugView.VolumetricScattering)]
+    [InlineData("Volumetric Transmittance", DxrDebugView.VolumetricTransmittance)]
+    [InlineData("Volumetric Light Selection", DxrDebugView.VolumetricLightSelection)]
+    [InlineData("Godray Visibility", DxrDebugView.GodrayVisibility)]
+    [InlineData("HX Fallback Reason", DxrDebugView.HxFallbackReason)]
     public void DebugViewParsingIsCaseInsensitive(string value, DxrDebugView expected)
     {
         Assert.True(DxrOptions.TryParseDebugView(value, out DxrDebugView actual));
@@ -314,5 +320,146 @@ public sealed class DxrPolicyTests
         Assert.Equal("original", value);
         Assert.False(state.HasValue);
         Assert.False(state.TryRelease(out _));
+    }
+
+    [Fact]
+    public void HxPreflightAcceptsFullySupportedScene()
+    {
+        var input = new DxrHxPreflightInput(true, true, true, false, false, false, false, false, false, false, false, false);
+
+        Assert.Equal(DxrHxFallbackReason.None, DxrHxPreflight.Evaluate(input));
+    }
+
+    [Theory]
+    [InlineData(false, true, true, false, false, false, false, false, false, false, false, false, DxrHxFallbackReason.MissingCamera)]
+    [InlineData(true, false, true, false, false, false, false, false, false, false, false, false, DxrHxFallbackReason.MissingShaders)]
+    [InlineData(true, true, false, false, false, false, false, false, false, false, false, false, DxrHxFallbackReason.MissingHooks)]
+    [InlineData(true, true, true, true, false, false, false, false, false, false, false, false, DxrHxFallbackReason.DummyLight)]
+    [InlineData(true, true, true, false, true, false, false, false, false, false, false, false, DxrHxFallbackReason.ProjectorLight)]
+    [InlineData(true, true, true, false, false, true, false, false, false, false, false, false, DxrHxFallbackReason.AreaLight)]
+    [InlineData(true, true, true, false, false, false, true, false, false, false, false, false, DxrHxFallbackReason.DensityVolume)]
+    [InlineData(true, true, true, false, false, false, false, true, false, false, false, false, DxrHxFallbackReason.ParticleDensity)]
+    [InlineData(true, true, true, false, false, false, false, false, true, false, false, false, DxrHxFallbackReason.VolumetricParticleSystem)]
+    [InlineData(true, true, true, false, false, false, false, false, false, true, false, false, DxrHxFallbackReason.Transparency)]
+    [InlineData(true, true, true, false, false, false, false, false, false, false, true, false, DxrHxFallbackReason.UnsupportedCookie)]
+    [InlineData(true, true, true, false, false, false, false, false, false, false, false, true, DxrHxFallbackReason.UnknownLightType)]
+    public void HxPreflightReportsAtomicFallbackReason(
+        bool camera,
+        bool shaders,
+        bool hooks,
+        bool dummy,
+        bool projector,
+        bool area,
+        bool density,
+        bool particleDensity,
+        bool particles,
+        bool transparency,
+        bool unsupportedCookie,
+        bool unknown,
+        DxrHxFallbackReason expected)
+    {
+        var input = new DxrHxPreflightInput(
+            camera,
+            shaders,
+            hooks,
+            dummy,
+            projector,
+            area,
+            density,
+            particleDensity,
+            particles,
+            transparency,
+            unsupportedCookie,
+            unknown);
+
+        Assert.Equal(expected, DxrHxPreflight.Evaluate(input));
+    }
+
+    [Fact]
+    public void HxTakeoverWarmsThenOwnsAtValidFrameBoundary()
+    {
+        Assert.Equal(
+            DxrHxTakeoverStage.Warming,
+            DxrHxTakeoverPolicy.Next(
+                DxrHxTakeoverStage.Vanilla,
+                true,
+                DxrHxFallbackReason.None,
+                false));
+        Assert.Equal(
+            DxrHxTakeoverStage.Owned,
+            DxrHxTakeoverPolicy.Next(
+                DxrHxTakeoverStage.Warming,
+                true,
+                DxrHxFallbackReason.None,
+                true));
+    }
+
+    [Theory]
+    [InlineData(false, DxrHxFallbackReason.None)]
+    [InlineData(true, DxrHxFallbackReason.DensityVolume)]
+    public void HxTakeoverReturnsToVanillaOnDisableOrFallback(
+        bool requested,
+        DxrHxFallbackReason reason)
+    {
+        Assert.Equal(
+            DxrHxTakeoverStage.Vanilla,
+            DxrHxTakeoverPolicy.Next(DxrHxTakeoverStage.Owned, requested, reason, true));
+    }
+
+    [Fact]
+    public void HxCustomOverrideUsesLightValueOnlyWhenEnabled()
+    {
+        Assert.Equal(3f, new DxrHxOverride<float>(false, 3f, 9f).Effective);
+        Assert.Equal(9f, new DxrHxOverride<float>(true, 3f, 9f).Effective);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void HxEffectiveStateRequiresEveryVolumetricPermit(bool budget, bool expected)
+    {
+        DxrHxLightState result = DxrHxLightStatePolicy.Evaluate(new DxrHxLightStateInput(
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            budget,
+            true,
+            true,
+            true,
+            true));
+
+        Assert.Equal(expected, result.VolumetricEnabled);
+        Assert.Equal(expected, result.ShadowsEnabled);
+    }
+
+    [Fact]
+    public void HxShadowsCanDisableWithoutDisablingScattering()
+    {
+        DxrHxLightState result = DxrHxLightStatePolicy.Evaluate(new DxrHxLightStateInput(
+            true, true, true, true, true, true, true, true, true, false, true, true));
+
+        Assert.True(result.VolumetricEnabled);
+        Assert.False(result.ShadowsEnabled);
+    }
+
+    [Theory]
+    [InlineData(false, true, true, false, false, DxrCelestialKind.BrightSun)]
+    [InlineData(false, true, false, false, false, DxrCelestialKind.Sun)]
+    [InlineData(true, false, false, true, true, DxrCelestialKind.BloodMoon)]
+    [InlineData(true, false, false, true, false, DxrCelestialKind.Moon)]
+    [InlineData(true, true, true, false, false, DxrCelestialKind.None)]
+    public void CelestialSelectionUsesDayNightPriority(
+        bool night,
+        bool sun,
+        bool brightSun,
+        bool moon,
+        bool bloodMoon,
+        DxrCelestialKind expected)
+    {
+        Assert.Equal(expected, DxrCelestialPolicy.Select(night, sun, brightSun, moon, bloodMoon));
     }
 }

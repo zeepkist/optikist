@@ -3,7 +3,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>ZeepCentraal.ZeepkistPerformance.DxrSpike</AssemblyName>
     <RootNamespace>ZeepCentraal.ZeepkistPerformance.DxrSpike</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 

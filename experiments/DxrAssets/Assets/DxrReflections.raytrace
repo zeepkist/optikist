@@ -9,6 +9,7 @@ Texture2D<float2> _PreviousShadowSun;
 Texture2D<float4> _PreviousShadowLocal;
 RWTexture2D<float4> _VolumeOutput;
 RWTexture2D<float> _VolumeDepthOutput;
+RWTexture2D<float4> _VolumeDiagnosticsOutput;
 Texture2D<float4> _PreviousVolume;
 Texture2D<float> _PreviousVolumeDepth;
 Texture2D<float> _CameraDepthTexture;
@@ -17,6 +18,80 @@ Texture2D<float4> _CameraGBufferTexture1;
 Texture2D<float4> _CameraGBufferTexture2;
 TextureCube<float4> _SkyCubemap;
 SamplerState sampler_SkyCubemap;
+Texture3D<float4> _DxrVolumeNoiseAtlas;
+SamplerState sampler_DxrVolumeNoiseAtlas;
+Texture2DArray<float4> _DxrShadowCookieAtlas;
+SamplerState sampler_DxrShadowCookieAtlas;
+Texture2DArray<float4> _DxrVolumeCookieAtlas;
+SamplerState sampler_DxrVolumeCookieAtlas;
+Texture2DArray<float4> _DxrVolumeFalloffAtlas;
+SamplerState sampler_DxrVolumeFalloffAtlas;
+
+struct DxrGpuShadowLight
+{
+    float4 PositionRange;
+    float4 DirectionCone;
+    float4 Color;
+    float4 Parameters;
+    float4 Cookie;
+};
+
+struct DxrGpuVolumeLight
+{
+    float4 PositionRange;
+    float4 DirectionCone;
+    float4 ColorStrength;
+    float4 Scattering;
+    float4 Noise;
+    float4 Fog;
+    float4 Flags;
+    float4 Tint;
+    float4 TintEdge;
+    float4 Extra;
+    float4 NoiseScale;
+    float4 NoiseOffset;
+};
+
+struct DxrGpuAtmosphere
+{
+    float4 Global;
+    float4 Height;
+    float4 AmbientSky;
+    float4 AmbientEquator;
+    float4 AmbientGround;
+    float4 NoiseScale;
+    float4 NoiseOffset;
+    float4 Temporal;
+    float4 Resolve;
+    float4 Extinction;
+    float4 Tint;
+    float4 TintEdge;
+    float4 TintParameters;
+    float4 Celestial;
+    float4 Blur;
+};
+
+struct DxrGpuDirectionalLight
+{
+    float4 SurfaceDirection;
+    float4 SurfaceColor;
+    float4 VolumeDirection;
+    float4 VolumeColor;
+    float4 Scattering;
+    float4 Noise;
+    float4 Fog;
+    float4 Flags;
+    float4 Tint;
+    float4 TintEdge;
+    float4 Extra;
+    float4 NoiseScale;
+    float4 NoiseOffset;
+};
+
+StructuredBuffer<DxrGpuShadowLight> _DxrShadowLights;
+StructuredBuffer<DxrGpuVolumeLight> _DxrVolumeLights;
+StructuredBuffer<DxrGpuAtmosphere> _DxrAtmosphere;
+StructuredBuffer<DxrGpuDirectionalLight> _DxrDirectionalLights;
 
 float4x4 _CameraInverseProjection;
 float4x4 _CameraToWorld;
@@ -31,25 +106,29 @@ int _ShadowLightCount;
 int _ShadowHistoryValid;
 int _ShadowGroupCount;
 float4 _ShadowBaseSize;
-float4 _DxrSunDirection;
-float4 _DxrSunColor;
-float4 _DxrVolumeSunDirection;
-float4 _DxrVolumeSunColor;
 float _ShadowMaxDistance;
-float4 _ShadowLightPositions[16];
-float4 _ShadowLightDirections[16];
-float4 _ShadowLightColors[16];
-float4 _ShadowLightParameters[16];
 int _VolumeLightCount;
 int _VolumeHistoryValid;
-float4 _VolumeGlobal;
-float4 _VolumeHeight;
-float4 _VolumeAmbient;
-float4 _VolumeLightPositions[32];
-float4 _VolumeLightDirections[32];
-float4 _VolumeLightColors[32];
-float4 _VolumeLightScattering[32];
-float4 _VolumeLightFlags[32];
+
+#define _DxrSunDirection (_DxrDirectionalLights[0].SurfaceDirection)
+#define _DxrSunColor (_DxrDirectionalLights[0].SurfaceColor)
+#define _DxrVolumeSunDirection (_DxrDirectionalLights[0].VolumeDirection)
+#define _DxrVolumeSunColor (_DxrDirectionalLights[0].VolumeColor)
+#define _VolumeGlobal (_DxrAtmosphere[0].Global)
+#define _VolumeHeight (_DxrAtmosphere[0].Height)
+#define _VolumeAmbient (_DxrAtmosphere[0].AmbientSky)
+#define _VolumeAmbientSky (_DxrAtmosphere[0].AmbientSky)
+#define _VolumeAmbientEquator (_DxrAtmosphere[0].AmbientEquator)
+#define _VolumeAmbientGround (_DxrAtmosphere[0].AmbientGround)
+#define _VolumeNoiseScale (_DxrAtmosphere[0].NoiseScale)
+#define _VolumeNoiseOffset (_DxrAtmosphere[0].NoiseOffset)
+#define _VolumeTemporal (_DxrAtmosphere[0].Temporal)
+#define _VolumeResolve (_DxrAtmosphere[0].Resolve)
+#define _VolumeExtinction (_DxrAtmosphere[0].Extinction)
+#define _VolumeTint (_DxrAtmosphere[0].Tint)
+#define _VolumeTintEdge (_DxrAtmosphere[0].TintEdge)
+#define _VolumeTintParameters (_DxrAtmosphere[0].TintParameters)
+#define _VolumeCelestial (_DxrAtmosphere[0].Celestial)
 
 struct ReflectionPayload
 {
@@ -120,6 +199,19 @@ float3 JitterDirection(float3 direction, float amount, float2 seed)
     return normalize(direction + ((cos(angle) * tangent + sin(angle) * bitangent) * radius));
 }
 
+float2 SpotCookieUv(float3 lightForward, float3 fromLight, float outerCos)
+{
+    float3 forward = normalize(lightForward);
+    float3 helper = abs(forward.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0);
+    float3 tangent = normalize(cross(helper, forward));
+    float3 bitangent = cross(forward, tangent);
+    float z = max(0.0001, dot(fromLight, forward));
+    float sinOuter = sqrt(saturate(1.0 - outerCos * outerCos));
+    float tanOuter = sinOuter / max(0.0001, outerCos);
+    return 0.5 + float2(dot(fromLight, tangent), dot(fromLight, bitangent)) /
+        max(0.0001, 2.0 * z * tanOuter);
+}
+
 float TraceVisibility(float3 origin, float3 direction, float maximumDistance)
 {
     RayDesc ray;
@@ -145,17 +237,27 @@ float TraceVisibility(float3 origin, float3 direction, float maximumDistance)
 
 float LocalLightAttenuation(float3 samplePosition, int index, out float3 directionToLight, out float distanceToLight)
 {
-    float3 offset = _ShadowLightPositions[index].xyz - samplePosition;
+    DxrGpuShadowLight light = _DxrShadowLights[index];
+    float3 offset = light.PositionRange.xyz - samplePosition;
     distanceToLight = length(offset);
     directionToLight = offset / max(distanceToLight, 0.0001);
-    float range = max(0.001, _ShadowLightPositions[index].w);
+    float range = max(0.001, light.PositionRange.w);
     float attenuation = saturate(1.0 - (distanceToLight / range));
     attenuation *= attenuation;
-    float spotCos = _ShadowLightDirections[index].w;
+    float spotCos = light.DirectionCone.w;
     if (spotCos >= 0.0)
     {
-        float cone = dot(-directionToLight, normalize(_ShadowLightDirections[index].xyz));
-        attenuation *= saturate((cone - spotCos) / max(0.001, 1.0 - spotCos));
+        float cone = dot(-directionToLight, normalize(light.DirectionCone.xyz));
+        float innerCos = max(spotCos + 0.0001, light.Parameters.w);
+        attenuation *= saturate((cone - spotCos) / max(0.001, innerCos - spotCos));
+        if (light.Cookie.x > 0.5)
+        {
+            float2 cookieUv = SpotCookieUv(light.DirectionCone.xyz, -directionToLight, spotCos);
+            attenuation *= _DxrShadowCookieAtlas.SampleLevel(
+                sampler_DxrShadowCookieAtlas,
+                float3(cookieUv, light.Cookie.w),
+                0).a;
+        }
     }
     return attenuation;
 }
@@ -255,7 +357,7 @@ void DxrShadowsRaygen()
         float attenuation = LocalLightAttenuation(worldPosition, index, direction, distanceToLight);
         if (attenuation > 0.0001)
         {
-            float radius = max(0.0, _ShadowLightParameters[index].y) / max(distanceToLight, 0.1);
+            float radius = max(0.0, _DxrShadowLights[index].Parameters.y) / max(distanceToLight, 0.1);
             direction = JitterDirection(direction, radius, seed + index * 7.13);
             localVisibility[channel] = TraceVisibility(worldPosition + normal * 0.025, direction, distanceToLight - 0.04);
         }
@@ -283,6 +385,135 @@ float PhaseHenyeyGreenstein(float cosineAngle, float anisotropy)
     return (1.0 - g2) / max(0.001, 12.56637 * pow(1.0 + g2 - (2.0 * anisotropy * cosineAngle), 1.5));
 }
 
+float HeightDensity(float4 height, float sampleHeight)
+{
+    if (height.w < 0.5)
+        return 1.0;
+    float below = saturate((height.x - sampleHeight) / max(0.001, height.y));
+    return lerp(saturate(height.z), 1.0, below);
+}
+
+float NoiseDensity(
+    float3 samplePosition,
+    float4 scale,
+    float4 offset,
+    float enabled,
+    float contrast,
+    float atlasSlice)
+{
+    if (enabled < 0.5)
+        return 1.0;
+    float3 coordinate = samplePosition * max(abs(scale.xyz), 0.0001) + offset.xyz;
+    float3 atlasCoordinate = float3(frac(coordinate.xy), (atlasSlice + frac(coordinate.z)) / 34.0);
+    float noise = _DxrVolumeNoiseAtlas.SampleLevel(sampler_DxrVolumeNoiseAtlas, atlasCoordinate, 0).r;
+    return max(0.0, lerp(1.0, noise * 2.0, saturate(contrast * 0.25)));
+}
+
+float3 AmbientGradient(float3 direction)
+{
+    float skyWeight = saturate(direction.y);
+    float groundWeight = saturate(-direction.y);
+    float equatorWeight = saturate(1.0 - skyWeight - groundWeight);
+    return _VolumeAmbientSky.rgb * skyWeight +
+        _VolumeAmbientEquator.rgb * equatorWeight +
+        _VolumeAmbientGround.rgb * groundWeight;
+}
+
+float3 ApplyTint(float3 color, float3 tint, float3 edgeTint, float mode, float gradient, float distance01)
+{
+    if (mode < 0.5)
+        return color;
+    float3 selectedTint = tint;
+    if (mode > 2.5)
+        selectedTint = lerp(tint, edgeTint, saturate(distance01));
+    else if (mode > 1.5)
+        selectedTint = edgeTint;
+    float amount = mode > 2.5 ? saturate(distance01 + gradient) : saturate(gradient + 0.5);
+    return color * lerp(1.0.xxx, max(0.0, selectedTint), amount);
+}
+
+float VolumeLightAttenuation(
+    DxrGpuVolumeLight light,
+    float3 samplePosition,
+    out float3 directionToLight,
+    out float distanceToLight)
+{
+    float3 offset = light.PositionRange.xyz - samplePosition;
+    distanceToLight = length(offset);
+    directionToLight = offset / max(0.0001, distanceToLight);
+    float range = max(0.001, min(light.PositionRange.w, light.Noise.w));
+    if (distanceToLight < max(0.0, light.Extra.z) || distanceToLight >= range)
+        return 0.0;
+    float normalizedDistance = saturate(distanceToLight / range);
+    float attenuation = saturate(1.0 - normalizedDistance * normalizedDistance);
+    attenuation *= attenuation;
+    if (light.NoiseOffset.w > 0.5)
+        attenuation *= _DxrVolumeFalloffAtlas.SampleLevel(
+            sampler_DxrVolumeFalloffAtlas,
+            float3(normalizedDistance, 0.5, light.Extra.w),
+            0).r;
+    if (light.Flags.x > 0.5)
+    {
+        float cone = dot(-directionToLight, normalize(light.DirectionCone.xyz));
+        float outerCos = light.DirectionCone.w;
+        float innerCos = max(outerCos + 0.0001, light.Flags.w);
+        attenuation *= saturate((cone - outerCos) / max(0.001, innerCos - outerCos));
+        if (light.NoiseScale.w > 0.5)
+        {
+            float2 cookieUv = SpotCookieUv(light.DirectionCone.xyz, -directionToLight, outerCos);
+            attenuation *= _DxrVolumeCookieAtlas.SampleLevel(
+                sampler_DxrVolumeCookieAtlas,
+                float3(cookieUv, light.Extra.w),
+                0).a;
+        }
+    }
+    return attenuation;
+}
+
+int SelectVolumeLight(float3 samplePosition, float randomValue, out float selectionProbability)
+{
+    float total = 0.0;
+    [loop]
+    for (int index = 0; index < _VolumeLightCount; index++)
+    {
+        float3 directionToLight;
+        float distanceToLight;
+        float attenuation = VolumeLightAttenuation(
+            _DxrVolumeLights[index], samplePosition, directionToLight, distanceToLight);
+        total += attenuation * max(0.0001, dot(
+            _DxrVolumeLights[index].ColorStrength.rgb,
+            float3(0.2126, 0.7152, 0.0722)));
+    }
+    if (total <= 0.000001)
+    {
+        selectionProbability = 0.0;
+        return -1;
+    }
+
+    float target = randomValue * total;
+    float cumulative = 0.0;
+    [loop]
+    for (int index = 0; index < _VolumeLightCount; index++)
+    {
+        float3 directionToLight;
+        float distanceToLight;
+        float attenuation = VolumeLightAttenuation(
+            _DxrVolumeLights[index], samplePosition, directionToLight, distanceToLight);
+        float importance = attenuation * max(0.0001, dot(
+            _DxrVolumeLights[index].ColorStrength.rgb,
+            float3(0.2126, 0.7152, 0.0722)));
+        cumulative += importance;
+        if (target <= cumulative)
+        {
+            selectionProbability = importance / total;
+            return index;
+        }
+    }
+
+    selectionProbability = 1.0;
+    return _VolumeLightCount - 1;
+}
+
 [shader("raygeneration")]
 void DxrVolumetricsRaygen()
 {
@@ -297,81 +528,140 @@ void DxrVolumetricsRaygen()
     float3 viewRay = surfacePosition - _DxrCameraPosition;
     float rayLength = min(length(viewRay), max(1.0, _VolumeGlobal.w));
     float3 rayDirection = viewRay / max(0.001, length(viewRay));
-    float random = Hash12(float2(outputIndex) + float2(_FrameIndex * 11, _FrameIndex * 23));
-    float3 samplePosition = _DxrCameraPosition + rayDirection * rayLength * random;
+    int sampleCount = clamp((int)_VolumeExtinction.w, 2, 64);
+    float stepLength = rayLength / sampleCount;
+    float ditherFrame = floor(_FrameIndex * max(0.01, _VolumeTemporal.x));
+    float frameJitter = Hash12(float2(outputIndex) + float2(ditherFrame * 11, ditherFrame * 23));
+    float transmittance = 1.0;
+    float3 scattering = 0.0;
+    float densityTotal = 0.0;
+    float selectionTotal = 0.0;
+    float godrayVisibilityTotal = 0.0;
+    DxrGpuDirectionalLight directional = _DxrDirectionalLights[0];
+    float3 sunDirection = normalize(_DxrVolumeSunDirection.xyz);
+    float celestialAlignment = dot(rayDirection, normalize(_VolumeCelestial.xyz));
+    float celestialRadius = max(0.001, _VolumeCelestial.w * (1.0 + directional.Extra.z * 4.0));
+    float godrayHotspot = smoothstep(cos(celestialRadius * 2.0), cos(celestialRadius), celestialAlignment);
 
-    float density = max(0.0, _VolumeGlobal.x);
-    if (_VolumeHeight.w > 0.5)
-    {
-        float heightFactor = saturate((_VolumeHeight.x - samplePosition.y) / max(0.001, _VolumeHeight.y));
-        density *= lerp(saturate(_VolumeHeight.z), 1.0, heightFactor);
-    }
-    float noise = lerp(1.0, 0.5 + Hash12(samplePosition.xz * 0.071 + _FrameIndex), saturate(_VolumeAmbient.w * 0.25));
-    density *= noise;
-
-    float3 lighting = _VolumeAmbient.rgb;
-    float viewSunCos = dot(-rayDirection, normalize(_DxrVolumeSunDirection.xyz));
-    if (dot(_DxrVolumeSunColor.rgb, _DxrVolumeSunColor.rgb) > 0.00001)
-    {
-        float visibility = _DxrVolumeSunDirection.w > 0.5
-            ? TraceVisibility(samplePosition, normalize(_DxrVolumeSunDirection.xyz), max(1.0, _VolumeGlobal.w))
-            : 1.0;
-        lighting += _DxrVolumeSunColor.rgb * _DxrVolumeSunColor.w * visibility *
-            PhaseHenyeyGreenstein(viewSunCos, _VolumeGlobal.y);
-    }
-
-    float bestStrength = 0.0;
-    int bestLight = -1;
-    float3 bestDirection = 0;
-    float bestDistance = 0;
     [loop]
-    for (int index = 0; index < _VolumeLightCount; index++)
+    for (int sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
     {
-        float3 offset = _VolumeLightPositions[index].xyz - samplePosition;
-        float distanceToLight = length(offset);
-        float3 directionToLight = offset / max(0.001, distanceToLight);
-        float attenuation = saturate(1.0 - distanceToLight / max(0.001, _VolumeLightPositions[index].w));
-        attenuation *= attenuation;
-        float spotCos = _VolumeLightDirections[index].w;
-        if (spotCos >= 0.0)
+        float distanceAlongRay = (sampleIndex + frameJitter) * stepLength;
+        float3 samplePosition = _DxrCameraPosition + rayDirection * distanceAlongRay;
+        float density = max(0.0, _VolumeGlobal.x) * HeightDensity(_VolumeHeight, samplePosition.y);
+        density *= NoiseDensity(
+            samplePosition,
+            _VolumeNoiseScale,
+            _VolumeNoiseOffset,
+            _VolumeNoiseScale.w,
+            _VolumeNoiseOffset.w,
+            0.0);
+        float directionalDensity = max(0.0, directional.Scattering.x) *
+            HeightDensity(directional.Fog, samplePosition.y);
+        directionalDensity *= NoiseDensity(
+            samplePosition,
+            directional.NoiseScale,
+            directional.NoiseOffset,
+            directional.Noise.y,
+            directional.Noise.x,
+            1.0);
+        densityTotal += max(density, directionalDensity);
+
+        float3 inScattering = AmbientGradient(rayDirection) * density;
+        float sunVisibility = 1.0;
+        if (dot(_DxrVolumeSunColor.rgb, _DxrVolumeSunColor.rgb) > 0.00001 &&
+            distanceAlongRay <= directional.Noise.w)
         {
-            float cone = dot(-directionToLight, normalize(_VolumeLightDirections[index].xyz));
-            attenuation *= saturate((cone - spotCos) / max(0.001, 1.0 - spotCos));
+            if (directional.Flags.x > 0.5)
+            {
+                float softness = directional.Flags.y > 0.5 ? directional.Extra.z * 0.025 : 0.0;
+                float3 traceDirection = JitterDirection(
+                    sunDirection,
+                    softness,
+                    float2(outputIndex) + float2(sampleIndex * 13, _FrameIndex * 29));
+                sunVisibility = TraceVisibility(samplePosition, traceDirection, max(1.0, directional.Noise.w));
+                if (directional.Extra.w > 0.5)
+                    sunVisibility = lerp(sunVisibility, 1.0, godrayHotspot * 0.15);
+            }
+            float sunPhase = PhaseHenyeyGreenstein(
+                dot(-rayDirection, sunDirection), directional.Scattering.y);
+            float directionalTransmission = exp(
+                -max(0.0001, directional.Scattering.z) * directionalDensity * stepLength);
+            float3 sunColor = ApplyTint(
+                _DxrVolumeSunColor.rgb,
+                directional.Tint.rgb,
+                directional.TintEdge.rgb,
+                directional.Extra.x,
+                directional.Extra.y,
+                distanceAlongRay / max(0.001, directional.Noise.w));
+            inScattering += sunColor * _DxrVolumeSunColor.w * sunVisibility * directionalDensity *
+                directionalTransmission * sunPhase * (1.0 + godrayHotspot * directional.Extra.z * 8.0);
         }
-        float localDensity = max(0.0, _VolumeLightScattering[index].x);
-        float localExtinction = max(0.0001, _VolumeLightScattering[index].z);
-        float transmittanceToLight = exp(-localExtinction * localDensity * distanceToLight);
-        float strength = attenuation * localDensity * transmittanceToLight *
-            dot(_VolumeLightColors[index].rgb, float3(0.2126, 0.7152, 0.0722));
-        if (strength > bestStrength)
+        godrayVisibilityTotal += sunVisibility * godrayHotspot;
+
+        float selectionProbability;
+        int selected = SelectVolumeLight(
+            samplePosition,
+            Hash12(float2(outputIndex) + float2(sampleIndex * 37, _FrameIndex * 53)),
+            selectionProbability);
+        if (selected >= 0 && selectionProbability > 0.000001)
         {
-            bestStrength = strength;
-            bestLight = index;
-            bestDirection = directionToLight;
-            bestDistance = distanceToLight;
+            DxrGpuVolumeLight light = _DxrVolumeLights[selected];
+            float3 directionToLight;
+            float distanceToLight;
+            float attenuation = VolumeLightAttenuation(light, samplePosition, directionToLight, distanceToLight);
+            float localNoise = NoiseDensity(
+                samplePosition,
+                light.NoiseScale,
+                light.NoiseOffset,
+                light.Noise.y,
+                light.Noise.x,
+                selected + 2.0);
+            float localDensity = max(0.0, light.Scattering.x) * HeightDensity(light.Fog, samplePosition.y) * localNoise;
+            float localVisibility = 1.0;
+            if (light.Flags.y > 0.5)
+            {
+                float angularRadius = light.Flags.z > 0.5 ? 0.01 / max(distanceToLight, 0.1) : 0.0;
+                float3 traceDirection = JitterDirection(
+                    directionToLight,
+                    angularRadius,
+                    float2(outputIndex) + float2(selected * 17, sampleIndex * 31 + _FrameIndex));
+                localVisibility = TraceVisibility(samplePosition, traceDirection, distanceToLight - 0.02);
+            }
+            float localTransmittance = exp(-max(0.0001, light.Scattering.z) * localDensity * distanceToLight);
+            float localPhase = PhaseHenyeyGreenstein(dot(-rayDirection, directionToLight), light.Scattering.y);
+            float3 localColor = ApplyTint(
+                light.ColorStrength.rgb,
+                light.Tint.rgb,
+                light.TintEdge.rgb,
+                light.Extra.x,
+                light.Extra.y,
+                distanceToLight / max(0.001, light.PositionRange.w));
+            inScattering += localColor * light.ColorStrength.w * attenuation * localDensity *
+                localTransmittance * localVisibility * localPhase / selectionProbability;
+            selectionTotal += (selected + 1.0) / max(1.0, (float)_VolumeLightCount);
         }
-    }
-    if (bestLight >= 0)
-    {
-        float visibility = _VolumeLightFlags[bestLight].x > 0.5
-            ? TraceVisibility(samplePosition, bestDirection, bestDistance - 0.02)
-            : 1.0;
-        float phase = PhaseHenyeyGreenstein(dot(-rayDirection, bestDirection), _VolumeLightScattering[bestLight].y);
-        lighting += _VolumeLightColors[bestLight].rgb * _VolumeLightColors[bestLight].w *
-            bestStrength * visibility * phase;
+
+        inScattering = ApplyTint(
+            inScattering,
+            _VolumeTint.rgb,
+            _VolumeTintEdge.rgb,
+            _VolumeTintParameters.x,
+            _VolumeTintParameters.y,
+            distanceAlongRay / max(0.001, rayLength));
+        float stepOpticalDepth = max(0.0, density * stepLength);
+        float stepTransmittance = exp(-max(0.0001, _VolumeGlobal.z) * stepOpticalDepth);
+        scattering += transmittance * inScattering * stepLength;
+        transmittance *= stepTransmittance;
     }
 
-    float opticalDepth = density * rayLength;
-    float transmittance = exp(-max(0.0001, _VolumeGlobal.z) * opticalDepth);
-    float3 scattering = lighting * opticalDepth * 0.02;
-    float4 result = float4(scattering, transmittance);
-    if (_VolumeHistoryValid != 0)
-    {
-        uint2 previousPixel = PreviousHistoryPixel(surfacePosition, outputDimensions, outputIndex);
-        float previousDepth = _PreviousVolumeDepth.Load(int3(previousPixel, 0));
-        if (abs(previousDepth - rawDepth) < 0.0025)
-            result = lerp(result, _PreviousVolume.Load(int3(previousPixel, 0)), 0.9);
-    }
+    float appliedTransmittance = lerp(1.0, transmittance, saturate(_VolumeExtinction.x));
+    float4 result = float4(scattering, appliedTransmittance);
     _VolumeOutput[outputIndex] = result;
     _VolumeDepthOutput[outputIndex] = rawDepth;
+    _VolumeDiagnosticsOutput[outputIndex] = float4(
+        densityTotal / max(1.0, sampleCount),
+        selectionTotal / max(1.0, sampleCount),
+        godrayVisibilityTotal / max(1.0, sampleCount),
+        saturate(1.0 - transmittance));
 }

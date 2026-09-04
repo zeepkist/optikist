@@ -13,7 +13,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance.dxr-spike";
     public const string PluginName = "ZeepCentraal DXR Rendering Spike";
-    public const string PluginVersion = "0.2.0";
+    public const string PluginVersion = "0.3.0";
 
     private DxrConfigService? _configService;
     private Harmony? _harmony;
@@ -26,11 +26,14 @@ public sealed class Plugin : BaseUnityPlugin
         try
         {
             _harmony = new Harmony(PluginGuid);
-            _harmony.PatchAll(typeof(DxrLifecyclePatches));
+            _harmony.PatchAll(Assembly.GetExecutingAssembly());
+            DxrRuntimeV2.SetHxHooksReady(DxrHxPatchContract.IsValid());
         }
         catch (System.Exception exception)
         {
             Logger.LogWarning($"DXR lifecycle invalidation patches unavailable; scene and subject tracking remain active: {exception.Message}");
+            DxrRuntimeV2.SetHxHooksReady(false);
+            _harmony?.UnpatchSelf();
             _harmony = null;
         }
         SceneManager.sceneUnloaded += OnSceneUnloaded;
@@ -46,10 +49,32 @@ public sealed class Plugin : BaseUnityPlugin
         if (_configService != null)
             _configService.Changed -= DxrRuntimeV2.OnOptionsChanged;
         _harmony?.UnpatchSelf();
+        DxrRuntimeV2.SetHxHooksReady(false);
         _harmony = null;
         DxrRuntimeV2.Shutdown();
         _configService?.Dispose();
     }
+}
+
+internal static class DxrHxPatchContract
+{
+    public static bool IsValid()
+        => Has(typeof(HxVolumetricCamera), "OnPreCull") &&
+           Has(typeof(HxVolumetricCamera), nameof(HxVolumetricCamera.Update)) &&
+           Has(typeof(HxVolumetricCamera), nameof(HxVolumetricCamera.EventOnRenderImage)) &&
+           Has(typeof(HxVolumetricCamera), "CreateLightbuffers") &&
+           Has(typeof(HxVolumetricLight), nameof(HxVolumetricLight.BuildBuffer)) &&
+           Has(typeof(HxVolumetricLight), "Update") &&
+           Has(typeof(HxVolumetricLight), nameof(HxVolumetricLight.UpdatePosition)) &&
+           Has(typeof(HxVolumetricImageEffect), "OnRenderImage") &&
+           Has(typeof(HxVolumetricImageEffectOpaque), "OnRenderImage") &&
+           Has(typeof(HxVolumetricCamera), "OnEnable") &&
+           Has(typeof(HxVolumetricCamera), "OnDisable") &&
+           Has(typeof(HxVolumetricLight), "OnEnable") &&
+           Has(typeof(HxVolumetricLight), "OnDisable");
+
+    private static bool Has(System.Type type, string method)
+        => AccessTools.Method(type, method) != null;
 }
 
 [HarmonyPatch]
@@ -66,4 +91,128 @@ internal static class DxrLifecyclePatches
 
     [HarmonyPostfix]
     private static void GeometryChanged() => DxrRuntimeV2.InvalidateGeometry();
+}
+
+[HarmonyPatch]
+internal static class DxrHxRenderGuards
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        MethodBase? preCull = AccessTools.Method(typeof(HxVolumetricCamera), "OnPreCull");
+        MethodBase? myPreCull = AccessTools.Method(typeof(HxVolumetricCamera), "MyPreCull");
+        MethodBase? cameraUpdate = AccessTools.Method(typeof(HxVolumetricCamera), nameof(HxVolumetricCamera.Update));
+        MethodBase? eventOnRenderImage = AccessTools.Method(
+            typeof(HxVolumetricCamera),
+            nameof(HxVolumetricCamera.EventOnRenderImage));
+        MethodBase? createLightBuffers = AccessTools.Method(typeof(HxVolumetricCamera), "CreateLightbuffers");
+        MethodBase? buildBuffer = AccessTools.Method(typeof(HxVolumetricLight), nameof(HxVolumetricLight.BuildBuffer));
+        MethodBase? lightUpdate = AccessTools.Method(typeof(HxVolumetricLight), "Update");
+        MethodBase? updatePosition = AccessTools.Method(typeof(HxVolumetricLight), nameof(HxVolumetricLight.UpdatePosition));
+
+        if (preCull != null)
+            yield return preCull;
+        if (myPreCull != null)
+            yield return myPreCull;
+        if (cameraUpdate != null)
+            yield return cameraUpdate;
+        if (eventOnRenderImage != null)
+            yield return eventOnRenderImage;
+        if (createLightBuffers != null)
+            yield return createLightBuffers;
+        if (buildBuffer != null)
+            yield return buildBuffer;
+        if (lightUpdate != null)
+            yield return lightUpdate;
+        if (updatePosition != null)
+            yield return updatePosition;
+    }
+
+    [HarmonyPrefix]
+    private static bool Guard() => !DxrRuntimeV2.OwnsHxRendering;
+}
+
+[HarmonyPatch(typeof(HxVolumetricImageEffect), "OnRenderImage")]
+internal static class DxrHxImageEffectGuard
+{
+    [HarmonyPrefix]
+    private static bool Prefix(UnityEngine.RenderTexture src, UnityEngine.RenderTexture dest)
+    {
+        if (!DxrRuntimeV2.OwnsHxRendering)
+            return true;
+        UnityEngine.Graphics.Blit(src, dest);
+        return false;
+    }
+}
+
+[HarmonyPatch(typeof(HxVolumetricImageEffectOpaque), "OnRenderImage")]
+internal static class DxrHxOpaqueImageEffectGuard
+{
+    [HarmonyPrefix]
+    private static bool Prefix(UnityEngine.RenderTexture src, UnityEngine.RenderTexture dest)
+    {
+        if (!DxrRuntimeV2.OwnsHxRendering)
+            return true;
+        UnityEngine.Graphics.Blit(src, dest);
+        return false;
+    }
+}
+
+[HarmonyPatch]
+internal static class DxrHxLifecyclePatches
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        foreach (System.Type type in new[]
+                 {
+                     typeof(HxVolumetricCamera),
+                     typeof(HxVolumetricLight),
+                     typeof(HxDensityVolume),
+                     typeof(HxVolumetricParticleSystem),
+                     typeof(HxVolumetricImageEffect),
+                     typeof(HxVolumetricImageEffectOpaque),
+                 })
+        {
+            MethodBase? enabled = AccessTools.Method(type, "OnEnable");
+            MethodBase? disabled = AccessTools.Method(type, "OnDisable");
+            MethodBase? destroyed = AccessTools.Method(type, "OnDestroy");
+            if (enabled != null)
+                yield return enabled;
+            if (disabled != null)
+                yield return disabled;
+            if (destroyed != null)
+                yield return destroyed;
+        }
+    }
+
+    [HarmonyPostfix]
+    private static void Changed(UnityEngine.MonoBehaviour __instance, MethodBase __originalMethod)
+        => DxrRuntimeV2.ObserveHxLifecycle(__instance, __originalMethod.Name);
+}
+
+[HarmonyPatch]
+internal static class DxrPerformanceBudgetPatches
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        System.Type? runtime = AccessTools.TypeByName("ZeepCentraal.ZeepkistPerformance.LightingRuntime");
+        MethodBase? target = runtime == null
+            ? null
+            : AccessTools.Method(runtime, "SetCustomBudgetState");
+        if (target != null)
+            yield return target;
+    }
+
+    [HarmonyPostfix]
+    private static void Changed(
+        LightLOD lod,
+        bool active,
+        bool directAllowed,
+        bool volumetricAllowed,
+        bool shadowAllowed)
+        => DxrRuntimeV2.ObservePerformanceBudget(
+            lod,
+            active,
+            directAllowed,
+            volumetricAllowed,
+            shadowAllowed);
 }

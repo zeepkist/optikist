@@ -12,7 +12,6 @@ internal static class DxrRuntimeV2
     private static readonly DxrRecenterScheduler RecenterScheduler = new DxrRecenterScheduler();
     private static readonly DxrProbeSuspension ProbeSuspension = new DxrProbeSuspension();
     private static readonly DxrShadowSuspension ShadowSuspension = new DxrShadowSuspension();
-    private static readonly DxrHxSuspension HxSuspension = new DxrHxSuspension();
     private static readonly DxrLightCollector LightCollector = new DxrLightCollector();
 
     private static ManualLogSource? _logger;
@@ -21,11 +20,13 @@ internal static class DxrRuntimeV2
     private static DxrSceneGeometry? _activeGeometry;
     private static DxrSceneGeometry? _stagingGeometry;
     private static DxrSharedFrameRenderer? _frameRenderer;
+    private static DxrHxTakeover? _hxTakeover;
     private static Camera? _camera;
     private static UnityEngine.Object? _lastSubject;
     private static DxrCapabilityFailure _lastFailure = (DxrCapabilityFailure)(-1);
     private static bool _faulted;
     private static bool _geometryInvalidated = true;
+    private static bool _hxHooksReady;
     private static int _geometryRevision;
     private static int _stagingRevision;
 
@@ -33,11 +34,14 @@ internal static class DxrRuntimeV2
     {
         _logger = logger;
         _options = options;
+        _hxTakeover = new DxrHxTakeover(logger);
         options.Normalize();
         logger.LogInfo(
-            $"DXR spike v0.2 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
+            $"DXR spike v0.3 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
             $"Graphics API={SystemInfo.graphicsDeviceType}; ray tracing={SystemInfo.supportsRayTracing}.");
     }
+
+    public static bool OwnsHxRendering => _hxTakeover?.OwnsRendering == true;
 
     public static void Tick()
     {
@@ -78,6 +82,19 @@ internal static class DxrRuntimeV2
             EnsureCamera(camera);
             if (_assets == null || _frameRenderer == null)
                 return;
+
+            DxrHxFallbackReason hxFallback = _hxTakeover?.Preflight(
+                camera,
+                _options.EnableDxrVolumetricLighting,
+                true,
+                _hxHooksReady) ?? DxrHxFallbackReason.MissingCamera;
+            if (hxFallback != DxrHxFallbackReason.None)
+            {
+                bool owned = _hxTakeover?.OwnsRendering == true;
+                _hxTakeover?.Advance(false, false);
+                if (owned)
+                    _frameRenderer.ResetVolumetricHistory();
+            }
 
             ObserveSubjectChange();
             DxrPoint point = ToPoint(camera.transform.position);
@@ -125,7 +142,7 @@ internal static class DxrRuntimeV2
             {
                 _frameRenderer.Suspend();
                 ShadowSuspension.Restore();
-                HxSuspension.Restore();
+                _hxTakeover?.Advance(false, false);
             }
         }
         catch (Exception exception)
@@ -147,21 +164,39 @@ internal static class DxrRuntimeV2
         try
         {
             _activeGeometry.SynchronizeDynamicInstances();
-            DxrLightFrame lights = LightCollector.Collect(camera, _options, HxSuspension.OwnedCamera);
+            DxrHxFallbackReason fallback = _hxTakeover?.Preflight(
+                camera,
+                _options.EnableDxrVolumetricLighting,
+                _assets != null,
+                _hxHooksReady) ?? DxrHxFallbackReason.MissingCamera;
+            DxrLightFrame lights = LightCollector.Collect(camera, _options, _hxTakeover, fallback);
             Cubemap? sky = SkyboxManager.Current == null ? null : SkyboxManager.Current.cubemap;
-            _frameRenderer.Prepare(camera, _options, _activeGeometry, lights, sky);
+            try
+            {
+                _frameRenderer.Prepare(camera, _options, _activeGeometry, lights, sky);
+            }
+            catch (Exception exception) when (_options.EnableDxrVolumetricLighting && lights.VolumeEnabled)
+            {
+                _frameRenderer.DisableVolumetrics();
+                _hxTakeover?.ReportCustomFailure(exception.GetBaseException().Message);
+                ShadowSuspension.Restore();
+                return;
+            }
             if (_frameRenderer.ShadowOutputReady)
                 ShadowSuspension.Enforce(lights);
             else
                 ShadowSuspension.Restore();
-            if (_frameRenderer.VolumeTakeoverReady)
-                HxSuspension.Enforce(lights.HxCamera);
-            else
-                HxSuspension.Restore();
+            bool ownedBefore = _hxTakeover?.OwnsRendering == true;
+            _hxTakeover?.Advance(
+                _options.EnableDxrVolumetricLighting && lights.VolumeEnabled,
+                _frameRenderer.VolumeTakeoverReady);
+            if (ownedBefore != (_hxTakeover?.OwnsRendering == true))
+                _frameRenderer.ResetVolumetricHistory();
         }
         catch (Exception exception)
         {
             ShadowSuspension.Restore();
+            _hxTakeover?.Advance(false, false);
             Fault($"DXR frame preparation failed: {exception}");
         }
     }
@@ -177,7 +212,33 @@ internal static class DxrRuntimeV2
         _geometryInvalidated = true;
         _geometryRevision++;
         _frameRenderer?.ResetHistory();
+        _hxTakeover?.Invalidate();
     }
+
+    public static void ObserveHxLifecycle(MonoBehaviour component, string methodName)
+    {
+        if (_hxTakeover?.ObserveLifecycle(component, methodName) == true &&
+            component is HxVolumetricLight)
+        {
+            LightCollector.RefreshSceneLights();
+            _frameRenderer?.ResetHistory();
+        }
+    }
+
+    public static void SetHxHooksReady(bool ready) => _hxHooksReady = ready;
+
+    public static void ObservePerformanceBudget(
+        LightLOD lod,
+        bool active,
+        bool directAllowed,
+        bool volumetricAllowed,
+        bool shadowAllowed)
+        => _hxTakeover?.ObservePerformanceBudget(
+            lod,
+            active,
+            directAllowed,
+            volumetricAllowed,
+            shadowAllowed);
 
     public static void OnOptionsChanged()
     {
@@ -190,6 +251,9 @@ internal static class DxrRuntimeV2
     public static void Shutdown()
     {
         TearDownSession(true);
+        _hxTakeover?.Dispose();
+        _hxTakeover = null;
+        _hxHooksReady = false;
         _options = null;
         _logger = null;
     }
@@ -224,7 +288,7 @@ internal static class DxrRuntimeV2
             return;
         ProbeSuspension.Restore();
         ShadowSuspension.Restore();
-        HxSuspension.Restore();
+        _hxTakeover?.Restore();
         _activeGeometry?.Dispose();
         _activeGeometry = null;
         _stagingGeometry?.Dispose();
@@ -234,6 +298,9 @@ internal static class DxrRuntimeV2
         _geometryInvalidated = true;
         _geometryRevision++;
         _camera = camera;
+        _hxTakeover?.Invalidate();
+        _hxTakeover?.ResetFailure();
+        _frameRenderer!.ResetVolumetricFailure();
         _frameRenderer!.Attach(camera);
     }
 
@@ -327,7 +394,7 @@ internal static class DxrRuntimeV2
     {
         ProbeSuspension.Restore();
         ShadowSuspension.Restore();
-        HxSuspension.Restore();
+        _hxTakeover?.Restore();
         _frameRenderer?.Dispose();
         _frameRenderer = null;
         _activeGeometry?.Dispose();
@@ -340,8 +407,12 @@ internal static class DxrRuntimeV2
         _lastSubject = null;
         RecenterScheduler.Reset();
         _geometryInvalidated = true;
+        _hxTakeover?.Invalidate();
         if (clearFault)
+        {
+            _hxTakeover?.ResetFailure();
             _faulted = false;
+        }
     }
 
     private static DxrPoint ToPoint(Vector3 value) => new DxrPoint(value.x, value.y, value.z);

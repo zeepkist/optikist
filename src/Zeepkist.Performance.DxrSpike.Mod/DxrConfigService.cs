@@ -58,7 +58,9 @@ internal sealed class DxrConfigService : IDisposable
             new ConfigDescription(
                 "Composite output or inspect individual DXR buffers.",
                 new AcceptableValueList<string>(
-                    "Composite", "DXR Only", "Hit Mask", "Shadow Visibility", "Volumetrics", "Dynamic Geometry")));
+                    "Composite", "DXR Only", "Hit Mask", "Shadow Visibility", "Volumetrics", "Dynamic Geometry",
+                    "Volumetric Density", "Volumetric Scattering", "Volumetric Transmittance",
+                    "Volumetric Light Selection", "Godray Visibility", "HX Fallback Reason")));
         _diagnosticLogging = Bind(config, ReflectionsSection, "10. Diagnostic Logging", true,
             "Log capability, acceleration-structure, geometry, and render-target diagnostics.");
         _enableReflections = Bind(config, ReflectionsSection, "11. Enable Reflections", true,
@@ -84,7 +86,7 @@ internal sealed class DxrConfigService : IDisposable
             Range("Maximum point and spot lights receiving DXR shadows. Zero disables local DXR shadows.", 0, 16));
 
         _enableDxrVolumetricLighting = Bind(config, VolumetricsSection, "1. Enable DXR Volumetric Lighting", false,
-            "Replace Hx camera rendering with temporal DXR atmospheric lighting.");
+            "Completely replace supported Hx rendering with custom DXR atmospheric lighting. Unsupported Hx features atomically fall back to Hx.");
         _volumetricRenderScale = Bind(config, VolumetricsSection, "2. Volumetric Render Scale", 0.5f,
             new ConfigDescription("DXR volumetric texture scale relative to active camera.", new AcceptableValueList<float>(0.25f, 0.5f, 1f)));
         _maxVolumetricLocalLights = Bind(config, VolumetricsSection, "3. Max Volumetric Local Lights", 8,

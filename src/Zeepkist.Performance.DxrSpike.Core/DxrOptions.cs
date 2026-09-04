@@ -10,6 +10,12 @@ public enum DxrDebugView
     ShadowVisibility,
     Volumetrics,
     DynamicGeometry,
+    VolumetricDensity,
+    VolumetricScattering,
+    VolumetricTransmittance,
+    VolumetricLightSelection,
+    GodrayVisibility,
+    HxFallbackReason,
 }
 
 public sealed class DxrOptions

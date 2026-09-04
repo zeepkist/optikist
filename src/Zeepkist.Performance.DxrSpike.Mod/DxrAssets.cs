@@ -14,6 +14,7 @@ internal sealed class DxrAssets : IDisposable
     public RayTracingShader RayTracingShader { get; private set; } = null!;
     public Shader CaptureShader { get; private set; } = null!;
     public Shader CompositeShader { get; private set; } = null!;
+    public ComputeShader VolumetricResolveShader { get; private set; } = null!;
 
     public static DxrAssets Load()
     {
@@ -37,6 +38,7 @@ internal sealed class DxrAssets : IDisposable
                 RayTracingShader = LoadSingle<RayTracingShader>(bundle, "DXR ray-tracing shader"),
                 CaptureShader = LoadSingle<Shader>(bundle, "DXR capture/composite shaders", "ZeepCentraal/DXR/Capture"),
                 CompositeShader = LoadSingle<Shader>(bundle, "DXR capture/composite shaders", "Hidden/ZeepCentraal/DXR/Composite"),
+                VolumetricResolveShader = LoadSingle<ComputeShader>(bundle, "DXR volumetric resolve compute shader"),
             };
             return assets;
         }
@@ -54,6 +56,7 @@ internal sealed class DxrAssets : IDisposable
         RayTracingShader = null!;
         CaptureShader = null!;
         CompositeShader = null!;
+        VolumetricResolveShader = null!;
     }
 
     private static T LoadSingle<T>(AssetBundle bundle, string description, string? shaderName = null)
