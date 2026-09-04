@@ -1,4 +1,4 @@
-# Zeepkist Performance Mod v1.3.1 — native implementation summary
+# Zeepkist Performance Mod v1.4.0 — native implementation summary
 
 ## Purpose and architecture
 
@@ -64,6 +64,11 @@ Evidence labels:
 | `StaticMeshCombineChunkSize` | `64` | 32, 64, 128, 256 m | 27 |
 | `StaticMeshCombineBuildBudgetMs` | `4` | 1–20 ms | 27 |
 | `StaticMeshCombineMinRenderers` | `4` | 2–64 | 27 |
+| `EnableDynamicOcclusionCulling` | `false` | Boolean; experimental | 28 |
+| `DynamicOcclusionDepthResolution` | `512` | 256, 512, 1024 | 28 |
+| `DynamicOcclusionQueriesPerCamera` | `2048` | 128–8192 | 28 |
+| `DynamicOcclusionQueryIntervalFrames` | `2` | 1–8 frames | 28 |
+| `DynamicOcclusionMinimumDistance` | `15` | 0–100 m | 28 |
 | `EnableLightLodScheduler` | `false` | Boolean; experimental | 20 |
 | `LightLodIntervalFrames` | `4` | 2–16 frames | 20 |
 | `LogStartupSummary` | `true` | Boolean | Infrastructure |
@@ -339,12 +344,24 @@ Capture-only layer rules:
 - **Native implementation:** move grouping into level construction with explicit renderer-state keys, asynchronous mesh-data jobs where safe, stable ownership handles, and platform-specific 32-bit-index support if outputs later exceed current 16-bit guard.
 - **Preserve:** block serialization, physics/colliders, scripts, materials, lightmap transforms, probe/shadow state, split-screen/photo rendering, editor scenes, and vanilla path while disabled.
 
+### 28. Experimental asynchronous Hi-Z level-mesh occlusion
+
+- **Target:** opaque/cutout `MeshRenderer` descendants of loaded level blocks plus committed static-combine outputs; gameplay/photo cameras from `PlayerManager.cameraPlayer1` through `cameraPlayer4`.
+- **Problem:** runtime-loaded levels do not have newly baked Unity occlusion data, so fully hidden block geometry can remain in raster submissions. `[CPU] [GPU] [VRAM]`
+- **Change:** add only `DepthTextureMode.Depth`, linearize camera depth into a square `RFloat` texture, build a conservative max-depth mip pyramid, project eight world-space AABB corners, expand screen rectangles by two pixels, and asynchronously read back bounded visibility results through three reusable buffer slots per camera. Sky/invalid depth, camera-inside bounds, near-plane crossings, stale results, changed bounds, and missing camera observations remain visible. Require two current occluded observations from every camera whose frustum/layer includes renderer.
+- **Scheduling:** default 2,048 bounds/camera every two frames. Starved candidates outrank retained hidden candidates; retained hidden candidates outrank ordinary visible candidates; age and instance ID make order deterministic. Results older than `max(4, interval * 3)` frames reveal immediately.
+- **Rendering:** for confirmed opaque shadow casters, switch `ShadowCastingMode.On` to `ShadowsOnly` only around gameplay-camera culling. For non-shadow casters, temporarily use `forceRenderingOff`. Restore exact current state for reflection probes, thumbnails, screenshots, unrelated/nested cameras, watchdog, option changes, failure, scene unload, and shutdown. Never modify `Renderer.enabled`, GameObjects, materials, LODs, colliders, lights, audio, or serialized blocks.
+- **Eligibility:** exclude transparent/premultiplied/alpha-blended materials, property blocks, skinned/particle/trail/line/UI renderers, forced-off renderers, `ShadowsOnly`, and two-sided shadow casters. Alpha-test geometry remains eligible. Disabled LOD members remain visible until enabled and freshly confirmed.
+- **Compatibility:** `GameScene` only in v1.4. Missing/incompatible compute bundle or unsupported compute/readback/RFloat capability disables this module alone. Unity baked occlusion and DXR proxy inputs remain untouched.
+- **Performance reason:** can reduce hidden renderer/draw/triangle work in occluder-heavy levels, with depth-pyramid dispatch/readback and CPU bounds bookkeeping as added cost. **Expected**; disabled by default and requires live profiling.
+
 ## Infrastructure and failure behavior
 
 - `PerformanceConfigService` uses one BepInEx `ConfigEntry<T>` store and registers those entries with `ZeepSDK.Settings.SettingsApi.ConfigureModSettingsTabs`. ZeepSDK supplies in-game UI. No secondary JSON option store or fallback exists. Metadata cache is runtime data, not settings.
 - `LogStartupSummary` only controls diagnostic summary. It is not an optimization.
 - `PatchCoordinator` resolves each target independently. Missing method or patch exception logs warning and leaves that target on vanilla path. Transpilers validate exact patterns: one v14/v15 budget comparison; two 2048 cubemap constructors and one scripted render call in `SetToSkybox`.
 - Static-mesh replacement validates `SetupGame.EndStart`, `BlockProperties.RegisterYannicBatching`, `StaticMeshCombiner.CombineBlockMeshes`, and `LODManager.SceneLODs` as one module. Native batching suppression activates only after all method patches succeed.
+- Dynamic occlusion loads `zeepkist.performance.occlusion` beside plugin DLL and validates all three kernels. Bundle/capability failure leaves geometry visible and does not disable other modules.
 - `Plugin.OnDestroy()` calls `Harmony.UnpatchSelf()` then runtime shutdown.
 - `ReflectionSuppressionApi` exposes reference-counted leases for exclusive external reflection renderers. First acquisition restores and suspends main-mod probe scheduling/proxies; final release reapplies current Performance Mod reflection options.
 - Option changes, photo-mode budget bypass, scene unload, module fault, and plugin unload restore owned state where object still exists: source materials/visibility, particle callbacks/pools, ragdoll flags, current vanilla-effective light state, original Hx camera/light state, original lamp enabled state, probe refresh/time-slicing/position, and proxy mask bit.
@@ -374,7 +391,7 @@ Capture-only layer rules:
 | `SkyboxManager` | `SetRealtimeReflectionProbePosition`, `SetToSkybox` | 21–25 |
 | `SetupCar` | `DoCarSetupSingleplayer`, `DoCarSetup` | 26 |
 | `SetupModelCar` | `DoCarSetup` | 26 |
-| `SetupGame` | `EndStart` | 27 |
+| `SetupGame` | `EndStart` | 27–28 |
 | `BlockProperties` | `RegisterYannicBatching` | 27 |
 | `StaticMeshCombiner` | `CombineBlockMeshes` | 27 |
 
@@ -390,11 +407,12 @@ Capture-only layer rules:
 - Test custom-light budgets while driving, rotating cameras, split-screen, `LevelEditor2`, `WorkshopEditor`, photo-mode entry/exit, settings changes, restart, and scene unload.
 - Test realtime reflections off, vanilla `EveryFrame`, throttled, every cubemap resolution, camera-origin mode, local cosmetics rebuild, online spectator switching, podium, photo mode, and split-screen bypass.
 - Test static combining on repeated block-heavy levels, negative-world chunks, lightmapped geometry, shadow-only LODs, photo mode, split-screen, restart, setting disable during build, scene unload, and forced build failure. Compare render output, collider/logic behavior, source restoration, draw calls, overdraw, and culling.
+- Test dynamic occlusion with opaque walls, partial visibility, narrow gaps, cutout/transparent meshes, moving/logic blocks, LOD changes, static-combine transitions, photo mode, split-screen join/leave, reflection probes, DXR, camera cuts, restarts, and repeated scene changes. Confirm all-camera voting, preserved shadows, restored non-game-camera geometry, and no stale-result hiding.
 - Repeat scene transitions and plugin option toggles; verify all owned objects/resources return to baseline and vanilla-effective state restores.
 
 ### Profiling
 
 - `[CPU] [GC]`: `GC.Alloc`, main thread, level metadata scan, block construction, ghost update/fade, logic ticker, `LightLOD.Update`, `LampBrightness.Update`, Hx pre-cull, and `Physics.Simulate`.
-- `[GPU]`: deferred light draws, shadow passes, Hx command-buffer/ray-march cost, `ReflectionProbe.RenderProbe`, cubemap face rendering, and total frame time.
+- `[GPU]`: deferred light draws, shadow passes, Hx command-buffer/ray-march cost, `ReflectionProbe.RenderProbe`, cubemap face rendering, occlusion Hi-Z dispatch, renderer/triangle reduction, and total frame time.
 - `[RAM] [VRAM]`: particle pools, runtime materials, Hx render resources, cubemap/render-texture memory, and repeated-unload baseline.
 - Record hardware, resolution, scene, player count, light counts, settings, averages, percentiles, and capture duration. Report measured results separately from expected rationale.

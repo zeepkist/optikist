@@ -12,7 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance";
     public const string PluginName = "ZeepCentraal Zeepkist Performance";
-    public const string PluginVersion = "1.3.1";
+    public const string PluginVersion = "1.4.0";
 
     private Harmony? _harmony;
     private PerformanceConfigService? _configService;
@@ -64,21 +64,28 @@ internal static class PerformanceRuntime
         Options.Normalize();
         LoadingRuntime.Initialize();
         ReflectionRuntime.Initialize();
+        DynamicOcclusionRuntime.Initialize(logger);
     }
 
     public static void Tick()
     {
+        DynamicOcclusionRuntime.Tick();
         GhostRuntime.Tick();
         LightingRuntime.Tick();
         ReflectionRuntime.Tick();
     }
 
-    public static void LateTick() => CustomLightBudgetRuntime.LateTick();
+    public static void LateTick()
+    {
+        CustomLightBudgetRuntime.LateTick();
+        DynamicOcclusionRuntime.LateTick();
+    }
 
     public static void OnOptionsChanged()
     {
         Options.Normalize();
         StaticMeshCombineRuntime.OnOptionsChanged();
+        DynamicOcclusionRuntime.OnOptionsChanged();
         GhostRuntime.OnOptionsChanged();
         CustomLightBudgetRuntime.OnOptionsChanged();
         LightingRuntime.OnOptionsChanged();
@@ -88,6 +95,7 @@ internal static class PerformanceRuntime
     public static void SceneUnloaded(Scene scene)
     {
         StaticMeshCombineRuntime.SceneUnloaded(scene);
+        DynamicOcclusionRuntime.SceneUnloaded(scene);
         ReflectionRuntime.SceneUnloaded();
         CustomLightBudgetRuntime.SceneUnloaded();
         GhostRuntime.PruneDestroyed();
@@ -97,6 +105,7 @@ internal static class PerformanceRuntime
     public static void Shutdown()
     {
         StaticMeshCombineRuntime.Shutdown();
+        DynamicOcclusionRuntime.Shutdown();
         CustomLightBudgetRuntime.Shutdown();
         LoadingRuntime.Shutdown();
         GhostRuntime.Shutdown();
@@ -116,7 +125,11 @@ internal static class PerformanceRuntime
            $"camera-following racer reflections={OnOff(Options.EnableCameraOriginRacerReflections)}; " +
            $"static mesh combining={OnOff(Options.EnableStaticLevelMeshCombining)} " +
            $"({Options.StaticMeshCombineChunkSize} m/{Options.StaticMeshCombineBuildBudgetMs} ms/" +
-           $"min {Options.StaticMeshCombineMinRenderers}) (experimental).";
+           $"min {Options.StaticMeshCombineMinRenderers}); " +
+           $"dynamic occlusion={OnOff(Options.EnableDynamicOcclusionCulling)} " +
+           $"({Options.DynamicOcclusionDepthResolution}px/{Options.DynamicOcclusionQueriesPerCamera} queries/" +
+           $"{Options.DynamicOcclusionQueryIntervalFrames} frames/{Options.DynamicOcclusionMinimumDistance:0.#} m) " +
+           "(experimental).";
 
     private static string OnOff(bool value) => value ? "on" : "off";
 }

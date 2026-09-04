@@ -42,6 +42,11 @@ public sealed class PerformanceOptions
     public int StaticMeshCombineChunkSize = 64;
     public int StaticMeshCombineBuildBudgetMs = 4;
     public int StaticMeshCombineMinRenderers = 4;
+    public bool EnableDynamicOcclusionCulling;
+    public int DynamicOcclusionDepthResolution = 512;
+    public int DynamicOcclusionQueriesPerCamera = 2048;
+    public int DynamicOcclusionQueryIntervalFrames = 2;
+    public float DynamicOcclusionMinimumDistance = 15f;
     public bool EnableLightLodScheduler;
     public int LightLodIntervalFrames = 4;
 
@@ -57,6 +62,10 @@ public sealed class PerformanceOptions
         StaticMeshCombineChunkSize = StaticMeshChunkPolicy.NormalizeChunkSize(StaticMeshCombineChunkSize);
         StaticMeshCombineBuildBudgetMs = Clamp(StaticMeshCombineBuildBudgetMs, 1, 20);
         StaticMeshCombineMinRenderers = Clamp(StaticMeshCombineMinRenderers, 2, 64);
+        DynamicOcclusionDepthResolution = NormalizeOcclusionResolution(DynamicOcclusionDepthResolution);
+        DynamicOcclusionQueriesPerCamera = Clamp(DynamicOcclusionQueriesPerCamera, 128, 8192);
+        DynamicOcclusionQueryIntervalFrames = Clamp(DynamicOcclusionQueryIntervalFrames, 1, 8);
+        DynamicOcclusionMinimumDistance = Clamp(DynamicOcclusionMinimumDistance, 0f, 100f);
         LightLodIntervalFrames = Clamp(LightLodIntervalFrames, 2, 16);
         MaxCustomDirectLights = Clamp(MaxCustomDirectLights, 0, 256);
         MaxCustomVolumetricLights = Clamp(MaxCustomVolumetricLights, 0, 128);
@@ -68,6 +77,13 @@ public sealed class PerformanceOptions
 
     public static bool IsSupportedCubemapResolution(int value)
         => value >= 256 && value <= 2048 && (value & (value - 1)) == 0;
+
+    public static int NormalizeOcclusionResolution(int value)
+    {
+        if (value <= 384)
+            return 256;
+        return value <= 768 ? 512 : 1024;
+    }
 
     private static int Clamp(int value, int minimum, int maximum)
         => Math.Min(maximum, Math.Max(minimum, value));

@@ -65,6 +65,11 @@ Experimental options default off:
   minimum, 60,000-vertex outputs, and a 4 ms loading-frame budget reduce draw submissions while
   preserving source colliders and scripts. Original renderers restore on disable, failure, unload,
   or plugin shutdown.
+- Dynamic occlusion culling builds a per-gameplay-camera 256/512/1024 Hi-Z depth pyramid and tests
+  opaque/cutout level renderer bounds asynchronously. Two fresh hidden results from every relevant
+  camera are required before raster suppression. Shadows remain enabled; reflection, thumbnail, and
+  unrelated cameras see restored geometry. Default: 512 px, 2,048 queries/camera every two frames,
+  15 m minimum distance. `LevelEditor2` and `WorkshopEditor` bypass this first version.
 - Far-light distance checks can use deterministic phases instead of random polling.
 
 Camera-origin racer reflections preserve vanilla behavior when disabled and bypass split-screen.
@@ -102,25 +107,27 @@ entries are treated as misses.
 
 ## Build and install
 
-Requirements: Windows .NET 8 SDK.
+Requirements: Windows .NET 8 SDK and Unity 2021.3.21f1.
 
 ```powershell
 ./build.ps1 -ZeepkistPath 'D:\SteamLibrary\steamapps\common\Zeepkist'
 ```
 
-Without `-ZeepkistPath`, artifact is written to:
+Without `-ZeepkistPath`, artifacts are written to `artifacts\performance-mod`:
 
 ```text
-src\Zeepkist.Performance.Mod\bin\Release\net472\ZeepCentraal.ZeepkistPerformance.dll
+ZeepCentraal.ZeepkistPerformance.dll
+zeepkist.performance.occlusion
 ```
 
-Manual installation: copy that single DLL into:
+Manual installation: copy both files into:
 
 ```text
 <Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\
 ```
 
 Do not copy `ZeepSDK.dll` from build output. Install ZeepSDK separately through normal mod tooling.
+Missing/incompatible occlusion bundle disables only experimental dynamic occlusion module.
 
 ## Experimental DXR spike
 
@@ -220,6 +227,7 @@ Delete:
 
 ```text
 <Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\ZeepCentraal.ZeepkistPerformance.dll
+<Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\zeepkist.performance.occlusion
 ```
 
 If installed, remove experimental spike directory separately:

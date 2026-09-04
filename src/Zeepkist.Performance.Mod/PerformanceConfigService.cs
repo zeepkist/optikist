@@ -54,6 +54,11 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<int> _staticMeshCombineChunkSize;
     private readonly ConfigEntry<int> _staticMeshCombineBuildBudgetMs;
     private readonly ConfigEntry<int> _staticMeshCombineMinRenderers;
+    private readonly ConfigEntry<bool> _enableDynamicOcclusionCulling;
+    private readonly ConfigEntry<int> _dynamicOcclusionDepthResolution;
+    private readonly ConfigEntry<int> _dynamicOcclusionQueriesPerCamera;
+    private readonly ConfigEntry<int> _dynamicOcclusionQueryIntervalFrames;
+    private readonly ConfigEntry<float> _dynamicOcclusionMinimumDistance;
     private readonly ConfigEntry<bool> _enableLightLodScheduler;
     private readonly ConfigEntry<int> _lightLodIntervalFrames;
 
@@ -134,6 +139,18 @@ internal sealed class PerformanceConfigService : IDisposable
             Range("Main-thread discovery and mesh-construction budget per loading frame.", 1, 20));
         _staticMeshCombineMinRenderers = Bind(config, ExperimentalSection, "7.5 Static Mesh Minimum Renderers", 4,
             Range("Minimum compatible renderers required for each combined output.", 2, 64));
+        _enableDynamicOcclusionCulling = Bind(config, ExperimentalSection, "7.6 Dynamic Occlusion Culling", false,
+            "Cull opaque level meshes confirmed hidden by every active gameplay camera.");
+        _dynamicOcclusionDepthResolution = Bind(config, ExperimentalSection, "7.7 Dynamic Occlusion Depth Resolution", 512,
+            new ConfigDescription(
+                "Square Hi-Z depth-buffer resolution. Higher values improve precision at additional GPU cost.",
+                new AcceptableValueList<int>(256, 512, 1024)));
+        _dynamicOcclusionQueriesPerCamera = Bind(config, ExperimentalSection, "7.8 Dynamic Occlusion Queries Per Camera", 2048,
+            Range("Maximum renderer bounds tested by each active gameplay camera per query frame.", 128, 8192));
+        _dynamicOcclusionQueryIntervalFrames = Bind(config, ExperimentalSection, "7.9 Dynamic Occlusion Query Interval", 2,
+            Range("Frames between GPU occlusion queries for each camera.", 1, 8));
+        _dynamicOcclusionMinimumDistance = Bind(config, ExperimentalSection, "7.10 Dynamic Occlusion Minimum Distance", 15f,
+            Range("Renderers nearer than this distance are never occlusion-suppressed.", 0f, 100f));
         _enableLightLodScheduler = Bind(config, ExperimentalSection, "8. Deterministic Light LOD", false,
             "Replace random far-light polling with fixed phases.");
         _lightLodIntervalFrames = Bind(config, ExperimentalSection, "9. Light LOD Interval", 4,
@@ -224,6 +241,11 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.StaticMeshCombineChunkSize = _staticMeshCombineChunkSize.Value;
         Options.StaticMeshCombineBuildBudgetMs = _staticMeshCombineBuildBudgetMs.Value;
         Options.StaticMeshCombineMinRenderers = _staticMeshCombineMinRenderers.Value;
+        Options.EnableDynamicOcclusionCulling = _enableDynamicOcclusionCulling.Value;
+        Options.DynamicOcclusionDepthResolution = _dynamicOcclusionDepthResolution.Value;
+        Options.DynamicOcclusionQueriesPerCamera = _dynamicOcclusionQueriesPerCamera.Value;
+        Options.DynamicOcclusionQueryIntervalFrames = _dynamicOcclusionQueryIntervalFrames.Value;
+        Options.DynamicOcclusionMinimumDistance = _dynamicOcclusionMinimumDistance.Value;
         Options.EnableLightLodScheduler = _enableLightLodScheduler.Value;
         Options.LightLodIntervalFrames = _lightLodIntervalFrames.Value;
 

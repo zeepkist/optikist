@@ -1,0 +1,161 @@
+#pragma kernel CopyDepth
+#pragma kernel ReduceMaxDepth
+#pragma kernel TestBounds
+
+Texture2D<float> _CameraDepthTexture;
+Texture2D<float> _OcclusionDepthInput;
+Texture2D<float> _OcclusionDepthPyramid;
+RWTexture2D<float> _OcclusionDepthOutput;
+
+struct OcclusionCandidate
+{
+    float4 center;
+    float4 extents;
+};
+
+StructuredBuffer<OcclusionCandidate> _OcclusionCandidates;
+RWStructuredBuffer<uint> _OcclusionResults;
+
+float4 _OcclusionSourceSize;
+int _OcclusionSourceMipSize;
+int _OcclusionTargetSize;
+int _OcclusionCandidateCount;
+int _OcclusionMaximumMip;
+float4x4 _OcclusionViewProjection;
+float4x4 _OcclusionWorldToCamera;
+float4 _OcclusionZBufferParams;
+float4 _OcclusionNearFar;
+float3 _OcclusionCameraPosition;
+
+float LinearEyeDepth(float rawDepth)
+{
+    float denominator = _OcclusionZBufferParams.z * rawDepth + _OcclusionZBufferParams.w;
+    if (!isfinite(rawDepth) || abs(denominator) < 1e-7)
+        return _OcclusionNearFar.y;
+    float depth = rcp(denominator);
+    return isfinite(depth) ? clamp(depth, _OcclusionNearFar.x, _OcclusionNearFar.y) : _OcclusionNearFar.y;
+}
+
+[numthreads(8, 8, 1)]
+void CopyDepth(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_OcclusionTargetSize || id.y >= (uint)_OcclusionTargetSize)
+        return;
+    float2 uv = (float2(id.xy) + 0.5) / _OcclusionTargetSize;
+    int2 sourcePixel = int2(uv * _OcclusionSourceSize.xy);
+    sourcePixel = clamp(sourcePixel, int2(0, 0), int2(_OcclusionSourceSize.xy) - 1);
+    _OcclusionDepthOutput[id.xy] = LinearEyeDepth(_CameraDepthTexture.Load(int3(sourcePixel, 0)));
+}
+
+[numthreads(8, 8, 1)]
+void ReduceMaxDepth(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_OcclusionTargetSize || id.y >= (uint)_OcclusionTargetSize)
+        return;
+    int2 sourceBase = int2(id.xy) * 2;
+    int2 maximum = int2(_OcclusionSourceMipSize - 1, _OcclusionSourceMipSize - 1);
+    float maximumDepth = 0.0;
+    [unroll]
+    for (int y = 0; y < 2; y++)
+    {
+        [unroll]
+        for (int x = 0; x < 2; x++)
+        {
+            int2 pixel = min(sourceBase + int2(x, y), maximum);
+            float depth = _OcclusionDepthInput.Load(int3(pixel, 0));
+            maximumDepth = max(maximumDepth, isfinite(depth) ? depth : _OcclusionNearFar.y);
+        }
+    }
+    _OcclusionDepthOutput[id.xy] = maximumDepth;
+}
+
+float3 BoundsCorner(float3 center, float3 extents, uint corner)
+{
+    float3 signValue = float3(
+        (corner & 1u) == 0u ? -1.0 : 1.0,
+        (corner & 2u) == 0u ? -1.0 : 1.0,
+        (corner & 4u) == 0u ? -1.0 : 1.0);
+    return center + extents * signValue;
+}
+
+[numthreads(64, 1, 1)]
+void TestBounds(uint3 id : SV_DispatchThreadID)
+{
+    uint candidateIndex = id.x;
+    if (candidateIndex >= (uint)_OcclusionCandidateCount)
+        return;
+
+    OcclusionCandidate candidate = _OcclusionCandidates[candidateIndex];
+    float3 center = candidate.center.xyz;
+    float3 extents = candidate.extents.xyz;
+    float3 cameraDelta = abs(_OcclusionCameraPosition - center);
+    if (all(cameraDelta <= extents + 1e-4))
+    {
+        _OcclusionResults[candidateIndex] = 2u;
+        return;
+    }
+
+    float2 minimumUv = float2(1e20, 1e20);
+    float2 maximumUv = float2(-1e20, -1e20);
+    float nearestDepth = 1e20;
+    [unroll]
+    for (uint corner = 0u; corner < 8u; corner++)
+    {
+        float3 world = BoundsCorner(center, extents, corner);
+        float4 view = mul(_OcclusionWorldToCamera, float4(world, 1.0));
+        float eyeDepth = -view.z;
+        float4 clip = mul(_OcclusionViewProjection, float4(world, 1.0));
+        if (!isfinite(eyeDepth) || eyeDepth <= _OcclusionNearFar.x || !isfinite(clip.w) || clip.w <= 1e-6)
+        {
+            _OcclusionResults[candidateIndex] = 2u;
+            return;
+        }
+        float2 uv = clip.xy / clip.w * 0.5 + 0.5;
+        if (!all(isfinite(uv)))
+        {
+            _OcclusionResults[candidateIndex] = 2u;
+            return;
+        }
+        minimumUv = min(minimumUv, uv);
+        maximumUv = max(maximumUv, uv);
+        nearestDepth = min(nearestDepth, eyeDepth);
+    }
+
+    if (maximumUv.x < 0.0 || maximumUv.y < 0.0 || minimumUv.x > 1.0 || minimumUv.y > 1.0)
+    {
+        _OcclusionResults[candidateIndex] = 1u;
+        return;
+    }
+
+    float2 pixelExpansion = 2.0 / _OcclusionTargetSize;
+    minimumUv = saturate(minimumUv - pixelExpansion);
+    maximumUv = saturate(maximumUv + pixelExpansion);
+    int2 minimumPixel = int2(floor(minimumUv * _OcclusionTargetSize));
+    int2 maximumPixel = int2(ceil(maximumUv * _OcclusionTargetSize)) - 1;
+    minimumPixel = clamp(minimumPixel, int2(0, 0), int2(_OcclusionTargetSize - 1, _OcclusionTargetSize - 1));
+    maximumPixel = clamp(maximumPixel, minimumPixel, int2(_OcclusionTargetSize - 1, _OcclusionTargetSize - 1));
+
+    int2 rectangleSize = maximumPixel - minimumPixel + 1;
+    int extent = max(rectangleSize.x, rectangleSize.y);
+    int mip = 0;
+    while (extent > 1 && mip < _OcclusionMaximumMip)
+    {
+        extent = (extent + 1) >> 1;
+        mip++;
+    }
+    int mipSize = max(1, _OcclusionTargetSize >> mip);
+    int2 mipMinimum = clamp(minimumPixel >> mip, int2(0, 0), int2(mipSize - 1, mipSize - 1));
+    int2 mipMaximum = clamp(maximumPixel >> mip, mipMinimum, int2(mipSize - 1, mipSize - 1));
+    float maximumSceneDepth = 0.0;
+    for (int y = mipMinimum.y; y <= mipMaximum.y; y++)
+    {
+        for (int x = mipMinimum.x; x <= mipMaximum.x; x++)
+        {
+            float depth = _OcclusionDepthPyramid.Load(int3(x, y, mip));
+            maximumSceneDepth = max(maximumSceneDepth, isfinite(depth) ? depth : _OcclusionNearFar.y);
+        }
+    }
+
+    float bias = max(0.1, nearestDepth * 0.002);
+    _OcclusionResults[candidateIndex] = maximumSceneDepth + bias < nearestDepth ? 3u : 2u;
+}

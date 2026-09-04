@@ -95,6 +95,32 @@ internal static class PatchCoordinator
             postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.ModelCarSetupPostfix)));
 
         PatchStaticMeshCombinerModule(harmony, logger);
+        PatchDynamicOcclusionModule(harmony, logger);
+    }
+
+    private static void PatchDynamicOcclusionModule(Harmony harmony, ManualLogSource logger)
+    {
+        MethodInfo? endStart = AccessTools.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
+        if (endStart == null || endStart.ReturnType != typeof(void))
+        {
+            DynamicOcclusionRuntime.ConfigureModule(false);
+            logger.LogWarning("Performance module 'dynamic occlusion' disabled: SetupGame.EndStart signature is missing.");
+            return;
+        }
+        try
+        {
+            harmony.Patch(
+                endStart,
+                postfix: new HarmonyMethod(Method(
+                    typeof(DynamicOcclusionPatches), nameof(DynamicOcclusionPatches.EndStartPostfix))));
+            DynamicOcclusionRuntime.ConfigureModule(true);
+        }
+        catch (Exception exception)
+        {
+            DynamicOcclusionRuntime.ConfigureModule(false);
+            logger.LogWarning(
+                $"Performance module 'dynamic occlusion' disabled: {exception.GetBaseException().Message}");
+        }
     }
 
     private static void PatchStaticMeshCombinerModule(Harmony harmony, ManualLogSource logger)

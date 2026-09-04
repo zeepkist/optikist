@@ -15,3 +15,10 @@ experiments/DxrAssets/UserSettings/
 experiments/DxrAssets/Build/
 experiments/DxrAssets/ProjectSettings/*
 !experiments/DxrAssets/ProjectSettings/ProjectVersion.txt
+experiments/OcclusionAssets/Library/
+experiments/OcclusionAssets/Logs/
+experiments/OcclusionAssets/Temp/
+experiments/OcclusionAssets/UserSettings/
+experiments/OcclusionAssets/Build/
+experiments/OcclusionAssets/ProjectSettings/*
+!experiments/OcclusionAssets/ProjectSettings/ProjectVersion.txt
