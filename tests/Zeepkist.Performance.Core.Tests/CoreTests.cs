@@ -403,6 +403,22 @@ public sealed class CoreTests
         Assert.True(scheduler.ShouldRender(0.151, 1f, 0, 0, 10, 1, false, true));
     }
 
+    [Fact]
+    public void ReflectionSuppressionLeasesAreReferenceCountedAndIdempotentlyReleased()
+    {
+        var registry = new SuppressionLeaseRegistry();
+
+        Assert.True(registry.Acquire("dxr"));
+        Assert.False(registry.Acquire("dxr"));
+        Assert.False(registry.Acquire("other"));
+        Assert.True(registry.IsActive);
+        Assert.False(registry.Release("dxr"));
+        Assert.False(registry.Release("missing"));
+        Assert.False(registry.Release("dxr"));
+        Assert.True(registry.Release("other"));
+        Assert.False(registry.IsActive);
+    }
+
     private static string[] VanillaSplit(string source)
     {
         string line = source;

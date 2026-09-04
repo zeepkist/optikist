@@ -74,17 +74,24 @@ internal sealed class DxrFrameRenderer : IDisposable
         if (_reflectionTexture == null || _metadataTexture == null)
             return;
 
-        Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(camera.projectionMatrix, false);
+        bool renderIntoTexture = DxrCameraFramePolicy.RendersIntoTexture(
+            camera.targetTexture != null,
+            camera.forceIntoRenderTexture);
+        Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(camera.projectionMatrix, renderIntoTexture);
         Matrix4x4 inverseProjection = gpuProjection.inverse;
+        Vector4 uvToClip = renderIntoTexture
+            ? new Vector4(2f, 2f, -1f, -1f)
+            : new Vector4(2f, -2f, -1f, 1f);
 
         _compositeMaterial.SetFloat("_SmoothnessThreshold", options.SmoothnessThreshold);
         _compositeMaterial.SetInt("_DebugView", (int)options.DebugView);
         _compositeMaterial.SetVector(
             "_DxrTextureSize",
             new Vector4(width, height, 1f / width, 1f / height));
-        _compositeMaterial.SetMatrix("_CameraInverseProjection", inverseProjection);
-        _compositeMaterial.SetMatrix("_CameraToWorld", camera.cameraToWorldMatrix);
-        _compositeMaterial.SetVector("_DxrCameraPosition", camera.transform.position);
+        _compositeMaterial.SetMatrix("_DxrCameraInverseProjection", inverseProjection);
+        _compositeMaterial.SetMatrix("_DxrCameraToWorld", camera.cameraToWorldMatrix);
+        _compositeMaterial.SetVector("_DxrCameraOrigin", camera.transform.position);
+        _compositeMaterial.SetVector("_DxrUvToClip", uvToClip);
 
         _commandBuffer.Clear();
         _commandBuffer.BeginSample(DispatchSampleName);
@@ -105,13 +112,14 @@ internal sealed class DxrFrameRenderer : IDisposable
             "_CameraGBufferTexture2",
             new RenderTargetIdentifier(BuiltinRenderTextureType.GBuffer2));
         _commandBuffer.SetRayTracingTextureParam(_rayTracingShader, "_SkyCubemap", skyCubemap ?? _fallbackSky);
-        _commandBuffer.SetRayTracingMatrixParam(_rayTracingShader, "_CameraInverseProjection", inverseProjection);
-        _commandBuffer.SetRayTracingMatrixParam(_rayTracingShader, "_CameraToWorld", camera.cameraToWorldMatrix);
+        _commandBuffer.SetRayTracingMatrixParam(_rayTracingShader, "_DxrCameraInverseProjection", inverseProjection);
+        _commandBuffer.SetRayTracingMatrixParam(_rayTracingShader, "_DxrCameraToWorld", camera.cameraToWorldMatrix);
         _commandBuffer.SetRayTracingVectorParam(
             _rayTracingShader,
-            "_SourceSize",
+            "_DxrSourceSize",
             new Vector4(sourceWidth, sourceHeight, 1f / sourceWidth, 1f / sourceHeight));
-        _commandBuffer.SetRayTracingVectorParam(_rayTracingShader, "_DxrCameraPosition", camera.transform.position);
+        _commandBuffer.SetRayTracingVectorParam(_rayTracingShader, "_DxrCameraOrigin", camera.transform.position);
+        _commandBuffer.SetRayTracingVectorParam(_rayTracingShader, "_DxrUvToClip", uvToClip);
         _commandBuffer.SetRayTracingFloatParam(_rayTracingShader, "_MaxRayDistance", options.MaxRayDistance);
         _commandBuffer.SetRayTracingFloatParam(_rayTracingShader, "_SmoothnessThreshold", options.SmoothnessThreshold);
         _commandBuffer.SetRayTracingIntParam(_rayTracingShader, "_FrameIndex", _frameIndex++);

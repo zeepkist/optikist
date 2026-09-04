@@ -58,6 +58,9 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private int _frameIndex;
     private bool _hasPreviousCamera;
     private Matrix4x4 _previousViewProjection;
+    private Vector4 _currentUvToClip;
+    private Vector4 _currentClipToUv;
+    private Vector4 _previousClipToUv;
     private Vector3 _previousCameraPosition;
     private Quaternion _previousCameraRotation;
     private bool _hasLightStateHash;
@@ -131,6 +134,18 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
         int sourceWidth = Math.Max(1, camera.pixelWidth);
         int sourceHeight = Math.Max(1, camera.pixelHeight);
+        int capturedFrame = Time.frameCount;
+        if (_camera == null || !DxrCameraFramePolicy.IsCurrentFrame(
+                capturedFrame,
+                Time.frameCount,
+                sourceWidth,
+                sourceHeight,
+                Math.Max(1, camera.pixelWidth),
+                Math.Max(1, camera.pixelHeight)))
+        {
+            Suspend();
+            return;
+        }
         EnsureTargets(sourceWidth, sourceHeight, options);
         UploadLightBuffers(lights);
         int skyInstanceId = skyCubemap == null ? 0 : skyCubemap.GetInstanceID();
@@ -141,10 +156,21 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _lastSkyInstanceId = skyInstanceId;
             _hasLightStateHash = true;
         }
-        Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(camera.projectionMatrix, false);
+        bool renderIntoTexture = DxrCameraFramePolicy.RendersIntoTexture(
+            camera.targetTexture != null,
+            camera.forceIntoRenderTexture);
+        Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(camera.projectionMatrix, renderIntoTexture);
         Matrix4x4 inverseProjection = gpuProjection.inverse;
         Matrix4x4 cameraToWorld = camera.cameraToWorldMatrix;
         Matrix4x4 currentViewProjection = gpuProjection * camera.worldToCameraMatrix;
+        _currentUvToClip = renderIntoTexture
+            ? new Vector4(2f, 2f, -1f, -1f)
+            : new Vector4(2f, -2f, -1f, 1f);
+        _currentClipToUv = new Vector4(
+            1f / _currentUvToClip.x,
+            1f / _currentUvToClip.y,
+            -_currentUvToClip.z / _currentUvToClip.x,
+            -_currentUvToClip.w / _currentUvToClip.y);
         if (_hasPreviousCamera && DxrHistoryPolicy.ShouldReset(
                 false, false, false, false, false,
                 (camera.transform.position - _previousCameraPosition).sqrMagnitude,
@@ -173,6 +199,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _volumeHistoryValid |= VolumeOutputReady;
         _volumeHasOutput |= VolumeOutputReady;
         _previousViewProjection = currentViewProjection;
+        _previousClipToUv = _currentClipToUv;
         _previousCameraPosition = camera.transform.position;
         _previousCameraRotation = camera.transform.rotation;
         _hasPreviousCamera = true;
@@ -375,6 +402,11 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _composite.SetComputeVectorParam(_volumetricResolveShader, "_DxrVolumeBlur", lights.VolumeBlur);
             _composite.SetComputeMatrixParam(_volumetricResolveShader, "_DxrCameraInverseProjection", inverseProjection);
             _composite.SetComputeMatrixParam(_volumetricResolveShader, "_DxrCameraToWorld", cameraToWorld);
+            _composite.SetComputeVectorParam(_volumetricResolveShader, "_DxrUvToClip", _currentUvToClip);
+            _composite.SetComputeVectorParam(
+                _volumetricResolveShader,
+                "_DxrPreviousClipToUv",
+                _hasPreviousCamera ? _previousClipToUv : _currentClipToUv);
             _composite.SetComputeMatrixParam(
                 _volumetricResolveShader, "_DxrPreviousViewProjection",
                 _hasPreviousCamera ? _previousViewProjection : Matrix4x4.identity);
@@ -427,17 +459,22 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _rayTracingShader,
             "_CameraGBufferTexture2",
             new RenderTargetIdentifier(BuiltinRenderTextureType.GBuffer2));
-        command.SetRayTracingMatrixParam(_rayTracingShader, "_CameraInverseProjection", inverseProjection);
-        command.SetRayTracingMatrixParam(_rayTracingShader, "_CameraToWorld", cameraToWorld);
+        command.SetRayTracingMatrixParam(_rayTracingShader, "_DxrCameraInverseProjection", inverseProjection);
+        command.SetRayTracingMatrixParam(_rayTracingShader, "_DxrCameraToWorld", cameraToWorld);
         command.SetRayTracingMatrixParam(
             _rayTracingShader,
-            "_PreviousViewProjection",
+            "_DxrPreviousViewProjection",
             _hasPreviousCamera ? _previousViewProjection : Matrix4x4.identity);
         command.SetRayTracingVectorParam(
             _rayTracingShader,
-            "_SourceSize",
+            "_DxrSourceSize",
             new Vector4(sourceWidth, sourceHeight, 1f / sourceWidth, 1f / sourceHeight));
-        command.SetRayTracingVectorParam(_rayTracingShader, "_DxrCameraPosition", cameraPosition);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_DxrCameraOrigin", cameraPosition);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_DxrUvToClip", _currentUvToClip);
+        command.SetRayTracingVectorParam(
+            _rayTracingShader,
+            "_DxrPreviousClipToUv",
+            _hasPreviousCamera ? _previousClipToUv : _currentClipToUv);
     }
 
     private void SetLightRayParameters(CommandBuffer command, DxrLightFrame lights)
@@ -496,9 +533,10 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _compositeMaterial.SetInt("_EnableVolumetrics", VolumeTakeoverReady ? 1 : 0);
         _compositeMaterial.SetInt("_DebugView", (int)options.DebugView);
         _compositeMaterial.SetFloat("_SmoothnessThreshold", options.SmoothnessThreshold);
-        _compositeMaterial.SetMatrix("_CameraInverseProjection", inverseProjection);
+        _compositeMaterial.SetMatrix("_DxrCameraInverseProjection", inverseProjection);
         _compositeMaterial.SetMatrix("_DxrCameraToWorld", cameraToWorld);
-        _compositeMaterial.SetVector("_DxrCameraPosition", cameraPosition);
+        _compositeMaterial.SetVector("_DxrCameraOrigin", cameraPosition);
+        _compositeMaterial.SetVector("_DxrUvToClip", _currentUvToClip);
         _compositeMaterial.SetVector("_DxrSunDirection", lights.SunDirection);
         _compositeMaterial.SetVector("_DxrSunColor", lights.SunColor);
         _compositeMaterial.SetInt("_HasShadowSun", lights.Sun == null ? 0 : 1);

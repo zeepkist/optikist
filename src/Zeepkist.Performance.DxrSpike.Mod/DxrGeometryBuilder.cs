@@ -133,7 +133,7 @@ internal sealed class DxrGeometryBuilder : IDisposable
         var proxy = new GameObject(ProxyName)
         {
             hideFlags = HideFlags.HideAndDontSave,
-            layer = candidate.Source.gameObject.layer,
+            layer = 0,
         };
         proxy.transform.SetParent(candidate.Source.transform, false);
         proxy.transform.localPosition = Vector3.zero;
@@ -216,7 +216,7 @@ internal sealed class DxrGeometryBuilder : IDisposable
             source.enabled,
             mesh != null && mesh.subMeshCount != 0,
             opaque,
-            IsExcludedLayer(source.gameObject.layer),
+            false,
             false,
             dynamicBody,
             source.name.IndexOf(ProxyName, StringComparison.Ordinal) >= 0 || source.gameObject.name == ProxyName);
@@ -255,21 +255,6 @@ internal sealed class DxrGeometryBuilder : IDisposable
         int distance = left.DistanceSquared.CompareTo(right.DistanceSquared);
         return distance != 0 ? distance : left.Source.GetInstanceID().CompareTo(right.Source.GetInstanceID());
     }
-
-    private static bool IsExcludedLayer(int layer)
-    {
-        string name = LayerMask.LayerToName(layer);
-        return Contains(name, "player") ||
-               Contains(name, "soapbox") ||
-               Contains(name, "character") ||
-               Contains(name, "ragdoll") ||
-               Contains(name, "ghost") ||
-               Contains(name, "ui") ||
-               Contains(name, "particle");
-    }
-
-    private static bool Contains(string value, string fragment)
-        => value.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0;
 
     private void ReleaseRuntimeResources()
     {

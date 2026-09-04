@@ -65,6 +65,9 @@ internal static class ReflectionRuntime
         state.VanillaPosition = position;
         state.HasVanillaPosition = true;
 
+        if (ReflectionSuppressionApi.IsSuppressed)
+            return true;
+
         ReflectionProbe? probe = GetRealtimeProbe(manager);
         if (probe != null && TryGetCameraFollowState(manager, probe, out Camera camera))
         {
@@ -82,6 +85,8 @@ internal static class ReflectionRuntime
     public static int RenderScriptedProbe(ReflectionProbe probe)
     {
         if (probe == null)
+            return -1;
+        if (ReflectionSuppressionApi.IsSuppressed)
             return -1;
         if (!PerformanceRuntime.Active)
             return probe.RenderProbe();
@@ -131,6 +136,12 @@ internal static class ReflectionRuntime
             ManagerCubemaps[manager] = manager.cubemap;
         }
 
+        if (ReflectionSuppressionApi.IsSuppressed)
+        {
+            ReflectionRacerProxyRuntime.Clear();
+            return;
+        }
+
         ReflectionProbe? probe = GetRealtimeProbe(manager);
         if (probe == null)
             return;
@@ -158,6 +169,12 @@ internal static class ReflectionRuntime
 
     public static void Tick()
     {
+        if (ReflectionSuppressionApi.IsSuppressed)
+        {
+            ReflectionRacerProxyRuntime.Clear();
+            return;
+        }
+
         bool anyCameraFollowing = false;
         foreach (SkyboxManager manager in Managers)
         {
@@ -185,6 +202,9 @@ internal static class ReflectionRuntime
         _cameraFollowerOperational = true;
         ReflectionRacerProxyRuntime.Clear();
         ReflectionRacerProxyRuntime.ResetWarning();
+
+        if (ReflectionSuppressionApi.IsSuppressed)
+            return;
 
         bool anyCameraFollowing = false;
         foreach (SkyboxManager manager in Managers)
@@ -258,8 +278,28 @@ internal static class ReflectionRuntime
         ManagerCubemaps.Clear();
     }
 
+    public static void SetExternalSuppression(bool suppressed)
+    {
+        ReflectionRacerProxyRuntime.Clear();
+        if (suppressed)
+        {
+            RestoreCameraPositions();
+            RestoreRealtimeModes();
+            RestoreScriptedModes();
+            return;
+        }
+
+        OnOptionsChanged();
+    }
+
     private static void OnBeforeRender()
     {
+        if (ReflectionSuppressionApi.IsSuppressed)
+        {
+            ReflectionRacerProxyRuntime.Clear();
+            return;
+        }
+
         SkyboxManager manager = SkyboxManager.Current;
         if (manager == null)
         {

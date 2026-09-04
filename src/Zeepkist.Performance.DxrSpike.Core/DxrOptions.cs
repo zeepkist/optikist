@@ -54,6 +54,7 @@ public sealed class DxrOptions
 
     public void Normalize()
     {
+        ReplaceRealtimeProbe = true;
         RenderScale = ClosestRenderScale(RenderScale);
         ShadowRenderScale = ClosestRenderScale(ShadowRenderScale);
         VolumetricRenderScale = ClosestRenderScale(VolumetricRenderScale);

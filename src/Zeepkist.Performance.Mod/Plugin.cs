@@ -12,7 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance";
     public const string PluginName = "ZeepCentraal Zeepkist Performance";
-    public const string PluginVersion = "1.3.0";
+    public const string PluginVersion = "1.3.1";
 
     private Harmony? _harmony;
     private PerformanceConfigService? _configService;
@@ -102,6 +102,7 @@ internal static class PerformanceRuntime
         GhostRuntime.Shutdown();
         LightingRuntime.Shutdown();
         ReflectionRuntime.Shutdown();
+        ReflectionSuppressionApi.Shutdown();
         _logger = null;
     }
 

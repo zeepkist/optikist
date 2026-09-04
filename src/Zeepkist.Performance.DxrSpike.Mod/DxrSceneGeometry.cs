@@ -133,8 +133,10 @@ internal sealed class DxrSceneGeometry : IDisposable
                 continue;
             }
 
-            bool active = entry.Source.enabled && !entry.Source.forceRenderingOff && entry.Source.gameObject.activeInHierarchy;
-            uint mask = active ? entry.InstanceMask : 0u;
+            bool active = entry.Source.gameObject.activeInHierarchy &&
+                (entry.Kind == DxrGeometryKind.Racer ||
+                 (entry.Source.enabled && !entry.Source.forceRenderingOff));
+            uint mask = DxrCameraFramePolicy.InstanceMask(active);
             if (mask != entry.LastMask)
             {
                 _accelerationStructure.UpdateInstanceMask(entry.Proxy, mask);
@@ -258,7 +260,7 @@ internal sealed class DxrSceneGeometry : IDisposable
         var proxyObject = new GameObject(ProxyName)
         {
             hideFlags = HideFlags.HideAndDontSave,
-            layer = candidate.Source.gameObject.layer,
+            layer = 0,
         };
         proxyObject.transform.SetParent(candidate.Source.transform, false);
 
@@ -305,8 +307,7 @@ internal sealed class DxrSceneGeometry : IDisposable
         propertyBlock.SetFloat(GeometryKindId, (float)candidate.Kind / 2f);
         proxy.SetPropertyBlock(propertyBlock);
 
-        uint mask = candidate.Kind == DxrGeometryKind.Static ? 0x01u :
-            candidate.Kind == DxrGeometryKind.Dynamic ? 0x02u : 0x04u;
+        const uint mask = 0xffu;
         _proxies.Add(new ProxyEntry(
             candidate.Source, proxy, sourceMeshFilter, proxyMeshFilter, sourceSkinned, proxySkinned,
             candidate.Kind, mask, propertyBlock, candidate.SurfaceKinds));
@@ -359,23 +360,24 @@ internal sealed class DxrSceneGeometry : IDisposable
     private bool TryCreateCandidate(Renderer source, out Candidate? candidate)
     {
         candidate = null;
-        if (source == null || !source.enabled || source.forceRenderingOff ||
-            IsProxy(source) || source.GetComponentInParent<DisplayPlayerName>() != null)
+        if (source == null || IsProxy(source) || source.GetComponentInParent<DisplayPlayerName>() != null)
             return false;
         Scene scene = source.gameObject.scene;
         bool selectedRacer = IsUnderAnyRoot(source.transform, _selectedRacerRoots);
         bool anyRacer = selectedRacer || IsUnderAnyRoot(source.transform, _allRacerRoots);
+        if ((!source.enabled || source.forceRenderingOff) && !selectedRacer)
+            return false;
         Mesh? mesh = source is SkinnedMeshRenderer skinned
             ? skinned.sharedMesh
             : source is MeshRenderer ? source.GetComponent<MeshFilter>()?.sharedMesh : null;
         if (!scene.IsValid() || !scene.isLoaded || scene != SceneManager.GetActiveScene() ||
             (!source.gameObject.activeInHierarchy && !selectedRacer) ||
-            mesh == null || mesh.subMeshCount == 0 || IsExcludedLayer(source.gameObject.layer))
+            mesh == null || mesh.subMeshCount == 0)
         {
             return false;
         }
 
-        Material[] materials = source.sharedMaterials;
+        Material[] materials = CaptureMaterials(source, selectedRacer);
         if (materials.Length == 0)
             return false;
         DxrSurfaceKind[] surfaceKinds = ClassifySurfaces(materials, mesh.subMeshCount);
@@ -511,6 +513,22 @@ internal sealed class DxrSceneGeometry : IDisposable
             roots.Add(ghost.cameraManModel.transform);
     }
 
+    private static Material[] CaptureMaterials(Renderer source, bool selectedRacer)
+    {
+        if (selectedRacer)
+        {
+            BulldozerTransparenter transparenter = source.GetComponentInParent<BulldozerTransparenter>();
+            if (transparenter != null && transparenter.bulldozerRenderer == source &&
+                transparenter.regularMaterials != null && transparenter.regularMaterials.Count != 0)
+            {
+                var materials = new Material[transparenter.regularMaterials.Count];
+                transparenter.regularMaterials.CopyTo(materials);
+                return materials;
+            }
+        }
+        return source.sharedMaterials;
+    }
+
     private static void SynchronizeSkinned(SkinnedMeshRenderer source, SkinnedMeshRenderer proxy)
     {
         if (proxy.sharedMesh != source.sharedMesh)
@@ -545,17 +563,8 @@ internal sealed class DxrSceneGeometry : IDisposable
         return distance != 0 ? distance : left.Ghost.GetInstanceID().CompareTo(right.Ghost.GetInstanceID());
     }
 
-    private static bool IsExcludedLayer(int layer)
-    {
-        string name = LayerMask.LayerToName(layer);
-        return Contains(name, "ui") || Contains(name, "particle");
-    }
-
     private static bool IsProxy(Renderer renderer)
         => renderer.gameObject.name.IndexOf("[ZeepCentraal DXR", StringComparison.Ordinal) >= 0;
-
-    private static bool Contains(string value, string fragment)
-        => value.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0;
 
     private void ReleaseRuntimeResources()
     {

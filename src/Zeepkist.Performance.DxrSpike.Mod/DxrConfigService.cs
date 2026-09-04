@@ -53,7 +53,7 @@ internal sealed class DxrConfigService : IDisposable
         _maxTracedTriangles = Bind(config, ReflectionsSection, "7. Max Traced Triangles", 2_000_000,
             Range("Maximum static triangles added to acceleration structure.", 100_000, 10_000_000));
         _replaceRealtimeProbe = Bind(config, ReflectionsSection, "8. Replace Realtime Probe", true,
-            "Suspend game's realtime cubemap probe only while DXR output is ready.");
+            "[hidden] Legacy key retained for compatibility. DXR always replaces all game reflection probes.");
         _debugView = Bind(config, ReflectionsSection, "9. Debug View", DxrDebugView.Composite.ToString(),
             new ConfigDescription(
                 "Composite output or inspect individual DXR buffers.",

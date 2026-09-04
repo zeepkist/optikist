@@ -80,6 +80,43 @@ public sealed class DxrPolicyTests
     }
 
     [Fact]
+    public void LegacyProbeReplacementCannotDisableExclusiveTakeover()
+    {
+        var options = new DxrOptions { ReplaceRealtimeProbe = false };
+
+        options.Normalize();
+
+        Assert.True(options.ReplaceRealtimeProbe);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public void CameraFrameDetectsRenderTexturePath(bool targetTexture, bool forced, bool expected)
+        => Assert.Equal(expected, DxrCameraFramePolicy.RendersIntoTexture(targetTexture, forced));
+
+    [Fact]
+    public void CameraFrameRejectsStaleActiveCameraFrameAndDimensions()
+    {
+        Assert.True(DxrCameraFramePolicy.IsCurrentCamera(7, 7, 7, 1));
+        Assert.False(DxrCameraFramePolicy.IsCurrentCamera(7, 8, 8, 1));
+        Assert.False(DxrCameraFramePolicy.IsCurrentCamera(7, 7, 9, 1));
+        Assert.False(DxrCameraFramePolicy.IsCurrentCamera(7, 7, 7, 2));
+        Assert.True(DxrCameraFramePolicy.IsCurrentFrame(10, 10, 1920, 1080, 1920, 1080));
+        Assert.False(DxrCameraFramePolicy.IsCurrentFrame(9, 10, 1920, 1080, 1920, 1080));
+        Assert.False(DxrCameraFramePolicy.IsCurrentFrame(10, 10, 1920, 1080, 1280, 720));
+    }
+
+    [Fact]
+    public void ReflectionInstanceMaskIncludesEveryGeometryClass()
+    {
+        Assert.Equal(0xffu, DxrCameraFramePolicy.InstanceMask(true));
+        Assert.Equal(0u, DxrCameraFramePolicy.InstanceMask(false));
+    }
+
+    [Fact]
     public void EffectsCanBeEnabledIndependently()
     {
         var options = new DxrOptions { EnableReflections = false };

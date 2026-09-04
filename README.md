@@ -125,7 +125,7 @@ Do not copy `ZeepSDK.dll` from build output. Install ZeepSDK separately through 
 ## Experimental DXR spike
 
 `Zeepkist.Performance.DxrSpike` is an isolated feasibility plugin. It does not ship in the normal
-Performance Mod build and defaults disabled. Version 0.3 uses one camera-centred acceleration
+Performance Mod build and defaults disabled. Version 0.3.1 uses one camera-centred acceleration
 structure for independent hardware-raytraced reflections, surface shadows, and complete supported
 Hx volumetric replacement. This is a custom DXR renderer, not Unity HDRP and not a screen-space
 effect.
@@ -162,9 +162,21 @@ remote racers have their own cap. Double-buffered proxy construction is batched 
 budget, so active DXR output remains available while next structure builds. Structure transform and
 skinned-geometry updates occur before each dispatch. No CPU `BakeMesh` fallback is used.
 
-Reflections remain perfect-specular, single-bounce rays with approximate albedo and emission. With
-**Replace Realtime Probe** enabled, realtime cubemap probe is suspended only after reflection output
-is ready and its exact state is restored on disable, scene unload, failure, or unload.
+Reflections remain perfect-specular, single-bounce rays with approximate albedo and emission. Ray
+generation captures the exact camera entering `OnPreRender`, including gameplay, photo, and editor
+test cameras. GPU projection and depth reconstruction follow that camera's forced render-target
+orientation; secondary reflection rays start at its raster-visible surface.
+
+While DXR reflections are operational, both Zeepkist reflection probes are inactive and scripted
+probe renders are suppressed. Main Performance Mod reflection scheduling and capture proxies are
+suspended through a lease, then restored exactly on disable, scene unload, failure, or unload. The
+old **Replace Realtime Probe** key remains hidden for config compatibility; exclusive replacement is
+mandatory. Sky-only cubemap generation remains available for DXR miss shading.
+
+DXR capture ignores source renderer layer and reflection-probe culling masks. Local/spectated racer
+geometry is reserved independently from raster visibility, and soapbox opaque cosmetic materials are
+used even when first-person or bumper cameras hide or fade the raster soapbox. `Include Racer
+Geometry` and remote-racer budgets still control racer membership.
 
 Optional surface shadows handle directional sun plus capped active point/spot lights. Selected raster
 shadow maps are suppressed only around active camera render and restored by post-render/watchdog

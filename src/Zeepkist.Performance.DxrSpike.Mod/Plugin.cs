@@ -13,7 +13,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance.dxr-spike";
     public const string PluginName = "ZeepCentraal DXR Rendering Spike";
-    public const string PluginVersion = "0.3.0";
+    public const string PluginVersion = "0.3.1";
 
     private DxrConfigService? _configService;
     private Harmony? _harmony;
@@ -91,6 +91,14 @@ internal static class DxrLifecyclePatches
 
     [HarmonyPostfix]
     private static void GeometryChanged() => DxrRuntimeV2.InvalidateGeometry();
+}
+
+[HarmonyPatch(typeof(PlayerManager), nameof(PlayerManager.SetActiveCameraReference))]
+internal static class DxrActiveCameraPatch
+{
+    [HarmonyPostfix]
+    private static void Changed(int playerNumZeroIndexed, UnityEngine.Camera newActiveCamera)
+        => DxrRuntimeV2.ActiveCameraChanged(playerNumZeroIndexed, newActiveCamera);
 }
 
 [HarmonyPatch]

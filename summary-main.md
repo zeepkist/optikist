@@ -1,4 +1,4 @@
-# Zeepkist Performance Mod v1.3.0 — native implementation summary
+# Zeepkist Performance Mod v1.3.1 — native implementation summary
 
 ## Purpose and architecture
 
@@ -346,6 +346,7 @@ Capture-only layer rules:
 - `PatchCoordinator` resolves each target independently. Missing method or patch exception logs warning and leaves that target on vanilla path. Transpilers validate exact patterns: one v14/v15 budget comparison; two 2048 cubemap constructors and one scripted render call in `SetToSkybox`.
 - Static-mesh replacement validates `SetupGame.EndStart`, `BlockProperties.RegisterYannicBatching`, `StaticMeshCombiner.CombineBlockMeshes`, and `LODManager.SceneLODs` as one module. Native batching suppression activates only after all method patches succeed.
 - `Plugin.OnDestroy()` calls `Harmony.UnpatchSelf()` then runtime shutdown.
+- `ReflectionSuppressionApi` exposes reference-counted leases for exclusive external reflection renderers. First acquisition restores and suspends main-mod probe scheduling/proxies; final release reapplies current Performance Mod reflection options.
 - Option changes, photo-mode budget bypass, scene unload, module fault, and plugin unload restore owned state where object still exists: source materials/visibility, particle callbacks/pools, ragdoll flags, current vanilla-effective light state, original Hx camera/light state, original lamp enabled state, probe refresh/time-slicing/position, and proxy mask bit.
 - Owned runtime materials, proxies, and dead-owner cubemaps are destroyed. Serialized/active cubemaps and unrelated mask bits are never claimed.
 - No network packet, send rate, level serialization, block data, material emission, racer visibility policy, or enabled gameplay physics is changed.

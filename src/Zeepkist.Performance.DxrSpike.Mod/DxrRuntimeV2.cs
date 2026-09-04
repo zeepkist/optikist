@@ -10,7 +10,7 @@ namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
 internal static class DxrRuntimeV2
 {
     private static readonly DxrRecenterScheduler RecenterScheduler = new DxrRecenterScheduler();
-    private static readonly DxrProbeSuspension ProbeSuspension = new DxrProbeSuspension();
+    private static readonly DxrProbeTakeover ProbeTakeover = new DxrProbeTakeover();
     private static readonly DxrShadowSuspension ShadowSuspension = new DxrShadowSuspension();
     private static readonly DxrLightCollector LightCollector = new DxrLightCollector();
 
@@ -37,11 +37,12 @@ internal static class DxrRuntimeV2
         _hxTakeover = new DxrHxTakeover(logger);
         options.Normalize();
         logger.LogInfo(
-            $"DXR spike v0.3 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
+            $"DXR spike v0.3.1 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
             $"Graphics API={SystemInfo.graphicsDeviceType}; ray tracing={SystemInfo.supportsRayTracing}.");
     }
 
     public static bool OwnsHxRendering => _hxTakeover?.OwnsRendering == true;
+    public static bool OwnsReflectionProbes => ProbeTakeover.IsActive;
 
     public static void Tick()
     {
@@ -155,6 +156,19 @@ internal static class DxrRuntimeV2
     {
         if (_faulted || _options == null || _activeGeometry == null || _frameRenderer == null || camera != _camera)
             return;
+        Camera? activeCamera = FindActiveCamera(out int activeCameraCount);
+        int activeCameraId = activeCamera == null ? 0 : activeCamera.GetInstanceID();
+        if (_camera == null || !DxrCameraFramePolicy.IsCurrentCamera(
+                _camera.GetInstanceID(),
+                camera.GetInstanceID(),
+                activeCameraId,
+                activeCameraCount))
+        {
+            _frameRenderer.Suspend();
+            ShadowSuspension.Restore();
+            _hxTakeover?.Restore();
+            return;
+        }
         if (!_activeGeometry.IsReady || !_activeGeometry.HasGeometry)
         {
             _frameRenderer.Suspend();
@@ -163,6 +177,7 @@ internal static class DxrRuntimeV2
 
         try
         {
+            UpdateProbeOwnership();
             _activeGeometry.SynchronizeDynamicInstances();
             DxrHxFallbackReason fallback = _hxTakeover?.Preflight(
                 camera,
@@ -223,6 +238,23 @@ internal static class DxrRuntimeV2
             LightCollector.RefreshSceneLights();
             _frameRenderer?.ResetHistory();
         }
+    }
+
+    public static void ObserveSkybox(SkyboxManager manager) => ProbeTakeover.ObserveSkybox(manager);
+
+    public static bool ShouldSuppressProbeRender(ReflectionProbe probe)
+        => ProbeTakeover.IsActive && probe != null;
+
+    public static void ActiveCameraChanged(int playerIndex, Camera? camera)
+    {
+        if (playerIndex != 0 || ReferenceEquals(_camera, camera))
+            return;
+        _frameRenderer?.Suspend();
+        ShadowSuspension.Restore();
+        _hxTakeover?.Restore();
+        _frameRenderer?.ResetHistory();
+        _geometryInvalidated = true;
+        _geometryRevision++;
     }
 
     public static void SetHxHooksReady(bool ready) => _hxHooksReady = ready;
@@ -286,7 +318,6 @@ internal static class DxrRuntimeV2
     {
         if (_camera == camera)
             return;
-        ProbeSuspension.Restore();
         ShadowSuspension.Restore();
         _hxTakeover?.Restore();
         _activeGeometry?.Dispose();
@@ -325,14 +356,13 @@ internal static class DxrRuntimeV2
 
     private static void UpdateProbeOwnership()
     {
-        if (_activeGeometry != null && _activeGeometry.HasGeometry &&
-            _options?.EnableReflections == true && _options.ReplaceRealtimeProbe)
+        if (_assets != null && _frameRenderer != null && _options?.EnableReflections == true)
         {
-            ProbeSuspension.Enforce();
+            ProbeTakeover.Enforce();
         }
         else
         {
-            ProbeSuspension.Restore();
+            ProbeTakeover.Restore();
         }
     }
 
@@ -392,7 +422,7 @@ internal static class DxrRuntimeV2
 
     private static void TearDownSession(bool clearFault)
     {
-        ProbeSuspension.Restore();
+        ProbeTakeover.Restore();
         ShadowSuspension.Restore();
         _hxTakeover?.Restore();
         _frameRenderer?.Dispose();

@@ -11,7 +11,7 @@ namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
 internal static class DxrRuntime
 {
     private static readonly DxrRecenterScheduler RecenterScheduler = new DxrRecenterScheduler();
-    private static readonly DxrProbeSuspension ProbeSuspension = new DxrProbeSuspension();
+    private static readonly DxrProbeTakeover ProbeSuspension = new DxrProbeTakeover();
 
     private static ManualLogSource? _logger;
     private static DxrOptions? _options;
@@ -95,7 +95,7 @@ internal static class DxrRuntime
                     _readyCenterMarked = true;
                 }
 
-                if (_geometryBuilder.HasGeometry && _options.ReplaceRealtimeProbe)
+                if (_geometryBuilder.HasGeometry)
                     ProbeSuspension.Enforce();
                 else
                     ProbeSuspension.Restore();
