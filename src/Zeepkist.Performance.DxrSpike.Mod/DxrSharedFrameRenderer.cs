@@ -41,7 +41,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private readonly int[] _volumeNoiseIds = CreateIdArray(DxrLightFrame.MaximumVolumetricLights + 2);
 
     private Camera? _camera;
-    private DxrCameraHook? _hook;
     private RenderTexture? _reflection;
     private RenderTexture? _reflectionMetadata;
     private readonly RenderTexture?[] _shadowSun = new RenderTexture?[2];
@@ -58,9 +57,10 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private int _frameIndex;
     private bool _hasPreviousCamera;
     private Matrix4x4 _previousViewProjection;
-    private Vector4 _currentUvToClip;
     private Vector4 _currentClipToUv;
     private Vector4 _previousClipToUv;
+    private Matrix4x4 _previousProjection;
+    private int _previousCameraId;
     private Vector3 _previousCameraPosition;
     private Quaternion _previousCameraRotation;
     private bool _hasLightStateHash;
@@ -113,9 +113,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         camera.depthTextureMode |= DepthTextureMode.Depth;
         camera.AddCommandBuffer(CameraEvent.AfterGBuffer, _preLighting);
         camera.AddCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, _composite);
-        _hook = camera.gameObject.AddComponent<DxrCameraHook>();
-        _hook.hideFlags = HideFlags.HideAndDontSave;
-        _hook.Initialize(camera);
     }
 
     public void Prepare(
@@ -160,19 +157,19 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             camera.targetTexture != null,
             camera.forceIntoRenderTexture);
         Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(camera.projectionMatrix, renderIntoTexture);
-        Matrix4x4 inverseProjection = gpuProjection.inverse;
-        Matrix4x4 cameraToWorld = camera.cameraToWorldMatrix;
         Matrix4x4 currentViewProjection = gpuProjection * camera.worldToCameraMatrix;
-        _currentUvToClip = renderIntoTexture
+        Vector4 currentUvToClip = renderIntoTexture
             ? new Vector4(2f, 2f, -1f, -1f)
             : new Vector4(2f, -2f, -1f, 1f);
         _currentClipToUv = new Vector4(
-            1f / _currentUvToClip.x,
-            1f / _currentUvToClip.y,
-            -_currentUvToClip.z / _currentUvToClip.x,
-            -_currentUvToClip.w / _currentUvToClip.y);
+            1f / currentUvToClip.x,
+            1f / currentUvToClip.y,
+            -currentUvToClip.z / currentUvToClip.x,
+            -currentUvToClip.w / currentUvToClip.y);
+        bool cameraChanged = _hasPreviousCamera && _previousCameraId != camera.GetInstanceID();
+        bool projectionChanged = _hasPreviousCamera && _previousProjection != camera.projectionMatrix;
         if (_hasPreviousCamera && DxrHistoryPolicy.ShouldReset(
-                false, false, false, false, false,
+                cameraChanged, false, projectionChanged, false, false,
                 (camera.transform.position - _previousCameraPosition).sqrMagnitude,
                 4f,
                 Quaternion.Angle(camera.transform.rotation, _previousCameraRotation),
@@ -189,10 +186,10 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         VolumeTakeoverReady = VolumeOutputReady && _volumeHasOutput;
 
         BuildPreLighting(
-            camera, options, geometry, lights, accelerationStructure, inverseProjection, cameraToWorld,
+            camera, options, geometry, lights, accelerationStructure,
             sourceWidth, sourceHeight, currentHistory, previousHistory);
         BuildComposite(
-            camera, options, lights, accelerationStructure, inverseProjection, cameraToWorld,
+            camera, options, lights, accelerationStructure,
             skyCubemap, sourceWidth, sourceHeight, currentHistory, previousHistory);
 
         _shadowHistoryValid |= ShadowOutputReady;
@@ -200,6 +197,8 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _volumeHasOutput |= VolumeOutputReady;
         _previousViewProjection = currentViewProjection;
         _previousClipToUv = _currentClipToUv;
+        _previousProjection = camera.projectionMatrix;
+        _previousCameraId = camera.GetInstanceID();
         _previousCameraPosition = camera.transform.position;
         _previousCameraRotation = camera.transform.rotation;
         _hasPreviousCamera = true;
@@ -266,8 +265,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         DxrSceneGeometry geometry,
         DxrLightFrame lights,
         RayTracingAccelerationStructure accelerationStructure,
-        Matrix4x4 inverseProjection,
-        Matrix4x4 cameraToWorld,
         int sourceWidth,
         int sourceHeight,
         int currentHistory,
@@ -288,8 +285,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         RenderTexture outputLocal = _shadowLocal[currentHistory]!;
         _preLighting.BeginSample("ZeepCentraal DXR Shadow Dispatch");
         SetCommonRayParameters(
-            _preLighting, accelerationStructure, inverseProjection, cameraToWorld,
-            camera.transform.position, sourceWidth, sourceHeight);
+            _preLighting, accelerationStructure, sourceWidth, sourceHeight);
         SetLightRayParameters(_preLighting, lights);
         _preLighting.SetRayTracingTextureParam(_rayTracingShader, "_ShadowSunOutput", outputSun);
         _preLighting.SetRayTracingTextureParam(_rayTracingShader, "_ShadowLocalOutput", outputLocal);
@@ -324,8 +320,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         DxrOptions options,
         DxrLightFrame lights,
         RayTracingAccelerationStructure accelerationStructure,
-        Matrix4x4 inverseProjection,
-        Matrix4x4 cameraToWorld,
         Cubemap? skyCubemap,
         int sourceWidth,
         int sourceHeight,
@@ -334,8 +328,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     {
         _composite.Clear();
         SetCommonRayParameters(
-            _composite, accelerationStructure, inverseProjection, cameraToWorld,
-            camera.transform.position, sourceWidth, sourceHeight);
+            _composite, accelerationStructure, sourceWidth, sourceHeight);
         SetLightRayParameters(_composite, lights);
 
         if (options.EnableReflections && _reflection != null && _reflectionMetadata != null)
@@ -400,9 +393,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _composite.SetComputeVectorParam(_volumetricResolveShader, "_DxrVolumeTemporal", lights.VolumeTemporal);
             _composite.SetComputeVectorParam(_volumetricResolveShader, "_DxrVolumeResolve", lights.VolumeResolve);
             _composite.SetComputeVectorParam(_volumetricResolveShader, "_DxrVolumeBlur", lights.VolumeBlur);
-            _composite.SetComputeMatrixParam(_volumetricResolveShader, "_DxrCameraInverseProjection", inverseProjection);
-            _composite.SetComputeMatrixParam(_volumetricResolveShader, "_DxrCameraToWorld", cameraToWorld);
-            _composite.SetComputeVectorParam(_volumetricResolveShader, "_DxrUvToClip", _currentUvToClip);
             _composite.SetComputeVectorParam(
                 _volumetricResolveShader,
                 "_DxrPreviousClipToUv",
@@ -421,8 +411,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _composite.EndSample("ZeepCentraal DXR Volumetric Dispatch");
         }
 
-        ConfigureCompositeMaterial(options, lights, inverseProjection, cameraToWorld, camera.transform.position,
-            currentHistory, sourceWidth, sourceHeight);
+        ConfigureCompositeMaterial(options, lights, currentHistory, sourceWidth, sourceHeight);
         _composite.BeginSample("ZeepCentraal DXR Composite");
         _composite.GetTemporaryRT(
             OriginalFrameId, sourceWidth, sourceHeight, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf);
@@ -435,9 +424,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private void SetCommonRayParameters(
         CommandBuffer command,
         RayTracingAccelerationStructure accelerationStructure,
-        Matrix4x4 inverseProjection,
-        Matrix4x4 cameraToWorld,
-        Vector3 cameraPosition,
         int sourceWidth,
         int sourceHeight)
     {
@@ -459,8 +445,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _rayTracingShader,
             "_CameraGBufferTexture2",
             new RenderTargetIdentifier(BuiltinRenderTextureType.GBuffer2));
-        command.SetRayTracingMatrixParam(_rayTracingShader, "_DxrCameraInverseProjection", inverseProjection);
-        command.SetRayTracingMatrixParam(_rayTracingShader, "_DxrCameraToWorld", cameraToWorld);
         command.SetRayTracingMatrixParam(
             _rayTracingShader,
             "_DxrPreviousViewProjection",
@@ -469,8 +453,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _rayTracingShader,
             "_DxrSourceSize",
             new Vector4(sourceWidth, sourceHeight, 1f / sourceWidth, 1f / sourceHeight));
-        command.SetRayTracingVectorParam(_rayTracingShader, "_DxrCameraOrigin", cameraPosition);
-        command.SetRayTracingVectorParam(_rayTracingShader, "_DxrUvToClip", _currentUvToClip);
         command.SetRayTracingVectorParam(
             _rayTracingShader,
             "_DxrPreviousClipToUv",
@@ -521,9 +503,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private void ConfigureCompositeMaterial(
         DxrOptions options,
         DxrLightFrame lights,
-        Matrix4x4 inverseProjection,
-        Matrix4x4 cameraToWorld,
-        Vector3 cameraPosition,
         int currentHistory,
         int sourceWidth,
         int sourceHeight)
@@ -533,10 +512,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _compositeMaterial.SetInt("_EnableVolumetrics", VolumeTakeoverReady ? 1 : 0);
         _compositeMaterial.SetInt("_DebugView", (int)options.DebugView);
         _compositeMaterial.SetFloat("_SmoothnessThreshold", options.SmoothnessThreshold);
-        _compositeMaterial.SetMatrix("_DxrCameraInverseProjection", inverseProjection);
-        _compositeMaterial.SetMatrix("_DxrCameraToWorld", cameraToWorld);
-        _compositeMaterial.SetVector("_DxrCameraOrigin", cameraPosition);
-        _compositeMaterial.SetVector("_DxrUvToClip", _currentUvToClip);
         _compositeMaterial.SetVector("_DxrSunDirection", lights.SunDirection);
         _compositeMaterial.SetVector("_DxrSunColor", lights.SunColor);
         _compositeMaterial.SetInt("_HasShadowSun", lights.Sun == null ? 0 : 1);
@@ -672,9 +647,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             if (_addedDepthMode)
                 _camera.depthTextureMode &= ~DepthTextureMode.Depth;
         }
-        if (_hook != null)
-            UnityEngine.Object.Destroy(_hook);
-        _hook = null;
         _camera = null;
         _addedDepthMode = false;
     }

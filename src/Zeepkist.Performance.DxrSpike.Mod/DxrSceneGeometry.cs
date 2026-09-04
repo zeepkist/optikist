@@ -25,12 +25,14 @@ internal sealed class DxrSceneGeometry : IDisposable
     private readonly List<Candidate> _selectedCandidates = new List<Candidate>(3072);
     private readonly List<ProxyEntry> _proxies = new List<ProxyEntry>(3072);
     private readonly List<Transform> _selectedRacerRoots = new List<Transform>(20);
+    private readonly List<Transform> _primaryRacerRoots = new List<Transform>(2);
     private readonly List<Transform> _allRacerRoots = new List<Transform>(128);
     private readonly List<RacerRoot> _remoteRacers = new List<RacerRoot>(64);
     private readonly HashSet<int> _selectedDynamicIds = new HashSet<int>();
     private readonly Plane[] _frustumPlanes = new Plane[6];
 
     private DxrMaterialMapper? _materialMapper;
+    private GameObject? _proxyRoot;
     private RayTracingAccelerationStructure? _accelerationStructure;
     private Renderer[]? _sources;
     private BuildStage _stage;
@@ -41,6 +43,8 @@ internal sealed class DxrSceneGeometry : IDisposable
     private int _selectedRacers;
     private DxrOptions? _options;
     private bool _warnedSkinnedFailure;
+    private int _rejectedMaterials;
+    private string _selectedSubject = "none";
 
     public DxrSceneGeometry(ManualLogSource logger) => _logger = logger;
 
@@ -133,9 +137,14 @@ internal sealed class DxrSceneGeometry : IDisposable
                 continue;
             }
 
-            bool active = entry.Source.gameObject.activeInHierarchy &&
-                (entry.Kind == DxrGeometryKind.Racer ||
-                 (entry.Source.enabled && !entry.Source.forceRenderingOff));
+            bool childPathActive = !entry.PrimaryRacer ||
+                IsChildPathActive(entry.Source.transform, entry.VisibilityRoot);
+            bool active = DxrRacerVisibilityPolicy.IsVisible(
+                entry.PrimaryRacer,
+                entry.Source.enabled,
+                entry.Source.forceRenderingOff,
+                entry.Source.gameObject.activeInHierarchy,
+                childPathActive);
             uint mask = DxrCameraFramePolicy.InstanceMask(active);
             if (mask != entry.LastMask)
             {
@@ -145,6 +154,7 @@ internal sealed class DxrSceneGeometry : IDisposable
 
             if (entry.Kind == DxrGeometryKind.Static)
                 continue;
+            SynchronizeWorldTransform(entry.Source.transform, entry.Proxy.transform);
             entry.PropertyBlock.Clear();
             entry.Source.GetPropertyBlock(entry.PropertyBlock);
             entry.PropertyBlock.SetFloat(GeometryKindId, (float)entry.Kind / 2f);
@@ -262,7 +272,16 @@ internal sealed class DxrSceneGeometry : IDisposable
             hideFlags = HideFlags.HideAndDontSave,
             layer = 0,
         };
-        proxyObject.transform.SetParent(candidate.Source.transform, false);
+        if (_proxyRoot == null)
+        {
+            _proxyRoot = new GameObject("[ZeepCentraal DXR Proxy Root]")
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                layer = 0,
+            };
+        }
+        proxyObject.transform.SetParent(_proxyRoot.transform, false);
+        SynchronizeWorldTransform(candidate.Source.transform, proxyObject.transform);
 
         Renderer proxy;
         MeshFilter? sourceMeshFilter = candidate.Source.GetComponent<MeshFilter>();
@@ -310,7 +329,8 @@ internal sealed class DxrSceneGeometry : IDisposable
         const uint mask = 0xffu;
         _proxies.Add(new ProxyEntry(
             candidate.Source, proxy, sourceMeshFilter, proxyMeshFilter, sourceSkinned, proxySkinned,
-            candidate.Kind, mask, propertyBlock, candidate.SurfaceKinds));
+            candidate.Kind, candidate.PrimaryRacer, candidate.VisibilityRoot,
+            mask, propertyBlock, candidate.SurfaceKinds));
         HasDynamicGeometry |= candidate.Kind != DxrGeometryKind.Static;
         return true;
     }
@@ -352,7 +372,10 @@ internal sealed class DxrSceneGeometry : IDisposable
             _logger.LogInfo(
                 $"DXR acceleration structure ready: {_proxies.Count} renderers " +
                 $"({_selectedStaticTriangles:N0} static + {_selectedDynamicTriangles:N0} dynamic triangles, " +
-                $"{_selectedRacers} racer roots), {_accelerationStructure.GetSize() / (1024d * 1024d):F1} MiB, " +
+                $"{_selectedRacers} racer roots), subject={_selectedSubject}, " +
+                $"racer renderers={_racerCandidates.Count}, rejected materials={_rejectedMaterials}, " +
+                $"active proxies={CountActiveProxies()}, " +
+                $"{_accelerationStructure.GetSize() / (1024d * 1024d):F1} MiB, " +
                 $"{stopwatch.Elapsed.TotalMilliseconds:F1} ms build.");
         }
     }
@@ -364,23 +387,35 @@ internal sealed class DxrSceneGeometry : IDisposable
             return false;
         Scene scene = source.gameObject.scene;
         bool selectedRacer = IsUnderAnyRoot(source.transform, _selectedRacerRoots);
+        Transform? primaryRoot = FindContainingRoot(source.transform, _primaryRacerRoots);
+        bool primaryRacer = primaryRoot != null;
         bool anyRacer = selectedRacer || IsUnderAnyRoot(source.transform, _allRacerRoots);
-        if ((!source.enabled || source.forceRenderingOff) && !selectedRacer)
+        bool childPathActive = !primaryRacer || IsChildPathActive(source.transform, primaryRoot);
+        if (!DxrRacerVisibilityPolicy.IsVisible(
+                primaryRacer,
+                source.enabled,
+                source.forceRenderingOff,
+                source.gameObject.activeInHierarchy,
+                childPathActive))
             return false;
         Mesh? mesh = source is SkinnedMeshRenderer skinned
             ? skinned.sharedMesh
             : source is MeshRenderer ? source.GetComponent<MeshFilter>()?.sharedMesh : null;
         if (!scene.IsValid() || !scene.isLoaded || scene != SceneManager.GetActiveScene() ||
-            (!source.gameObject.activeInHierarchy && !selectedRacer) ||
             mesh == null || mesh.subMeshCount == 0)
         {
             return false;
         }
 
-        Material[] materials = CaptureMaterials(source, selectedRacer);
+        Material[] materials = CaptureMaterials(source, primaryRacer);
         if (materials.Length == 0)
             return false;
-        DxrSurfaceKind[] surfaceKinds = ClassifySurfaces(materials, mesh.subMeshCount);
+        DxrSurfaceKind[] surfaceKinds = ClassifySurfaces(materials, mesh.subMeshCount, primaryRacer);
+        for (int surfaceIndex = 0; surfaceIndex < surfaceKinds.Length; surfaceIndex++)
+        {
+            if (surfaceKinds[surfaceIndex] == DxrSurfaceKind.Unsupported)
+                _rejectedMaterials++;
+        }
         int triangles = CountSupportedTriangles(mesh, surfaceKinds);
         if (triangles == 0)
             return false;
@@ -400,7 +435,9 @@ internal sealed class DxrSceneGeometry : IDisposable
         float distanceSquared = source.bounds.SqrDistance(BuildCenter);
         bool retained = _selectedDynamicIds.Contains(source.GetInstanceID());
         bool visible = GeometryUtility.TestPlanesAABB(_frustumPlanes, source.bounds);
-        candidate = new Candidate(source, mesh, materials, surfaceKinds, triangles, distanceSquared, visible, retained, kind);
+        candidate = new Candidate(
+            source, mesh, materials, surfaceKinds, triangles, distanceSquared, visible, retained,
+            kind, primaryRacer, primaryRoot);
         return true;
     }
 
@@ -408,21 +445,20 @@ internal sealed class DxrSceneGeometry : IDisposable
     {
         if (_options?.IncludeRacerGeometry != true)
             return;
-        PlayerManager manager = PlayerManager.Instance;
-        GameMaster? master = manager == null ? null : manager.currentMaster;
-        NetworkedZeepkistGhost? spectated = null;
-        if (master != null && master.isPhotoMode && master.flyingCamera != null)
-        {
-            SpectatorZeepkistTarget target = master.flyingCamera.GetSpectatorTarget();
-            spectated = target == null ? null : target.ghost;
-        }
+        DxrRacerSubject subject = DxrRacerSubjectResolver.Resolve();
+        NetworkedZeepkistGhost? spectated = subject.Ghost;
+        _selectedSubject = subject.Describe();
 
         SetupCar[] localCars = Resources.FindObjectsOfTypeAll<SetupCar>();
         for (int index = 0; index < localCars.Length; index++)
         {
             SetupCar car = localCars[index];
             if (car != null && car.gameObject.scene.IsValid())
+            {
                 _allRacerRoots.Add(car.transform);
+                if (car.deadRagdoll != null)
+                    _allRacerRoots.Add(car.deadRagdoll.transform);
+            }
         }
 
         NetworkedZeepkistGhost[] ghosts = Resources.FindObjectsOfTypeAll<NetworkedZeepkistGhost>();
@@ -440,12 +476,16 @@ internal sealed class DxrSceneGeometry : IDisposable
 
         if (spectated != null)
         {
-            AddGhostRoots(spectated, _selectedRacerRoots);
+            AddRoot(subject.PrimaryRoot, _selectedRacerRoots);
+            AddRoot(subject.PrimaryRoot, _primaryRacerRoots);
             _selectedRacers++;
         }
-        else if (master != null && master.carSetups != null && master.carSetups.Count != 0 && master.carSetups[0] != null)
+        else if (subject.LocalCar != null)
         {
-            _selectedRacerRoots.Add(master.carSetups[0].transform);
+            AddRoot(subject.PrimaryRoot, _selectedRacerRoots);
+            AddRoot(subject.SecondaryRoot, _selectedRacerRoots);
+            AddRoot(subject.PrimaryRoot, _primaryRacerRoots);
+            AddRoot(subject.SecondaryRoot, _primaryRacerRoots);
             _selectedRacers++;
         }
 
@@ -456,7 +496,7 @@ internal sealed class DxrSceneGeometry : IDisposable
         {
             if (_remoteRacers[index].DistanceSquared > radiusSquared)
                 break;
-            AddGhostRoots(_remoteRacers[index].Ghost, _selectedRacerRoots);
+            AddRoot(DxrRacerSubjectResolver.GetGhostRepresentation(_remoteRacers[index].Ghost), _selectedRacerRoots);
             _selectedRacers++;
             remoteCount++;
         }
@@ -470,11 +510,19 @@ internal sealed class DxrSceneGeometry : IDisposable
         return mapped;
     }
 
-    private static DxrSurfaceKind[] ClassifySurfaces(Material[] materials, int subMeshCount)
+    private static DxrSurfaceKind[] ClassifySurfaces(
+        Material[] materials,
+        int subMeshCount,
+        bool primaryRacer)
     {
         var result = new DxrSurfaceKind[subMeshCount];
         for (int index = 0; index < result.Length; index++)
-            result[index] = DxrMaterialMapper.Classify(materials[Math.Min(index, materials.Length - 1)]);
+        {
+            Material material = materials[Math.Min(index, materials.Length - 1)];
+            result[index] = primaryRacer
+                ? DxrMaterialMapper.ClassifySelectedRacer(material)
+                : DxrMaterialMapper.Classify(material);
+        }
         return result;
     }
 
@@ -503,6 +551,37 @@ internal sealed class DxrSceneGeometry : IDisposable
                 return true;
         }
         return false;
+    }
+
+    private static Transform? FindContainingRoot(Transform source, List<Transform> roots)
+    {
+        for (int index = 0; index < roots.Count; index++)
+        {
+            Transform root = roots[index];
+            if (root != null && (source == root || source.IsChildOf(root)))
+                return root;
+        }
+        return null;
+    }
+
+    private static bool IsChildPathActive(Transform source, Transform? ignoredRoot)
+    {
+        if (ignoredRoot == null)
+            return source.gameObject.activeInHierarchy;
+        Transform? current = source;
+        while (current != null && current != ignoredRoot)
+        {
+            if (!current.gameObject.activeSelf)
+                return false;
+            current = current.parent;
+        }
+        return current == ignoredRoot;
+    }
+
+    private static void AddRoot(Transform? root, List<Transform> roots)
+    {
+        if (root != null && !roots.Contains(root))
+            roots.Add(root);
     }
 
     private static void AddGhostRoots(NetworkedZeepkistGhost ghost, List<Transform> roots)
@@ -545,6 +624,23 @@ internal sealed class DxrSceneGeometry : IDisposable
         }
     }
 
+    private static void SynchronizeWorldTransform(Transform source, Transform proxy)
+    {
+        proxy.SetPositionAndRotation(source.position, source.rotation);
+        proxy.localScale = source.lossyScale;
+    }
+
+    private int CountActiveProxies()
+    {
+        int count = 0;
+        for (int index = 0; index < _proxies.Count; index++)
+        {
+            if (_proxies[index].LastMask != 0)
+                count++;
+        }
+        return count;
+    }
+
     private static int CompareStatic(Candidate left, Candidate right)
     {
         int distance = left.DistanceSquared.CompareTo(right.DistanceSquared);
@@ -570,17 +666,16 @@ internal sealed class DxrSceneGeometry : IDisposable
     {
         _accelerationStructure?.Release();
         _accelerationStructure = null;
-        for (int index = 0; index < _proxies.Count; index++)
-        {
-            if (_proxies[index].Proxy != null)
-                UnityEngine.Object.Destroy(_proxies[index].Proxy.gameObject);
-        }
+        if (_proxyRoot != null)
+            UnityEngine.Object.Destroy(_proxyRoot);
+        _proxyRoot = null;
         _proxies.Clear();
         _staticCandidates.Clear();
         _dynamicCandidates.Clear();
         _racerCandidates.Clear();
         _selectedCandidates.Clear();
         _selectedRacerRoots.Clear();
+        _primaryRacerRoots.Clear();
         _allRacerRoots.Clear();
         _remoteRacers.Clear();
         _selectedDynamicIds.Clear();
@@ -593,6 +688,8 @@ internal sealed class DxrSceneGeometry : IDisposable
         _selectedStaticTriangles = 0;
         _selectedDynamicTriangles = 0;
         _selectedRacers = 0;
+        _rejectedMaterials = 0;
+        _selectedSubject = "none";
         HasDynamicGeometry = false;
         _warnedSkinnedFailure = false;
     }
@@ -600,7 +697,8 @@ internal sealed class DxrSceneGeometry : IDisposable
     private sealed class Candidate
     {
         public Candidate(Renderer source, Mesh mesh, Material[] materials, DxrSurfaceKind[] surfaceKinds,
-            int triangles, float distanceSquared, bool visible, bool retained, DxrGeometryKind kind)
+            int triangles, float distanceSquared, bool visible, bool retained, DxrGeometryKind kind,
+            bool primaryRacer, Transform? visibilityRoot)
         {
             Source = source;
             Mesh = mesh;
@@ -609,6 +707,8 @@ internal sealed class DxrSceneGeometry : IDisposable
             Triangles = triangles;
             DistanceSquared = distanceSquared;
             Kind = kind;
+            PrimaryRacer = primaryRacer;
+            VisibilityRoot = visibilityRoot;
             Score = (visible ? 2f : 1f) * (retained ? 1.15f : 1f) / Math.Max(1f, distanceSquared);
         }
 
@@ -620,13 +720,16 @@ internal sealed class DxrSceneGeometry : IDisposable
         public float DistanceSquared { get; }
         public float Score { get; }
         public DxrGeometryKind Kind { get; }
+        public bool PrimaryRacer { get; }
+        public Transform? VisibilityRoot { get; }
     }
 
     private sealed class ProxyEntry
     {
         public ProxyEntry(Renderer source, Renderer proxy, MeshFilter? sourceMeshFilter, MeshFilter? proxyMeshFilter,
             SkinnedMeshRenderer? sourceSkinned, SkinnedMeshRenderer? proxySkinned, DxrGeometryKind kind,
-            uint instanceMask, MaterialPropertyBlock propertyBlock, DxrSurfaceKind[] surfaceKinds)
+            bool primaryRacer, Transform? visibilityRoot, uint instanceMask,
+            MaterialPropertyBlock propertyBlock, DxrSurfaceKind[] surfaceKinds)
         {
             Source = source;
             Proxy = proxy;
@@ -635,6 +738,8 @@ internal sealed class DxrSceneGeometry : IDisposable
             SourceSkinned = sourceSkinned;
             ProxySkinned = proxySkinned;
             Kind = kind;
+            PrimaryRacer = primaryRacer;
+            VisibilityRoot = visibilityRoot;
             InstanceMask = instanceMask;
             LastMask = instanceMask;
             PropertyBlock = propertyBlock;
@@ -648,6 +753,8 @@ internal sealed class DxrSceneGeometry : IDisposable
         public SkinnedMeshRenderer? SourceSkinned { get; }
         public SkinnedMeshRenderer? ProxySkinned { get; }
         public DxrGeometryKind Kind { get; }
+        public bool PrimaryRacer { get; }
+        public Transform? VisibilityRoot { get; }
         public uint InstanceMask { get; }
         public uint LastMask { get; set; }
         public MaterialPropertyBlock PropertyBlock { get; }

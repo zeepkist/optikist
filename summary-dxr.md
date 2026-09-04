@@ -1,4 +1,4 @@
-# Zeepkist Performance DXR Spike v0.3.1 — implementation summary
+# Zeepkist Performance DXR Spike v0.3.2 — implementation summary
 
 ## Scope
 
@@ -10,11 +10,12 @@ Hardware ray tracing can improve off-screen reflection correctness. It is not as
 
 ## Active-camera contract
 
-- `PlayerManager.cameraPlayer1` through `cameraPlayer4` determine active camera and split-screen gate.
-- `DxrCameraHook.OnPreRender` captures matrices, position, projection orientation, resolution, and frame from exact camera about to render.
-- Callback camera must still equal sole active PlayerManager camera. Camera switches immediately clear old command buffers, restore temporary shadow/Hx ownership, invalidate history, and attach renderer to replacement camera on next runtime tick.
-- GPU projection uses camera target/`forceIntoRenderTexture` state. Shared UV-to-clip transforms drive depth reconstruction and temporal reprojection.
-- Reflection incident vector is derived from reconstructed visible surface to captured camera origin. Rays start at visible surface offset along G-buffer normal.
+- Static `Camera.onPreCull`, `Camera.onPreRender`, and `Camera.onPostRender` callbacks own frame setup and restoration.
+- Active `FlyingCameraScript.GetTheCamera()` wins before `GameMaster.isPhotoMode` or `PlayerManager.cameraPlayer1` catches up. Otherwise active player-one camera is authoritative; player-two through player-four remain split-screen gates.
+- Preview, reflection, render-texture, secondary-display, inactive, non-game, and non-deferred cameras are rejected.
+- Camera switches detach old command buffers, reset histories, and start urgent camera-centred staging. Old structure remains alive but reflections stay suspended until replacement structure is ready.
+- `DispatchRays(..., camera)` supplies `_WorldSpaceCameraPos`, `unity_CameraToWorld`, `unity_CameraInvProjection`, and `_ProjectionParams` directly to ray-generation shaders. Resolve and composite use matching Unity camera globals.
+- Reflection incident vector is derived from reconstructed visible surface to active camera. Secondary rays start at visible surface plus normal offset.
 
 ## Geometry and reflection visibility
 
@@ -22,8 +23,11 @@ Hardware ray tracing can improve off-screen reflection correctness. It is not as
 - Static opaque/cutout level geometry, selected mesh dynamics, skinned meshes, local or spectated racer, and capped remote racers use capture-only renderer proxies with custom DXR material passes.
 - Active DXR instances always use full `0xff` instance mask. Reflection `TraceRay` also uses `0xff`; source renderer layers and Unity reflection-probe culling masks are ignored.
 - Proxy GameObjects use neutral layer 0 and do not rasterize, cast raster shadows, receive light probes, or sample reflection probes.
-- Selected racer renderers remain eligible when first-person/bumper raster code disables them. Soapbox proxy uses `BulldozerTransparenter.regularMaterials` instead of transparent camera material.
-- Inactive/destroyed sources receive zero instance mask only as lifecycle removal, not content filtering.
+- Racer subject signature tracks flying-camera mode, selected ghost, live/ragdoll representation, vehicle/death state, and hierarchy revision. Setup, target, and death hooks trigger rebuilds.
+- Selected racer proxies live under an independent always-active root. Semantic root inactivity is ignored while disabled renderers and inactive child variants remain filtered.
+- Local death/finish capture includes soapbox plus detached active ragdoll. Spectator capture selects active ghost or cameraman representation.
+- Soapbox proxy uses `BulldozerTransparenter.regularMaterials`. Other selected-racer fade/blend materials become opaque approximations while cutouts retain alpha testing.
+- Inactive/destroyed sources receive zero instance mask as lifecycle removal.
 - True alpha blending, particles, trails, line renderers, UI, decals, and procedural VFX remain excluded.
 
 ## Exclusive reflection ownership
@@ -33,6 +37,7 @@ Hardware ray tracing can improve off-screen reflection correctness. It is not as
 - Main Performance Mod reflection scheduling and racer capture proxies are suspended through reference-counted `ReflectionSuppressionApi` lease.
 - Legacy `Replace Realtime Probe` key remains hidden for settings compatibility and normalizes to `true`; exclusive probe replacement cannot be disabled.
 - Skybox cubemap generation remains active only as environment miss texture for DXR rays.
+- `RenderSettings.reflectionIntensity` is captured and forced to zero only around accepted gameplay camera render, then restored exactly by post-render, watchdog, fault, scene, option, and unload paths.
 - Disable, unsupported transition, scene unload, fault, or plugin unload restores exact probe GameObject/component state, mode, refresh mode, time slicing, transform, scale, and culling mask.
 
 ## Reflections
@@ -53,7 +58,7 @@ Hardware ray tracing can improve off-screen reflection correctness. It is not as
 - Geometry rebuilds run under four-millisecond preparation budget. Active structure remains rendered until staging structure completes and swaps atomically.
 - Dynamic transforms/skinning synchronize before queued acceleration-structure update and ray dispatch. No CPU `BakeMesh` fallback exists.
 - Camera/resolution/scale/scene/membership changes invalidate relevant histories and recreate owned targets.
-- Teardown order stops dispatch, restores probes/shadows/Hx state, detaches command buffers and hook, then releases acceleration structures, proxies, materials, textures, buffers, and AssetBundle.
+- Teardown order stops dispatch, restores environment/probes/shadows/Hx state, detaches command buffers, then releases acceleration structures, independent proxy roots, materials, textures, buffers, and AssetBundle.
 
 ## Validation boundary
 

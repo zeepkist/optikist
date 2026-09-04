@@ -14,6 +14,34 @@ public static class DxrCameraFramePolicy
            attachedCameraId == callbackCameraId &&
            callbackCameraId == activeCameraId;
 
+    public static int SelectAuthority(
+        int flyingCameraId,
+        bool flyingCameraActive,
+        int playerOneCameraId)
+        => flyingCameraActive && flyingCameraId != 0
+            ? flyingCameraId
+            : playerOneCameraId;
+
+    public static bool IsGameplayOutputCamera(
+        bool enabled,
+        bool activeInHierarchy,
+        bool gameCamera,
+        bool primaryDisplay,
+        bool hasTargetTexture,
+        bool deferred,
+        int callbackCameraId,
+        int authorityCameraId,
+        int activePlayerCameraCount)
+        => enabled &&
+           activeInHierarchy &&
+           gameCamera &&
+           primaryDisplay &&
+           !hasTargetTexture &&
+           deferred &&
+           activePlayerCameraCount == 1 &&
+           callbackCameraId != 0 &&
+           callbackCameraId == authorityCameraId;
+
     public static bool IsCurrentFrame(
         int capturedFrame,
         int currentFrame,
@@ -26,6 +54,9 @@ public static class DxrCameraFramePolicy
            capturedHeight == currentHeight &&
            currentWidth > 0 &&
            currentHeight > 0;
+
+    public static bool CanRenderGeometry(bool cameraGeometryPending, bool ready, bool hasGeometry)
+        => !cameraGeometryPending && ready && hasGeometry;
 
     public static uint InstanceMask(bool active) => active ? 0xffu : 0u;
 }

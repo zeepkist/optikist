@@ -29,10 +29,6 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
             float4 _DxrTextureSize;
             float4 _DxrVolumeSize;
             float4 _DxrSourceSize;
-            float4x4 _DxrCameraInverseProjection;
-            float4x4 _DxrCameraToWorld;
-            float4 _DxrUvToClip;
-            float3 _DxrCameraOrigin;
             struct DxrGpuShadowLight
             {
                 float4 PositionRange;
@@ -124,10 +120,11 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
 
             float3 ReconstructWorldPosition(float2 uv, float rawDepth)
             {
-                float2 clipXY = uv * _DxrUvToClip.xy + _DxrUvToClip.zw;
-                float4 viewPosition = mul(_DxrCameraInverseProjection, float4(clipXY, rawDepth, 1.0));
+                float2 clipXY = uv * 2.0 - 1.0;
+                clipXY.y *= -_ProjectionParams.x;
+                float4 viewPosition = mul(unity_CameraInvProjection, float4(clipXY, rawDepth, 1.0));
                 viewPosition /= max(abs(viewPosition.w), 0.000001);
-                return mul(_DxrCameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
+                return mul(unity_CameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
             }
 
             float3 EvaluateDirect(
@@ -335,7 +332,7 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                 float4 gbuffer1 = tex2D(_CameraGBufferTexture1, uv);
                 float smoothness = gbuffer1.a;
                 float3 worldPosition = ReconstructWorldPosition(uv, rawDepth);
-                float3 viewDirection = normalize(_DxrCameraOrigin - worldPosition);
+                float3 viewDirection = normalize(_WorldSpaceCameraPos - worldPosition);
                 float3 result = source.rgb;
 
                 if (_EnableShadows != 0)

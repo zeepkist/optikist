@@ -132,7 +132,7 @@ Missing/incompatible occlusion bundle disables only experimental dynamic occlusi
 ## Experimental DXR spike
 
 `Zeepkist.Performance.DxrSpike` is an isolated feasibility plugin. It does not ship in the normal
-Performance Mod build and defaults disabled. Version 0.3.1 uses one camera-centred acceleration
+Performance Mod build and defaults disabled. Version 0.3.2 uses one camera-centred acceleration
 structure for independent hardware-raytraced reflections, surface shadows, and complete supported
 Hx volumetric replacement. This is a custom DXR renderer, not Unity HDRP and not a screen-space
 effect.
@@ -169,21 +169,27 @@ remote racers have their own cap. Double-buffered proxy construction is batched 
 budget, so active DXR output remains available while next structure builds. Structure transform and
 skinned-geometry updates occur before each dispatch. No CPU `BakeMesh` fallback is used.
 
-Reflections remain perfect-specular, single-bounce rays with approximate albedo and emission. Ray
-generation captures the exact camera entering `OnPreRender`, including gameplay, photo, and editor
-test cameras. GPU projection and depth reconstruction follow that camera's forced render-target
-orientation; secondary reflection rays start at its raster-visible surface.
+Reflections remain perfect-specular, single-bounce rays with approximate albedo and emission. Static
+`Camera.onPreCull`, `onPreRender`, and `onPostRender` callbacks make the gameplay camera currently
+rendering authoritative. Active flying/photo/freecam camera wins before `PlayerManager.cameraPlayer1`
+catches up. Ray-generation, resolve, and composite shaders consume Unity camera variables supplied
+for that dispatch camera. Secondary reflection rays still start at the reconstructed reflective
+surface, which is physically required.
 
-While DXR reflections are operational, both Zeepkist reflection probes are inactive and scripted
-probe renders are suppressed. Main Performance Mod reflection scheduling and capture proxies are
-suspended through a lease, then restored exactly on disable, scene unload, failure, or unload. The
-old **Replace Realtime Probe** key remains hidden for config compatibility; exclusive replacement is
-mandatory. Sky-only cubemap generation remains available for DXR miss shading.
+While DXR reflections are operational, every loaded Zeepkist reflection probe is inactive, scripted
+probe renders are suppressed, and environment reflection intensity is zero only during accepted
+camera rendering. Main Performance Mod reflection scheduling and capture proxies are suspended
+through a lease. Probe and environment state restore exactly after rendering, disable, scene unload,
+failure, or unload. The old **Replace Realtime Probe** key remains hidden for config compatibility;
+exclusive replacement is mandatory. Sky-only cubemap generation remains available for DXR miss
+shading.
 
 DXR capture ignores source renderer layer and reflection-probe culling masks. Local/spectated racer
-geometry is reserved independently from raster visibility, and soapbox opaque cosmetic materials are
-used even when first-person or bumper cameras hide or fade the raster soapbox. `Include Racer
-Geometry` and remote-racer budgets still control racer membership.
+geometry is reserved independently from generic dynamic budgets. Proxies live under an independent,
+always-active DXR root and mirror source world transforms, skinned state, property blocks, child
+variants, and ragdoll representation. Selected-racer fade/blend materials become opaque capture
+approximations; cutout materials retain alpha testing. `Include Racer Geometry` and remote-racer
+budgets still control racer membership.
 
 Optional surface shadows handle directional sun plus capped active point/spot lights. Selected raster
 shadow maps are suppressed only around active camera render and restored by post-render/watchdog

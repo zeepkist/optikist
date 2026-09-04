@@ -11,6 +11,8 @@ internal static class DxrRuntimeV2
 {
     private static readonly DxrRecenterScheduler RecenterScheduler = new DxrRecenterScheduler();
     private static readonly DxrProbeTakeover ProbeTakeover = new DxrProbeTakeover();
+    private static readonly DxrReflectionEnvironmentTakeover ReflectionEnvironment =
+        new DxrReflectionEnvironmentTakeover();
     private static readonly DxrShadowSuspension ShadowSuspension = new DxrShadowSuspension();
     private static readonly DxrLightCollector LightCollector = new DxrLightCollector();
 
@@ -22,11 +24,13 @@ internal static class DxrRuntimeV2
     private static DxrSharedFrameRenderer? _frameRenderer;
     private static DxrHxTakeover? _hxTakeover;
     private static Camera? _camera;
-    private static UnityEngine.Object? _lastSubject;
+    private static DxrRacerSubjectSignature _lastSubject;
+    private static bool _hasLastSubject;
     private static DxrCapabilityFailure _lastFailure = (DxrCapabilityFailure)(-1);
     private static bool _faulted;
     private static bool _geometryInvalidated = true;
     private static bool _hxHooksReady;
+    private static bool _cameraGeometryPending;
     private static int _geometryRevision;
     private static int _stagingRevision;
 
@@ -37,7 +41,7 @@ internal static class DxrRuntimeV2
         _hxTakeover = new DxrHxTakeover(logger);
         options.Normalize();
         logger.LogInfo(
-            $"DXR spike v0.3.1 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
+            $"DXR spike v0.3.2 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
             $"Graphics API={SystemInfo.graphicsDeviceType}; ray tracing={SystemInfo.supportsRayTracing}.");
     }
 
@@ -47,10 +51,11 @@ internal static class DxrRuntimeV2
     public static void Tick()
     {
         ShadowSuspension.Restore();
+        ReflectionEnvironment.Restore();
         if (_logger == null || _options == null || _faulted)
             return;
 
-        Camera? camera = FindActiveCamera(out int cameraCount);
+        Camera? authorityCamera = FindAuthorityCamera(out int cameraCount, out _);
         PlayerManager currentPlayerManager = PlayerManager.Instance;
         bool sceneReady = SceneManager.GetActiveScene().name == "GameScene" &&
             currentPlayerManager != null &&
@@ -63,10 +68,19 @@ internal static class DxrRuntimeV2
             SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D12,
             SystemInfo.supportsRayTracing,
             cameraCount,
-            camera != null && camera.actualRenderingPath == RenderingPath.DeferredShading);
+            authorityCamera != null && IsCameraOutputCandidate(authorityCamera));
         DxrCapabilityFailure failure = DxrCapability.Evaluate(input);
         if (failure != DxrCapabilityFailure.None)
         {
+            bool transientCameraChange = sceneReady && _options.Enabled && _options.AnyFeatureEnabled &&
+                (failure == DxrCapabilityFailure.NoCamera || failure == DxrCapabilityFailure.NotDeferred) &&
+                _frameRenderer != null;
+            if (transientCameraChange)
+            {
+                SuspendFrameOutputs();
+                LogCapabilityFailure(failure);
+                return;
+            }
             if (_assets != null || _activeGeometry != null || _stagingGeometry != null || _frameRenderer != null)
                 TearDownSession(false);
             LogCapabilityFailure(failure);
@@ -74,15 +88,20 @@ internal static class DxrRuntimeV2
         }
 
         _lastFailure = DxrCapabilityFailure.None;
-        if (camera == null)
+        if (authorityCamera == null)
             return;
 
         try
         {
             EnsureAssets();
-            EnsureCamera(camera);
-            if (_assets == null || _frameRenderer == null)
+            if (_assets == null || _frameRenderer == null || _camera == null)
                 return;
+            Camera camera = _camera;
+            if (!CanRenderCamera(camera))
+            {
+                SuspendFrameOutputs();
+                return;
+            }
 
             DxrHxFallbackReason hxFallback = _hxTakeover?.Preflight(
                 camera,
@@ -117,7 +136,7 @@ internal static class DxrRuntimeV2
                         Fault("DXR initial geometry build failed; vanilla rendering restored.");
                         return;
                     }
-                    _geometryInvalidated = false;
+                    _geometryInvalidated = _cameraGeometryPending;
                     if (_activeGeometry != null)
                     {
                         RecenterScheduler.MarkBuilt(
@@ -135,6 +154,7 @@ internal static class DxrRuntimeV2
                     LightCollector.RefreshSceneLights();
                     _frameRenderer.ResetHistory();
                     _geometryInvalidated = _stagingRevision != _geometryRevision;
+                    _cameraGeometryPending = false;
                 }
             }
 
@@ -152,24 +172,42 @@ internal static class DxrRuntimeV2
         }
     }
 
+    public static void PreCull(Camera camera)
+    {
+        if (!CanRenderCamera(camera))
+        {
+            if (ReferenceEquals(camera, _camera))
+                SuspendFrameOutputs();
+            return;
+        }
+        try
+        {
+            EnsureAssets();
+            EnsureCamera(camera);
+            UpdateProbeOwnership();
+            if (_options?.EnableReflections == true)
+                ReflectionEnvironment.Begin(camera);
+        }
+        catch (Exception exception)
+        {
+            ReflectionEnvironment.Restore();
+            Fault($"DXR camera pre-cull failed: {exception}");
+        }
+    }
+
     public static void PrepareFrame(Camera camera)
     {
         if (_faulted || _options == null || _activeGeometry == null || _frameRenderer == null || camera != _camera)
             return;
-        Camera? activeCamera = FindActiveCamera(out int activeCameraCount);
-        int activeCameraId = activeCamera == null ? 0 : activeCamera.GetInstanceID();
-        if (_camera == null || !DxrCameraFramePolicy.IsCurrentCamera(
-                _camera.GetInstanceID(),
-                camera.GetInstanceID(),
-                activeCameraId,
-                activeCameraCount))
+        if (!CanRenderCamera(camera))
         {
-            _frameRenderer.Suspend();
-            ShadowSuspension.Restore();
-            _hxTakeover?.Restore();
+            SuspendFrameOutputs();
             return;
         }
-        if (!_activeGeometry.IsReady || !_activeGeometry.HasGeometry)
+        if (!DxrCameraFramePolicy.CanRenderGeometry(
+                _cameraGeometryPending,
+                _activeGeometry.IsReady,
+                _activeGeometry.HasGeometry))
         {
             _frameRenderer.Suspend();
             return;
@@ -219,7 +257,10 @@ internal static class DxrRuntimeV2
     public static void PostRender(Camera camera)
     {
         if (camera == _camera)
+        {
             ShadowSuspension.Restore();
+            ReflectionEnvironment.Restore(camera);
+        }
     }
 
     public static void InvalidateGeometry()
@@ -247,12 +288,9 @@ internal static class DxrRuntimeV2
 
     public static void ActiveCameraChanged(int playerIndex, Camera? camera)
     {
-        if (playerIndex != 0 || ReferenceEquals(_camera, camera))
+        if (playerIndex != 0)
             return;
-        _frameRenderer?.Suspend();
-        ShadowSuspension.Restore();
-        _hxTakeover?.Restore();
-        _frameRenderer?.ResetHistory();
+        // Advisory only. Camera callbacks decide frame authority; PlayerManager can lag one frame.
         _geometryInvalidated = true;
         _geometryRevision++;
     }
@@ -319,37 +357,39 @@ internal static class DxrRuntimeV2
         if (_camera == camera)
             return;
         ShadowSuspension.Restore();
+        ReflectionEnvironment.Restore();
         _hxTakeover?.Restore();
-        _activeGeometry?.Dispose();
-        _activeGeometry = null;
         _stagingGeometry?.Dispose();
         _stagingGeometry = null;
         RecenterScheduler.Reset();
-        _lastSubject = null;
+        _hasLastSubject = false;
         _geometryInvalidated = true;
+        _cameraGeometryPending = true;
         _geometryRevision++;
         _camera = camera;
         _hxTakeover?.Invalidate();
         _hxTakeover?.ResetFailure();
         _frameRenderer!.ResetVolumetricFailure();
         _frameRenderer!.Attach(camera);
+        if (_options?.DiagnosticLogging == true)
+        {
+            bool flying = IsFlyingCamera(camera);
+            Camera? playerCamera = PlayerManager.Instance == null ? null : PlayerManager.Instance.cameraPlayer1;
+            Vector3 position = camera.transform.position;
+            _logger?.LogInfo(
+                $"DXR camera authority: {camera.name} ({camera.GetInstanceID()}) at " +
+                $"({position.x:F2}, {position.y:F2}, {position.z:F2}); flying={flying}; " +
+                $"PlayerManager.cameraPlayer1={(playerCamera == null ? 0 : playerCamera.GetInstanceID())}.");
+        }
     }
 
     private static void ObserveSubjectChange()
     {
-        UnityEngine.Object? subject = null;
-        PlayerManager manager = PlayerManager.Instance;
-        GameMaster? master = manager == null ? null : manager.currentMaster;
-        if (master != null && master.isPhotoMode && master.flyingCamera != null)
+        DxrRacerSubject subject = DxrRacerSubjectResolver.Resolve();
+        if (!_hasLastSubject || subject.Signature != _lastSubject)
         {
-            SpectatorZeepkistTarget target = master.flyingCamera.GetSpectatorTarget();
-            subject = target == null ? null : target.ghost;
-        }
-        if (subject == null && master != null && master.carSetups != null && master.carSetups.Count != 0)
-            subject = master.carSetups[0];
-        if (!ReferenceEquals(subject, _lastSubject))
-        {
-            _lastSubject = subject;
+            _lastSubject = subject.Signature;
+            _hasLastSubject = true;
             InvalidateGeometry();
         }
     }
@@ -366,26 +406,91 @@ internal static class DxrRuntimeV2
         }
     }
 
-    private static Camera? FindActiveCamera(out int count)
+    private static Camera? FindAuthorityCamera(out int count, out bool flyingActive)
     {
-        count = 0;
-        Camera? selected = null;
+        flyingActive = false;
         PlayerManager manager = PlayerManager.Instance;
+        count = 0;
         if (manager == null)
             return null;
-        Consider(manager.cameraPlayer1, ref selected, ref count);
-        Consider(manager.cameraPlayer2, ref selected, ref count);
-        Consider(manager.cameraPlayer3, ref selected, ref count);
-        Consider(manager.cameraPlayer4, ref selected, ref count);
+
+        GameMaster? master = manager.currentMaster;
+        Camera? flyingCamera = null;
+        flyingActive = DxrRacerSubjectResolver.TryGetFlyingCamera(master, out _, out flyingCamera);
+        Camera? selected = flyingActive ? flyingCamera : ActiveCamera(manager.cameraPlayer1);
+        if (selected != null)
+            count = 1;
+        ConsiderSecondary(manager.cameraPlayer2, selected, ref count);
+        ConsiderSecondary(manager.cameraPlayer3, selected, ref count);
+        ConsiderSecondary(manager.cameraPlayer4, selected, ref count);
         return selected;
     }
 
-    private static void Consider(Camera camera, ref Camera? selected, ref int count)
+    private static Camera? ActiveCamera(Camera camera)
     {
         if (camera == null || !camera.enabled || !camera.gameObject.activeInHierarchy)
+            return null;
+        return camera;
+    }
+
+    private static void ConsiderSecondary(Camera camera, Camera? selected, ref int count)
+    {
+        Camera? active = ActiveCamera(camera);
+        if (active == null || ReferenceEquals(active, selected))
             return;
-        selected = camera;
         count++;
+    }
+
+    private static bool CanRenderCamera(Camera camera)
+    {
+        if (_logger == null || _options == null || _faulted || !_options.Enabled || !_options.AnyFeatureEnabled)
+            return false;
+        PlayerManager manager = PlayerManager.Instance;
+        if (SceneManager.GetActiveScene().name != "GameScene" || manager == null ||
+            manager.currentMaster == null || !manager.currentMaster.everythingLoaded ||
+            !RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || !Environment.Is64BitProcess ||
+            SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12 || !SystemInfo.supportsRayTracing)
+        {
+            return false;
+        }
+        Camera? authority = FindAuthorityCamera(out int count, out _);
+        int authorityId = authority == null ? 0 : authority.GetInstanceID();
+        return DxrCameraFramePolicy.IsGameplayOutputCamera(
+            camera.enabled,
+            camera.gameObject.activeInHierarchy,
+            camera.cameraType == CameraType.Game,
+            camera.targetDisplay == 0,
+            camera.targetTexture != null,
+            camera.actualRenderingPath == RenderingPath.DeferredShading,
+            camera.GetInstanceID(),
+            authorityId,
+            count);
+    }
+
+    private static bool IsCameraOutputCandidate(Camera camera)
+        => camera.enabled &&
+           camera.gameObject.activeInHierarchy &&
+           camera.cameraType == CameraType.Game &&
+           camera.targetDisplay == 0 &&
+           camera.targetTexture == null &&
+           camera.actualRenderingPath == RenderingPath.DeferredShading;
+
+    private static bool IsFlyingCamera(Camera camera)
+    {
+        PlayerManager manager = PlayerManager.Instance;
+        Camera? flyingCamera;
+        return manager != null &&
+            DxrRacerSubjectResolver.TryGetFlyingCamera(manager.currentMaster, out _, out flyingCamera) &&
+            ReferenceEquals(camera, flyingCamera);
+    }
+
+    private static void SuspendFrameOutputs()
+    {
+        _frameRenderer?.Suspend();
+        ProbeTakeover.Restore();
+        ShadowSuspension.Restore();
+        ReflectionEnvironment.Restore();
+        _hxTakeover?.Restore();
     }
 
     private static void LogCapabilityFailure(DxrCapabilityFailure failure)
@@ -424,6 +529,7 @@ internal static class DxrRuntimeV2
     {
         ProbeTakeover.Restore();
         ShadowSuspension.Restore();
+        ReflectionEnvironment.Restore();
         _hxTakeover?.Restore();
         _frameRenderer?.Dispose();
         _frameRenderer = null;
@@ -434,7 +540,8 @@ internal static class DxrRuntimeV2
         _assets?.Dispose();
         _assets = null;
         _camera = null;
-        _lastSubject = null;
+        _hasLastSubject = false;
+        _cameraGeometryPending = false;
         RecenterScheduler.Reset();
         _geometryInvalidated = true;
         _hxTakeover?.Invalidate();

@@ -2,6 +2,7 @@ using BepInEx;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
@@ -13,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance.dxr-spike";
     public const string PluginName = "ZeepCentraal DXR Rendering Spike";
-    public const string PluginVersion = "0.3.1";
+    public const string PluginVersion = "0.3.2";
 
     private DxrConfigService? _configService;
     private Harmony? _harmony;
@@ -36,6 +37,9 @@ public sealed class Plugin : BaseUnityPlugin
             _harmony?.UnpatchSelf();
             _harmony = null;
         }
+        Camera.onPreCull += DxrRuntimeV2.PreCull;
+        Camera.onPreRender += DxrRuntimeV2.PrepareFrame;
+        Camera.onPostRender += DxrRuntimeV2.PostRender;
         SceneManager.sceneUnloaded += OnSceneUnloaded;
     }
 
@@ -45,6 +49,9 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
+        Camera.onPreCull -= DxrRuntimeV2.PreCull;
+        Camera.onPreRender -= DxrRuntimeV2.PrepareFrame;
+        Camera.onPostRender -= DxrRuntimeV2.PostRender;
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
         if (_configService != null)
             _configService.Changed -= DxrRuntimeV2.OnOptionsChanged;
@@ -87,6 +94,11 @@ internal static class DxrLifecyclePatches
         yield return AccessTools.Method(typeof(SetupModelCar), nameof(SetupModelCar.DoCarSetup));
         yield return AccessTools.Method(typeof(NetworkedGhostSpawner), nameof(NetworkedGhostSpawner.Spawn));
         yield return AccessTools.Method(typeof(EnableFlyingCamera2), nameof(EnableFlyingCamera2.ToggleFlyingCamera), new[] { typeof(bool) });
+        yield return AccessTools.Method(typeof(FlyingCameraScript), nameof(FlyingCameraScript.SetCurrentZeepkist));
+        yield return AccessTools.Method(
+            typeof(DamageCharacterScript),
+            nameof(DamageCharacterScript.KillCharacter),
+            new[] { typeof(bool), typeof(string), typeof(DamageCharacterScript.DeathReasonEnum) });
     }
 
     [HarmonyPostfix]

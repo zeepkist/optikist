@@ -110,6 +110,52 @@ public sealed class DxrPolicyTests
     }
 
     [Fact]
+    public void FlyingCameraWinsBeforePlayerManagerReferenceCatchesUp()
+    {
+        Assert.Equal(42, DxrCameraFramePolicy.SelectAuthority(42, true, 7));
+        Assert.Equal(7, DxrCameraFramePolicy.SelectAuthority(42, false, 7));
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, false, true, 42, 42, 1, true)]
+    [InlineData(true, true, true, true, false, true, 7, 42, 1, false)]
+    [InlineData(true, true, true, true, false, true, 42, 42, 2, false)]
+    [InlineData(true, true, false, true, false, true, 42, 42, 1, false)]
+    [InlineData(true, true, true, false, false, true, 42, 42, 1, false)]
+    [InlineData(true, true, true, true, true, true, 42, 42, 1, false)]
+    [InlineData(true, true, true, true, false, false, 42, 42, 1, false)]
+    public void GameplayOutputCameraRejectsStaleSplitScreenAndUtilityCameras(
+        bool enabled,
+        bool active,
+        bool gameCamera,
+        bool primaryDisplay,
+        bool targetTexture,
+        bool deferred,
+        int callbackId,
+        int authorityId,
+        int playerCameraCount,
+        bool expected)
+        => Assert.Equal(expected, DxrCameraFramePolicy.IsGameplayOutputCamera(
+            enabled,
+            active,
+            gameCamera,
+            primaryDisplay,
+            targetTexture,
+            deferred,
+            callbackId,
+            authorityId,
+            playerCameraCount));
+
+    [Fact]
+    public void CameraSwitchSuspendsStaleStructureUntilUrgentBuildCompletes()
+    {
+        Assert.False(DxrCameraFramePolicy.CanRenderGeometry(true, true, true));
+        Assert.False(DxrCameraFramePolicy.CanRenderGeometry(false, false, true));
+        Assert.False(DxrCameraFramePolicy.CanRenderGeometry(false, true, false));
+        Assert.True(DxrCameraFramePolicy.CanRenderGeometry(false, true, true));
+    }
+
+    [Fact]
     public void ReflectionInstanceMaskIncludesEveryGeometryClass()
     {
         Assert.Equal(0xffu, DxrCameraFramePolicy.InstanceMask(true));
@@ -270,6 +316,43 @@ public sealed class DxrPolicyTests
         DxrSurfaceKind expected)
     {
         Assert.Equal(expected, DxrSurfacePolicy.Classify(valid, blend, cutout, opaque));
+    }
+
+    [Fact]
+    public void SelectedRacerConvertsBlendToOpaqueButPreservesCutout()
+    {
+        Assert.Equal(DxrSurfaceKind.Opaque, DxrSurfacePolicy.ClassifySelectedRacer(true, false));
+        Assert.Equal(DxrSurfaceKind.Cutout, DxrSurfacePolicy.ClassifySelectedRacer(true, true));
+        Assert.Equal(DxrSurfaceKind.Unsupported, DxrSurfacePolicy.ClassifySelectedRacer(false, false));
+    }
+
+    [Theory]
+    [InlineData(true, true, false, false, true, true)]
+    [InlineData(true, true, false, false, false, false)]
+    [InlineData(false, true, false, true, true, true)]
+    [InlineData(false, true, false, false, true, false)]
+    [InlineData(true, false, false, true, true, false)]
+    [InlineData(true, true, true, true, true, false)]
+    public void RacerVisibilityIgnoresOnlySelectedRootState(
+        bool selected,
+        bool rendererEnabled,
+        bool forceOff,
+        bool hierarchyActive,
+        bool childPathActive,
+        bool expected)
+        => Assert.Equal(expected, DxrRacerVisibilityPolicy.IsVisible(
+            selected, rendererEnabled, forceOff, hierarchyActive, childPathActive));
+
+    [Fact]
+    public void RacerSignatureDetectsTargetRepresentationDeathAndCameraModeChanges()
+    {
+        var original = new DxrRacerSubjectSignature(1, 2, 0, 2, 10, true, false, false);
+
+        Assert.Equal(original, new DxrRacerSubjectSignature(1, 2, 0, 2, 10, true, false, false));
+        Assert.NotEqual(original, new DxrRacerSubjectSignature(3, 2, 0, 2, 10, true, false, false));
+        Assert.NotEqual(original, new DxrRacerSubjectSignature(1, 4, 0, 2, 10, true, false, false));
+        Assert.NotEqual(original, new DxrRacerSubjectSignature(1, 2, 1, 2, 10, true, false, false));
+        Assert.NotEqual(original, new DxrRacerSubjectSignature(1, 2, 0, 2, 10, true, true, true));
     }
 
     [Fact]

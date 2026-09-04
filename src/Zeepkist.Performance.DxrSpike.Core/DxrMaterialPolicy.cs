@@ -56,6 +56,15 @@ public static class DxrSurfacePolicy
             return DxrSurfaceKind.Cutout;
         return opaque ? DxrSurfaceKind.Opaque : DxrSurfaceKind.Unsupported;
     }
+
+    public static DxrSurfaceKind ClassifySelectedRacer(
+        bool validShader,
+        bool alphaCutout)
+    {
+        if (!validShader)
+            return DxrSurfaceKind.Unsupported;
+        return alphaCutout ? DxrSurfaceKind.Cutout : DxrSurfaceKind.Opaque;
+    }
 }
 
 public sealed class DxrOwnedState<T>

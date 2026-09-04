@@ -247,6 +247,34 @@ internal sealed class DxrProbeTakeover
     }
 }
 
+internal sealed class DxrReflectionEnvironmentTakeover
+{
+    private readonly DxrOwnedState<float> _intensity = new DxrOwnedState<float>();
+    private int _cameraId;
+
+    public bool IsActive => _intensity.HasValue;
+
+    public void Begin(Camera camera)
+    {
+        int cameraId = camera.GetInstanceID();
+        if (_intensity.HasValue && _cameraId != cameraId)
+            Restore();
+        if (_intensity.TryCapture(RenderSettings.reflectionIntensity))
+            _cameraId = cameraId;
+        if (RenderSettings.reflectionIntensity != 0f)
+            RenderSettings.reflectionIntensity = 0f;
+    }
+
+    public void Restore(Camera? camera = null)
+    {
+        if (camera != null && _cameraId != camera.GetInstanceID())
+            return;
+        if (_intensity.TryRelease(out float value))
+            RenderSettings.reflectionIntensity = value;
+        _cameraId = 0;
+    }
+}
+
 internal static class DxrPerformanceReflectionBridge
 {
     private const string ApiTypeName =

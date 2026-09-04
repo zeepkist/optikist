@@ -1,5 +1,6 @@
 #pragma kernel ResolveVolumetrics
 #pragma kernel CopyNoiseVolume
+#include "UnityShaderVariables.cginc"
 
 Texture2D<float4> _DxrVolumeRaw;
 Texture2D<float> _DxrVolumeRawDepth;
@@ -13,10 +14,7 @@ float4 _DxrSourceSize;
 float4 _DxrVolumeTemporal;
 float4 _DxrVolumeResolve;
 float4 _DxrVolumeBlur;
-float4x4 _DxrCameraInverseProjection;
-float4x4 _DxrCameraToWorld;
 float4x4 _DxrPreviousViewProjection;
-float4 _DxrUvToClip;
 float4 _DxrPreviousClipToUv;
 int _DxrVolumeHistoryValid;
 
@@ -36,10 +34,11 @@ bool HasValidDepth(float rawDepth)
 
 float3 ReconstructWorldPosition(float2 uv, float rawDepth)
 {
-    float2 clipXY = uv * _DxrUvToClip.xy + _DxrUvToClip.zw;
-    float4 viewPosition = mul(_DxrCameraInverseProjection, float4(clipXY, rawDepth, 1.0));
+    float2 clipXY = uv * 2.0 - 1.0;
+    clipXY.y *= -_ProjectionParams.x;
+    float4 viewPosition = mul(unity_CameraInvProjection, float4(clipXY, rawDepth, 1.0));
     viewPosition /= max(abs(viewPosition.w), 0.000001);
-    return mul(_DxrCameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
+    return mul(unity_CameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
 }
 
 float SpatialWeight(float centerDepth, float sampleDepth, int2 offset)

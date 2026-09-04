@@ -77,6 +77,19 @@ internal sealed class DxrMaterialMapper : IDisposable
         return DxrSurfacePolicy.Classify(true, alphaBlend, cutout, opaque);
     }
 
+    public static DxrSurfaceKind ClassifySelectedRacer(Material material)
+    {
+        if (material == null || material.shader == null)
+            return DxrSurfacePolicy.ClassifySelectedRacer(false, false);
+        bool cutout = material.IsKeywordEnabled("_ALPHATEST_ON") ||
+            material.renderQueue == 2450 ||
+            string.Equals(
+                material.GetTag("RenderType", false, string.Empty),
+                "TransparentCutout",
+                StringComparison.OrdinalIgnoreCase);
+        return DxrSurfacePolicy.ClassifySelectedRacer(true, cutout);
+    }
+
     public static bool IsOpaque(Material material) => Classify(material) == DxrSurfaceKind.Opaque;
 
     private static Color ReadColor(Material material, string property, Color fallback)
