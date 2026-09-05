@@ -11,8 +11,8 @@ namespace ZeepCentraal.ZeepkistPerformance;
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance";
-    public const string PluginName = "ZeepCentraal Zeepkist Performance";
-    public const string PluginVersion = "1.4.1";
+    public const string PluginName = "Optikist";
+    public const string PluginVersion = "1.5.0";
 
     private Harmony? _harmony;
     private PerformanceConfigService? _configService;
@@ -94,6 +94,7 @@ internal static class PerformanceRuntime
 
     public static void Tick()
     {
+        FastGameLoadRuntime.Tick();
         DynamicOcclusionRuntime.Tick();
         GhostRuntime.Tick();
         LightingRuntime.Tick();
@@ -109,6 +110,7 @@ internal static class PerformanceRuntime
     public static void OnOptionsChanged()
     {
         Options.Normalize();
+        FastGameLoadRuntime.OnOptionsChanged();
         StaticMeshCombineRuntime.OnOptionsChanged();
         DynamicOcclusionRuntime.OnOptionsChanged();
         GhostRuntime.OnOptionsChanged();
@@ -119,6 +121,7 @@ internal static class PerformanceRuntime
 
     public static void SceneUnloaded(Scene scene)
     {
+        FastGameLoadRuntime.SceneUnloaded(scene);
         StaticMeshCombineRuntime.SceneUnloaded(scene);
         DynamicOcclusionRuntime.SceneUnloaded(scene);
         ReflectionRuntime.SceneUnloaded();
@@ -132,6 +135,7 @@ internal static class PerformanceRuntime
         StaticMeshCombineRuntime.Shutdown();
         DynamicOcclusionRuntime.Shutdown();
         CustomLightBudgetRuntime.Shutdown();
+        FastGameLoadRuntime.Shutdown();
         LoadingRuntime.Shutdown();
         GhostRuntime.Shutdown();
         LightingRuntime.Shutdown();
@@ -141,8 +145,8 @@ internal static class PerformanceRuntime
     }
 
     public static string CreateStartupSummary()
-        => $"Performance mod v{Plugin.PluginVersion} loaded. Loading budget={Options.LevelLoadBudgetMs} ms; " +
-           $"metadata cache={OnOff(Options.EnableMetadataCache)}; ghost pooling={OnOff(Options.EnableInterpolationPooling)}; " +
+        => $"Performance mod v{Plugin.PluginVersion} loaded. Fast game load={OnOff(Options.EnableFastGameLoad)}; " +
+           $"level loading budget={Options.LevelLoadBudgetMs} ms; ghost pooling={OnOff(Options.EnableInterpolationPooling)}; " +
            $"volumetric sync={OnOff(Options.EnableVolumetricStateSync)}; " +
            $"custom lights={OnOff(Options.EnableCustomLightBudget)} " +
            $"({Options.MaxCustomDirectLights}/{Options.MaxCustomVolumetricLights}/{Options.CustomLightShadowFaceBudget}); " +

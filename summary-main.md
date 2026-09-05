@@ -1,4 +1,4 @@
-# Zeepkist Performance Mod v1.4.0 — native implementation summary
+# Zeepkist Performance Mod v1.5.0 — native implementation summary
 
 ## Purpose and architecture
 
@@ -33,10 +33,9 @@ Evidence labels:
 | Setting | Default | Valid range/values | Modification |
 |---|---:|---|---:|
 | `Enabled` | `true` | Boolean | Infrastructure |
-| `EnableMetadataCache` | `true` | Boolean | 1 |
+| `EnableFastGameLoad` | `true` | Boolean; latched per launch | 1 |
 | `EnableLevelLoadBatching` | `true` | Boolean | 2 |
 | `LevelLoadBudgetMs` | `8` | 1–50 ms | 2 |
-| `EnableFastLegacyCsvParser` | `true` | Boolean | 3 |
 | `EnableInterpolationPooling` | `true` | Boolean | 4 |
 | `EnableFadeMaterialCaching` | `true` | Boolean | 5 |
 | `EnableDisabledParticleSuspension` | `true` | Boolean | 6–7 |
@@ -77,14 +76,15 @@ Zero custom-light budgets disable that contribution while leaving lamp mesh/mate
 
 ## Modifications
 
-### 1. Persistent level metadata cache
+### 1. Bounded fast-game-load pipeline and schema-v2 metadata cache
 
-- **Target:** `GeneralLevelLoadStatic.LoadLevelMetadataScriptableObject(FileInfo)`, `LevelManager.LoadLevel(FileInfo, bool, string)`, and `LevelManager.LoadAllLevels(UnityAction<float,string>)`.
-- **Problem:** startup reopens and reparses every local/Workshop `.zeeplevel` metadata record. `[CPU] [GC] [I/O]`
-- **Change:** cache raw metadata at `BepInEx/config/ZeepCentraalPerformance/level-metadata-cache.json`. Key by normalized full path; fingerprint level and adjacent `indexdata.zeepindex` length/mtime; invalidate on schema or game assembly MVID change. Corrupt/stale data becomes a miss. Failed loads and blank UIDs are never cached. Save only entries observed during current scan through temporary-file plus atomic replace.
-- **Performance reason:** warm startup avoids repeated file reads, parsing, and short-lived parser objects. **Expected**, library-size dependent.
-- **Native implementation:** place cache ownership in `LevelManager`; store versioned DTOs; keep atomic persistence; expose direct metadata construction without reflective field access.
-- **Preserve:** UID override, medal defaults, validation rules, level name/path, local/Workshop invalidation, and cold-load fallback.
+- **Target:** boot `LoadIntroScene2`, `GameLoader.BeginLoading()`, startup folder/replay/cosmetic work, and `LevelManager.LoadAllLevels(UnityAction<float,string>)`.
+- **Problem:** synchronous boot scenes, unawaited replay conversion, repeated directory walks, quadratic Workshop reconciliation, full metadata parsing, and unbounded Unity registration create long main-thread stalls. Workshop progress ends before expensive directory processing, leaving UI apparently stuck near 89%. `[CPU] [GC] [I/O]`
+- **Change:** use asynchronous boot-scene loading and staged launch coordination. Background work uses one sequential disk/parser worker; Steam details use 50-item batches with at most two requests in flight and 15-second soft timeouts. Unity object work runs on main thread in 4 ms slices. Local/Workshop catalog state builds off-side and commits transactionally. Progress reports real cache, replay, cosmetics, file, Steam, registration, persistence, and launcher work through existing loading UI, monotonically advancing at most five percentage points per frame.
+- **Cache:** schema-v2 `BepInEx/config/ZeepCentraalPerformance/level-metadata-cache.json` stores level plus Workshop records. Fingerprints cover normalized path, level/index and Workshop metadata state, schema, and game assembly MVID. Schema-v1 level entries remain readable and migrate on successful write. Corrupt/stale data becomes a miss; failed and blank-UID records are never cached; unseen files and unsubscribed items are pruned.
+- **Performance reason:** cold loading bounds main-thread slices; warm loading avoids repeated reads/parsing/Steam requests; accurate progress exposes unavoidable native/API waits. **Expected**, library and storage dependent.
+- **Native implementation:** make launch coordinator and plain metadata DTOs game-owned, retain bounded worker/Steam queues and transactional catalog swap, and publish typed progress events without Harmony/reflection.
+- **Preserve:** Steam failure behavior, progression/unlock semantics, replay best-time selection, cosmetics ordering, filesystem ordering, duplicate-UID precedence, UID override, medal defaults, vanilla-compatible Workshop cache, and clean vanilla fallback.
 
 ### 2. Time-budgeted v14/v15 block construction
 
@@ -95,11 +95,11 @@ Zero custom-light budgets disable that contribution while leaving lamp mesh/mate
 - **Native implementation:** use an explicit stopwatch/deadline inside both loaders instead of frame-time proxy state.
 - **Preserve:** block order, block contents, version-specific paths, and one-block completion before yielding.
 
-### 3. Allocation-reduced legacy CSV parser
+### 3. Automatic allocation-reduced legacy CSV parser
 
 - **Target:** `Extensions.FastCSVSplit(string)`.
 - **Problem:** legacy rows allocate through general parsing paths. `[CPU] [GC]`
-- **Change:** scan commas/quoted fields directly and allocate only result strings/array. Reject unsupported or malformed shapes and execute vanilla parser unchanged.
+- **Change:** while plugin is enabled, scan commas/quoted fields directly and allocate only result strings/array. Reject unsupported or malformed shapes and execute vanilla parser unchanged. No separate setting exists.
 - **Performance reason:** reduces temporary allocations and parser overhead for valid legacy rows. **Expected** during legacy level loads.
 - **Native implementation:** replace hot parser with a span/index scanner; retain a tested compatibility fallback until all historical row shapes are covered.
 - **Preserve:** valid output parity, empty fields, quoted commas, doubled quotes, and vanilla malformed-input behavior.

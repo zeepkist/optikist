@@ -52,8 +52,8 @@ $unityProcess = Start-Process `
         '-logFile', $unityLog
     ) `
     -NoNewWindow `
-    -Wait `
     -PassThru
+$unityProcess.WaitForExit()
 if ($unityProcess.ExitCode -ne 0) {
     Get-Content $unityLog -Tail 200
     exit $unityProcess.ExitCode

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Threading;
 using System.Threading.Tasks;
 using BepInEx;
 using HarmonyLib;
@@ -14,13 +15,27 @@ internal static class LoadingRuntime
 {
     private static readonly object Sync = new object();
     private static MetadataCache? _cache;
+    private static Task<MetadataCache>? _cacheLoadTask;
+    private static CancellationTokenSource? _cacheCancellation;
     private static string _cachePath = string.Empty;
+    private static string _mvid = string.Empty;
 
     public static void Initialize()
     {
-        string mvid = typeof(LevelManager).Assembly.ManifestModule.ModuleVersionId.ToString("D");
+        _mvid = typeof(LevelManager).Assembly.ManifestModule.ModuleVersionId.ToString("D");
         _cachePath = Path.Combine(Paths.ConfigPath, "ZeepCentraalPerformance", "level-metadata-cache.json");
-        _cache = MetadataCache.Load(_cachePath, mvid);
+        if (!PerformanceRuntime.Options.EnableFastGameLoad)
+        {
+            _cache = MetadataCache.Empty(_mvid);
+            return;
+        }
+        _cacheCancellation = new CancellationTokenSource();
+        CancellationToken token = _cacheCancellation.Token;
+        _cacheLoadTask = Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            return MetadataCache.Load(_cachePath, _mvid);
+        }, token);
     }
 
     public static float GetBudgetSeconds()
@@ -32,9 +47,8 @@ internal static class LoadingRuntime
     {
         result = null!;
         if (!PerformanceRuntime.Active ||
-            !PerformanceRuntime.Options.EnableMetadataCache ||
-            _cache == null ||
-            !_cache.TryGet(file, out RawLevelMetadata metadata))
+            !FastGameLoadRuntime.IsEnabledForLaunch ||
+            !TryGetMetadata(file, out RawLevelMetadata metadata))
         {
             return false;
         }
@@ -82,14 +96,14 @@ internal static class LoadingRuntime
     public static void Capture(FileInfo file, LevelScriptableObject? level)
     {
         if (!PerformanceRuntime.Active ||
-            !PerformanceRuntime.Options.EnableMetadataCache ||
-            _cache == null ||
+            !FastGameLoadRuntime.IsEnabledForLaunch ||
+            GetLoadedCache() == null ||
             level == null)
         {
             return;
         }
 
-        _cache.Capture(file, new RawLevelMetadata
+        GetLoadedCache()!.Capture(file, new RawLevelMetadata
         {
             UID = level.UID ?? string.Empty,
             Author = level.Author ?? string.Empty,
@@ -105,34 +119,103 @@ internal static class LoadingRuntime
         });
     }
 
-    public static async Task FlushAfter(Task task)
+    public static Task FlushAsync()
     {
-        await task.ConfigureAwait(false);
-        Flush();
+        MetadataCache? cache = GetLoadedCache();
+        if (cache == null || !FastGameLoadRuntime.IsEnabledForLaunch)
+            return Task.CompletedTask;
+        return Task.Run(() =>
+        {
+            lock (Sync)
+                cache.Save(_cachePath);
+        });
     }
 
-    public static void Flush()
+    public static async Task<MetadataCache> GetCacheAsync()
     {
-        if (_cache == null || !PerformanceRuntime.Options.EnableMetadataCache)
-            return;
-
-        lock (Sync)
+        Task<MetadataCache>? task = _cacheLoadTask;
+        if (task == null)
+            return _cache ?? MetadataCache.Empty(_mvid);
+        try
         {
-            try
-            {
-                _cache.Save(_cachePath);
-            }
-            catch (Exception exception)
-            {
-                PerformanceRuntime.Logger.LogWarning($"Level metadata cache write failed: {exception.Message}");
-            }
+            _cache = await task;
         }
+        catch (OperationCanceledException)
+        {
+            _cache = MetadataCache.Empty(_mvid);
+        }
+        catch (Exception exception)
+        {
+            PerformanceRuntime.Logger.LogWarning($"Level metadata cache read failed: {exception.Message}");
+            _cache = MetadataCache.Empty(_mvid);
+        }
+        finally
+        {
+            _cacheLoadTask = null;
+        }
+        return _cache;
+    }
+
+    public static bool TryGetMetadata(FileInfo file, out RawLevelMetadata metadata)
+    {
+        MetadataCache? cache = GetLoadedCache();
+        if (cache != null && cache.TryGet(file, out metadata))
+            return true;
+        metadata = new RawLevelMetadata();
+        return false;
+    }
+
+    public static void CaptureMetadata(FileInfo file, RawLevelMetadata metadata)
+        => GetLoadedCache()?.Capture(file, metadata);
+
+    public static void CancelPendingCacheLoad()
+    {
+        _cacheCancellation?.Cancel();
+    }
+
+    public static LevelScriptableObject CreateLevel(FileInfo file, RawLevelMetadata metadata, string overrideUid = "")
+    {
+        LevelScriptableObject raw = CreateScriptableObject(metadata);
+        if (overrideUid != string.Empty)
+            raw.UID = overrideUid;
+
+        bool missingAuthorTime = raw.TimeAuthor == 0f;
+        raw.IsValidated = !missingAuthorTime;
+        if (missingAuthorTime)
+            raw.TimeAuthor = 3540f;
+        if (raw.TimeGold == 0f)
+            raw.TimeGold = missingAuthorTime ? 3546f : raw.TimeAuthor * 1.1f;
+        if (raw.TimeSilver == 0f)
+            raw.TimeSilver = missingAuthorTime ? 3552f : raw.TimeAuthor * 1.2f;
+        if (raw.TimeBronze == 0f)
+            raw.TimeBronze = missingAuthorTime ? 3558f : raw.TimeAuthor * 1.35f;
+        raw.Name = file.Name.Replace(".zeeplevel", string.Empty);
+        raw.Path = file.FullName;
+        raw.IsTestLevel = false;
+        raw.IsAdventureLevel = false;
+        raw.UseAvonturenLevel = false;
+        return raw;
     }
 
     public static void Shutdown()
     {
-        Flush();
+        CancelPendingCacheLoad();
+        _cacheCancellation?.Dispose();
+        _cacheCancellation = null;
+        _cacheLoadTask = null;
         _cache = null;
+    }
+
+    private static MetadataCache? GetLoadedCache()
+    {
+        if (_cache != null)
+            return _cache;
+        Task<MetadataCache>? task = _cacheLoadTask;
+        if (task == null || !task.IsCompleted || task.IsCanceled || task.IsFaulted)
+            return null;
+        _cache = task.Result;
+        _cacheLoadTask = null;
+        return _cache;
     }
 
     private static LevelScriptableObject CreateScriptableObject(RawLevelMetadata metadata)
@@ -157,7 +240,7 @@ internal static class LoadingPatches
 {
     public static bool FastCsvPrefix(string line, ref string[] __result)
     {
-        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableFastLegacyCsvParser)
+        if (!PerformanceRuntime.Active)
             return true;
 
         if (!LegacyCsvParser.TrySplit(line, out string[] values))
@@ -175,12 +258,6 @@ internal static class LoadingPatches
 
     public static bool LoadLevelPrefix(FileInfo file, string overrideUID, ref LevelScriptableObject __result)
         => !LoadingRuntime.TryGetLevel(file, overrideUID, out __result);
-
-    public static void LoadAllLevelsPostfix(ref Task __result)
-    {
-        if (PerformanceRuntime.Active && PerformanceRuntime.Options.EnableMetadataCache)
-            __result = LoadingRuntime.FlushAfter(__result);
-    }
 
     public static void PrimeGenericPostfix(ref float ___lastInterval)
     {

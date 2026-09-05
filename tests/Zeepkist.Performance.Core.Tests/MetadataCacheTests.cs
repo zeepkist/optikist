@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json;
 using Xunit;
 
 namespace ZeepCentraal.ZeepkistPerformance.Tests;
@@ -54,6 +55,64 @@ public sealed class MetadataCacheTests : IDisposable
     }
 
     [Fact]
+    public void SchemaOneEntriesLoadAndMigrateOnSave()
+    {
+        FileInfo level = CreateLevel("schema-one", "abc");
+        var document = new MetadataCacheDocument
+        {
+            SchemaVersion = 1,
+            GameAssemblyMvid = "mvid-a",
+            Entries = new System.Collections.Generic.Dictionary<string, MetadataCacheEntry>
+            {
+                [MetadataCache.NormalizePath(level.FullName)] = new MetadataCacheEntry
+                {
+                    Fingerprint = MetadataCache.CreateFingerprint(level),
+                    Metadata = ValidMetadata("uid-v1"),
+                },
+            },
+        };
+        string cachePath = Path.Combine(_directory, "cache-v1.json");
+        File.WriteAllText(cachePath, JsonConvert.SerializeObject(document));
+
+        MetadataCache cache = MetadataCache.Load(cachePath, "mvid-a");
+        Assert.True(cache.TryGet(level, out RawLevelMetadata metadata));
+        Assert.Equal("uid-v1", metadata.UID);
+
+        cache.Save(cachePath);
+        MetadataCacheDocument? migrated = JsonConvert.DeserializeObject<MetadataCacheDocument>(File.ReadAllText(cachePath));
+        Assert.NotNull(migrated);
+        Assert.Equal(2, migrated!.SchemaVersion);
+    }
+
+    [Fact]
+    public void WorkshopMetadataUsesDirectoryFingerprintAndPrunesUnseenItems()
+    {
+        string firstDirectory = Path.Combine(_directory, "workshop-one");
+        string secondDirectory = Path.Combine(_directory, "workshop-two");
+        Directory.CreateDirectory(firstDirectory);
+        Directory.CreateDirectory(secondDirectory);
+        File.WriteAllText(Path.Combine(firstDirectory, "metadata.json"), "one");
+        File.WriteAllText(Path.Combine(secondDirectory, "metadata.json"), "two");
+        string cachePath = Path.Combine(_directory, "workshop-cache.json");
+
+        MetadataCache initial = MetadataCache.Empty("mvid-a");
+        Assert.True(initial.CaptureWorkshop(firstDirectory, ValidWorkshop(1, "One")));
+        Assert.True(initial.CaptureWorkshop(secondDirectory, ValidWorkshop(2, "Two")));
+        initial.Save(cachePath);
+
+        MetadataCache loaded = MetadataCache.Load(cachePath, "mvid-a");
+        Assert.True(loaded.TryGetWorkshop(1, firstDirectory, out WorkshopMetadata hit));
+        Assert.Equal("One", hit.Name);
+        File.AppendAllText(Path.Combine(secondDirectory, "metadata.json"), "changed");
+        Assert.False(loaded.TryGetWorkshop(2, secondDirectory, out _));
+        loaded.Save(cachePath);
+
+        MetadataCache pruned = MetadataCache.Load(cachePath, "mvid-a");
+        Assert.Equal(1, pruned.WorkshopCount);
+        Assert.True(pruned.TryGetWorkshop(1, firstDirectory, out _));
+    }
+
+    [Fact]
     public void FailureAndBlankUidAreNeverCached()
     {
         FileInfo level = CreateLevel("four", "abc");
@@ -63,6 +122,18 @@ public sealed class MetadataCacheTests : IDisposable
         failed.LoadingFailed = true;
         Assert.False(cache.Capture(level, failed));
         Assert.Equal(0, cache.Count);
+    }
+
+    [Fact]
+    public void WindowsExtendedPathUsesSameCacheKeyAsNormalPath()
+    {
+        if (Path.DirectorySeparatorChar != '\\')
+            return;
+
+        string normal = Path.Combine(_directory, "extended", "level.zeeplevel");
+        string extended = @"\\?\" + normal;
+
+        Assert.Equal(MetadataCache.NormalizePath(normal), MetadataCache.NormalizePath(extended));
     }
 
     [Fact]
@@ -110,5 +181,16 @@ public sealed class MetadataCacheTests : IDisposable
             TimeGold = 11f,
             TimeSilver = 12f,
             TimeBronze = 13f,
+        };
+
+    private static WorkshopMetadata ValidWorkshop(ulong itemId, string name)
+        => new WorkshopMetadata
+        {
+            ItemId = itemId,
+            Name = name,
+            Author = "author",
+            AuthorSteamId = 10,
+            AuthorSteamName = "steam-name",
+            PreviewUrl = "preview",
         };
 }

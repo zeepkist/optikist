@@ -55,22 +55,68 @@ public sealed class MetadataCacheDocument
     public int SchemaVersion;
     public string GameAssemblyMvid = string.Empty;
     public Dictionary<string, MetadataCacheEntry> Entries = new Dictionary<string, MetadataCacheEntry>();
+    public Dictionary<string, WorkshopMetadataCacheEntry> WorkshopItems =
+        new Dictionary<string, WorkshopMetadataCacheEntry>();
+}
+
+[Serializable]
+public sealed class WorkshopMetadata
+{
+    public ulong ItemId;
+    public string Name = string.Empty;
+    public string Author = string.Empty;
+    public string PreviewUrl = string.Empty;
+    public ulong AuthorSteamId;
+    public string AuthorSteamName = string.Empty;
+}
+
+[Serializable]
+public sealed class WorkshopItemFingerprint : IEquatable<WorkshopItemFingerprint>
+{
+    public string NormalizedDirectory = string.Empty;
+    public bool MetadataExists;
+    public long MetadataLength;
+    public long MetadataWriteTimeUtcTicks;
+
+    public bool Equals(WorkshopItemFingerprint? other)
+        => other != null &&
+           string.Equals(NormalizedDirectory, other.NormalizedDirectory, StringComparison.OrdinalIgnoreCase) &&
+           MetadataExists == other.MetadataExists &&
+           MetadataLength == other.MetadataLength &&
+           MetadataWriteTimeUtcTicks == other.MetadataWriteTimeUtcTicks;
+
+    public override bool Equals(object? obj) => Equals(obj as WorkshopItemFingerprint);
+    public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(NormalizedDirectory);
+}
+
+[Serializable]
+public sealed class WorkshopMetadataCacheEntry
+{
+    public WorkshopItemFingerprint Fingerprint = new WorkshopItemFingerprint();
+    public WorkshopMetadata Metadata = new WorkshopMetadata();
 }
 
 public sealed class MetadataCache
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
     private const string IndexFileName = "indexdata.zeepindex";
+    private const string WorkshopMetadataFileName = "metadata.json";
 
     private readonly object _sync = new object();
     private readonly string _gameAssemblyMvid;
     private readonly Dictionary<string, MetadataCacheEntry> _entries;
+    private readonly Dictionary<string, WorkshopMetadataCacheEntry> _workshopItems;
     private readonly HashSet<string> _seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _seenWorkshopItems = new HashSet<string>(StringComparer.Ordinal);
 
-    private MetadataCache(string gameAssemblyMvid, Dictionary<string, MetadataCacheEntry> entries)
+    private MetadataCache(
+        string gameAssemblyMvid,
+        Dictionary<string, MetadataCacheEntry> entries,
+        Dictionary<string, WorkshopMetadataCacheEntry> workshopItems)
     {
         _gameAssemblyMvid = gameAssemblyMvid;
         _entries = new Dictionary<string, MetadataCacheEntry>(entries, StringComparer.OrdinalIgnoreCase);
+        _workshopItems = new Dictionary<string, WorkshopMetadataCacheEntry>(workshopItems, StringComparer.Ordinal);
     }
 
     public int Count
@@ -83,7 +129,19 @@ public sealed class MetadataCache
     }
 
     public static MetadataCache Empty(string gameAssemblyMvid)
-        => new MetadataCache(gameAssemblyMvid, new Dictionary<string, MetadataCacheEntry>());
+        => new MetadataCache(
+            gameAssemblyMvid,
+            new Dictionary<string, MetadataCacheEntry>(),
+            new Dictionary<string, WorkshopMetadataCacheEntry>());
+
+    public int WorkshopCount
+    {
+        get
+        {
+            lock (_sync)
+                return _workshopItems.Count;
+        }
+    }
 
     public static MetadataCache Load(string path, string gameAssemblyMvid)
     {
@@ -95,14 +153,19 @@ public sealed class MetadataCache
             string json = File.ReadAllText(path);
             MetadataCacheDocument? document = JsonConvert.DeserializeObject<MetadataCacheDocument>(json);
             if (document == null ||
-                document.SchemaVersion != CurrentSchemaVersion ||
+                (document.SchemaVersion != 1 && document.SchemaVersion != CurrentSchemaVersion) ||
                 !string.Equals(document.GameAssemblyMvid, gameAssemblyMvid, StringComparison.OrdinalIgnoreCase) ||
                 document.Entries == null)
             {
                 return Empty(gameAssemblyMvid);
             }
 
-            return new MetadataCache(gameAssemblyMvid, document.Entries);
+            return new MetadataCache(
+                gameAssemblyMvid,
+                document.Entries,
+                document.SchemaVersion >= 2 && document.WorkshopItems != null
+                    ? document.WorkshopItems
+                    : new Dictionary<string, WorkshopMetadataCacheEntry>());
         }
         catch (Exception)
         {
@@ -170,9 +233,67 @@ public sealed class MetadataCache
         }
     }
 
+    public bool TryGetWorkshop(ulong itemId, string directory, out WorkshopMetadata metadata)
+    {
+        metadata = new WorkshopMetadata();
+        string key = itemId.ToString();
+        WorkshopItemFingerprint current;
+        try
+        {
+            current = CreateWorkshopFingerprint(directory);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (!_workshopItems.TryGetValue(key, out WorkshopMetadataCacheEntry? entry) ||
+                !entry.Fingerprint.Equals(current) ||
+                entry.Metadata.ItemId != itemId ||
+                string.IsNullOrWhiteSpace(entry.Metadata.Name))
+            {
+                _workshopItems.Remove(key);
+                return false;
+            }
+
+            _seenWorkshopItems.Add(key);
+            metadata = entry.Metadata;
+            return true;
+        }
+    }
+
+    public bool CaptureWorkshop(string directory, WorkshopMetadata metadata)
+    {
+        if (metadata == null || metadata.ItemId == 0 || string.IsNullOrWhiteSpace(metadata.Name))
+            return false;
+
+        try
+        {
+            string key = metadata.ItemId.ToString();
+            var entry = new WorkshopMetadataCacheEntry
+            {
+                Fingerprint = CreateWorkshopFingerprint(directory),
+                Metadata = metadata,
+            };
+
+            lock (_sync)
+            {
+                _workshopItems[key] = entry;
+                _seenWorkshopItems.Add(key);
+            }
+
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     public void Save(string path)
     {
-        MetadataCacheDocument document;
         lock (_sync)
         {
             var seenEntries = new Dictionary<string, MetadataCacheEntry>(StringComparer.OrdinalIgnoreCase);
@@ -182,21 +303,35 @@ public sealed class MetadataCache
                     seenEntries[key] = entry;
             }
 
-            document = new MetadataCacheDocument
+            var seenWorkshopItems = new Dictionary<string, WorkshopMetadataCacheEntry>(StringComparer.Ordinal);
+            foreach (string key in _seenWorkshopItems)
+            {
+                if (_workshopItems.TryGetValue(key, out WorkshopMetadataCacheEntry? entry))
+                    seenWorkshopItems[key] = entry;
+            }
+
+            var document = new MetadataCacheDocument
             {
                 SchemaVersion = CurrentSchemaVersion,
                 GameAssemblyMvid = _gameAssemblyMvid,
                 Entries = seenEntries,
+                WorkshopItems = seenWorkshopItems,
             };
-        }
 
-        string json = JsonConvert.SerializeObject(document, Formatting.None);
-        AtomicTextFile.Write(path, json);
+            string json = JsonConvert.SerializeObject(document, Formatting.None);
+            AtomicTextFile.Write(path, json);
+        }
     }
 
     public static string NormalizePath(string path)
-        => Path.GetFullPath(path)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    {
+        string fullPath = Path.GetFullPath(path);
+        if (fullPath.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            fullPath = @"\\" + fullPath.Substring(8);
+        else if (fullPath.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
+            fullPath = fullPath.Substring(4);
+        return fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
 
     public static LevelFileFingerprint CreateFingerprint(FileInfo levelFile)
     {
@@ -215,6 +350,20 @@ public sealed class MetadataCache
             IndexExists = indexFile.Exists,
             IndexLength = indexFile.Exists ? indexFile.Length : 0,
             IndexWriteTimeUtcTicks = indexFile.Exists ? indexFile.LastWriteTimeUtc.Ticks : 0,
+        };
+    }
+
+    public static WorkshopItemFingerprint CreateWorkshopFingerprint(string directory)
+    {
+        string normalized = NormalizePath(directory);
+        var metadataFile = new FileInfo(Path.Combine(normalized, WorkshopMetadataFileName));
+        metadataFile.Refresh();
+        return new WorkshopItemFingerprint
+        {
+            NormalizedDirectory = normalized,
+            MetadataExists = metadataFile.Exists,
+            MetadataLength = metadataFile.Exists ? metadataFile.Length : 0,
+            MetadataWriteTimeUtcTicks = metadataFile.Exists ? metadataFile.LastWriteTimeUtc.Ticks : 0,
         };
     }
 }

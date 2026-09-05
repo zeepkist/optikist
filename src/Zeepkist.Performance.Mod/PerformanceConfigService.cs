@@ -19,10 +19,9 @@ internal sealed class PerformanceConfigService : IDisposable
 
     private readonly ConfigEntry<bool> _enabled;
 
-    private readonly ConfigEntry<bool> _enableMetadataCache;
+    private readonly ConfigEntry<bool> _enableFastGameLoad;
     private readonly ConfigEntry<bool> _enableLevelLoadBatching;
     private readonly ConfigEntry<int> _levelLoadBudgetMs;
-    private readonly ConfigEntry<bool> _enableFastLegacyCsvParser;
 
     private readonly ConfigEntry<bool> _enableInterpolationPooling;
     private readonly ConfigEntry<bool> _enableFadeMaterialCaching;
@@ -70,14 +69,12 @@ internal sealed class PerformanceConfigService : IDisposable
         _enabled = Bind(config, GeneralSection, "1. Enabled", true,
             "Enable all performance patches.");
 
-        _enableMetadataCache = Bind(config, LoadingSection, "1. Metadata Cache", true,
-            "Cache level-list metadata between launches.");
+        _enableFastGameLoad = Bind(config, LoadingSection, "1. Fast Game Load", true,
+            "Use staged startup loading, bounded background parsing, and accurate progress reporting. Changes apply next launch.");
         _enableLevelLoadBatching = Bind(config, LoadingSection, "2. Level-Load Batching", true,
             "Load blocks until frame budget expires.");
         _levelLoadBudgetMs = Bind(config, LoadingSection, "3. Level-Load Budget (ms)", 8,
             Range("Main-thread block construction budget per loading frame.", 1, 50));
-        _enableFastLegacyCsvParser = Bind(config, LoadingSection, "4. Fast Legacy CSV Parser", true,
-            "Use allocation-reduced parser for valid legacy rows.");
 
         _enableInterpolationPooling = Bind(config, OnlineGhostsSection, "1. Interpolation Pooling", true,
             "Reuse received transform state objects.");
@@ -220,10 +217,9 @@ internal sealed class PerformanceConfigService : IDisposable
     {
         Options.Enabled = _enabled.Value;
 
-        Options.EnableMetadataCache = _enableMetadataCache.Value;
+        Options.EnableFastGameLoad = _enableFastGameLoad.Value;
         Options.EnableLevelLoadBatching = _enableLevelLoadBatching.Value;
         Options.LevelLoadBudgetMs = _levelLoadBudgetMs.Value;
-        Options.EnableFastLegacyCsvParser = _enableFastLegacyCsvParser.Value;
 
         Options.EnableInterpolationPooling = _enableInterpolationPooling.Value;
         Options.EnableFadeMaterialCaching = _enableFadeMaterialCaching.Value;

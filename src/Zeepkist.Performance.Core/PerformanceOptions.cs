@@ -7,10 +7,9 @@ public sealed class PerformanceOptions
 {
     public bool Enabled = true;
 
-    public bool EnableMetadataCache = true;
+    public bool EnableFastGameLoad = true;
     public bool EnableLevelLoadBatching = true;
     public int LevelLoadBudgetMs = 8;
-    public bool EnableFastLegacyCsvParser = true;
 
     public bool EnableInterpolationPooling = true;
     public bool EnableFadeMaterialCaching = true;

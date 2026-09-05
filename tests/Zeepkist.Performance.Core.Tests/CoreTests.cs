@@ -9,6 +9,106 @@ namespace ZeepCentraal.ZeepkistPerformance.Tests;
 public sealed class CoreTests
 {
     [Fact]
+    public void FastGameLoadDefaultsOnAndKeepsLevelBatchingIndependent()
+    {
+        var options = new PerformanceOptions();
+
+        Assert.True(options.EnableFastGameLoad);
+        Assert.True(options.EnableLevelLoadBatching);
+        Assert.Equal(8, options.LevelLoadBudgetMs);
+    }
+
+    [Fact]
+    public void FastGameLoadOptionLatchesUntilNextLaunch()
+    {
+        var latch = new LaunchOptionLatch();
+        Assert.True(latch.Latch(true));
+        Assert.True(latch.Latch(false));
+        latch.Reset();
+        Assert.False(latch.Latch(false));
+    }
+
+    [Fact]
+    public void LegacyLoadingControlsAreRemovedFromOptionsContract()
+    {
+        Assert.Null(typeof(PerformanceOptions).GetField("EnableMetadataCache"));
+        Assert.Null(typeof(PerformanceOptions).GetField("EnableFastLegacyCsvParser"));
+    }
+
+    [Fact]
+    public void FastLoadProgressIsMonotonicAndMovesAtMostFivePercentPerFrame()
+    {
+        var progress = new FastLoadProgressTracker();
+        Assert.Equal(0.45f, progress.Report(FastLoadStage.CatalogAcquisition, 5, 10), 3);
+
+        float previous = 0f;
+        for (int frame = 0; frame < 20; frame++)
+        {
+            float current = progress.AdvanceFrame();
+            Assert.InRange(current - previous, 0f, 0.05001f);
+            previous = current;
+        }
+
+        progress.Report(FastLoadStage.Discovery, 0, 1);
+        Assert.Equal(0.45f, progress.Target, 3);
+        Assert.Equal(0.45f, progress.Displayed, 3);
+    }
+
+    [Fact]
+    public void FastLoadZeroWorkStageCompletesItsRange()
+    {
+        var progress = new FastLoadProgressTracker();
+        Assert.Equal(0.05f, progress.Report(FastLoadStage.Discovery, 0, 0), 3);
+        Assert.Equal("Scanning files", FastLoadProgressTracker.FormatCount("Scanning files", 0, 0));
+        Assert.Equal("Scanning files — 3/8", FastLoadProgressTracker.FormatCount("Scanning files", 3, 8));
+    }
+
+    [Fact]
+    public void FastLoadProgressCanResetForAnotherLaunch()
+    {
+        var progress = new FastLoadProgressTracker();
+        progress.Complete();
+        progress.AdvanceFrame();
+
+        progress.Reset();
+
+        Assert.Equal(0f, progress.Target);
+        Assert.Equal(0f, progress.Displayed);
+        Assert.Equal(250, FastLoadProgressTracker.ScaleSegment(200, 300, 1, 2));
+        Assert.Equal(300, FastLoadProgressTracker.ScaleSegment(200, 300, 0, 0));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(3, 2)]
+    [InlineData(64, 2)]
+    public void ParserWorkerCountIsBounded(int processors, int expected)
+        => Assert.Equal(expected, FastGameLoadPolicy.ParserWorkerCount(processors));
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(49, 1)]
+    [InlineData(50, 1)]
+    [InlineData(51, 2)]
+    [InlineData(1000, 20)]
+    public void SteamItemsUseFiftyItemBatches(int items, int expected)
+        => Assert.Equal(expected, FastGameLoadPolicy.BatchCount(items, 50));
+
+    [Fact]
+    public void ParallelResultsRestoreFilesystemSequence()
+    {
+        var completed = new[]
+        {
+            new SequencedValue<string>(2, "third"),
+            new SequencedValue<string>(0, "first"),
+            new SequencedValue<string>(1, "second"),
+        };
+
+        Assert.Equal(new[] { "first", "second", "third" }, FastGameLoadPolicy.RestoreSequence(completed));
+    }
+
+    [Fact]
     public void CameraOriginRacerReflectionsDefaultOff()
         => Assert.False(new PerformanceOptions().EnableCameraOriginRacerReflections);
 

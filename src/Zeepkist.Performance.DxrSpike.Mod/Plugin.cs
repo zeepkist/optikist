@@ -13,7 +13,7 @@ namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance.dxr-spike";
-    public const string PluginName = "ZeepCentraal DXR Rendering Spike";
+    public const string PluginName = "Raykist";
     public const string PluginVersion = "0.3.5";
 
     private DxrConfigService? _configService;

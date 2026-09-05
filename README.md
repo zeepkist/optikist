@@ -14,13 +14,19 @@ ZeepSDK is a hard runtime dependency. Settings use BepInEx `ConfigEntry<T>` valu
 persistence source and ZeepSDK's in-game mod-settings tabs for display, matching GTR. No secondary
 JSON settings store or fallback exists.
 
-Version 1.4.1 registers ZeepSDK settings tabs during plugin `Start`, after BepInEx completes plugin
+Version 1.5.0 registers ZeepSDK settings tabs during plugin `Start`, after BepInEx completes plugin
 construction. Settings-panel failures are logged without blocking runtime patches or cleanup.
 
 ## Default optimizations
 
-- Persistent local and Workshop level metadata cache, invalidated by file/index fingerprints and
-  game assembly MVID.
+- Fast game load replaces coarse boot and catalog work with async boot-scene activation, accurate
+  staged progress, 4 ms main-thread slices, one bounded sequential disk/parser worker, and
+  transactional catalog commit. It covers folder migration, progression, replay conversion, cosmetics,
+  adventure levels, local levels, Workshop metadata, sorting, cache persistence, and launcher cars.
+- Persistent schema-v2 local and Workshop metadata cache, invalidated by level/index/Workshop
+  fingerprints and game assembly MVID. Schema-v1 level entries migrate after next successful load.
+- Workshop detail requests use batches of at most 50 with no more than two requests in flight and a
+  15-second soft timeout. Valid cached metadata remains usable when Steam is slow or offline.
 - v14/v15 block loading batched to an 8 ms main-thread budget.
 - Allocation-reduced legacy CSV parsing with vanilla fallback for unsupported or malformed rows.
 - Per-ghost network transform pooling, bounded to 64 retained objects.
@@ -106,7 +112,11 @@ BepInEx\config\ZeepCentraalPerformance\level-metadata-cache.json
 ```
 
 Deleting that file forces a cold metadata scan. Corrupt, stale, incompatible, failed, and blank-UID
-entries are treated as misses.
+entries are treated as misses. **Fast Game Load** defaults on and is latched when launch loading
+starts; changing it applies on next game launch. Disabling it restores vanilla startup/catalog
+loading. **Level-Load Batching** and **Level-Load Budget (ms)** remain separate because they control
+block construction when entering an individual level. Legacy CSV acceleration is automatic while
+plugin is enabled and falls back to vanilla parsing for unsupported rows.
 
 ## Build and install
 
@@ -223,8 +233,10 @@ does not establish FPS improvement.
 
 ## Compatibility and diagnostics
 
-Harmony targets are resolved independently. Missing methods or mismatched transpiler patterns disable
-only affected module and leave vanilla code active. Plugin unload restores patched methods, renderer
+Harmony targets are resolved independently. Fast game load validates its complete launch contract
+and rejects foreign prefixes/transpilers on launch targets before taking ownership; mismatch restores
+vanilla loading. Other missing methods or mismatched transpiler patterns disable only affected module
+and leave vanilla code active. Plugin unload restores patched methods, renderer
 materials, rigidbody flags, Hx state, probe modes, and callbacks where Unity object still exists.
 
 Build/tests validate managed behavior and V18 patch structure. FPS, GPU time, crowded 63-player lobby
