@@ -8,6 +8,7 @@ public sealed class PerformanceOptions
     public bool Enabled = true;
 
     public bool EnableFastGameLoad = true;
+    public bool SkipIntro = true;
     public bool EnableLevelLoadBatching = true;
     public int LevelLoadBudgetMs = 8;
 

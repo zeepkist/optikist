@@ -125,6 +125,24 @@ loading. **Level-Load Batching** and **Level-Load Budget (ms)** remain separate 
 block construction when entering an individual level. Legacy CSV acceleration is automatic while
 plugin is enabled and falls back to vanilla parsing for unsupported rows.
 
+**Skip Intro** (Loading) requires Fast Game Load and applies next launch.
+It keeps the original loading panel and progress bar through the full staged load, then
+enters the main menu (or Online Lobby for a pending friend invitation) without starting
+the logo/video, crashing-soapbox, and press-any-key presentation. Both IntroScene2
+(persistent managers/assets/input) and IntroScene3 (the loading panel) still load.
+A loader failure restores vanilla loading/presentation. Disabling Fast Game Load keeps
+the stock intro sequence.
+
+Fast Game Load preserves Zeepkist's vanilla boot appearance, updating only its existing
+loading text and allowing one frame before native scene/audio/Steam work begins. No custom
+canvas, background, font, or progress overlay is created. IntroScene3 retains the original
+loading panel and progress bar. Scene-request timing is logged separately from readiness
+and activation. This does not shorten native loading or draw UI before Unity's first frame.
+
+Mod-owned loading messages use built-in English text, capped at 26 Unicode text elements
+on one line. They do not query nonexistent I2 translation keys. Existing game/catalog
+translations are unchanged.
+
 ## Build and install
 
 Requirements: Windows .NET 8 SDK and Unity 2021.3.10f1, matching Zeepkist's runtime exactly.

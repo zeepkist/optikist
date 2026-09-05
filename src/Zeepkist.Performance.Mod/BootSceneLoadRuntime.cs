@@ -19,11 +19,16 @@ internal static class BootSceneLoadRuntime
                 return true;
             state = new State(loader, Application.backgroundLoadingPriority);
             States.Add(id, state);
+            PerformanceRuntime.Logger.LogInfo(
+                $"Boot {loader.gameObject.scene.name} first update: {Time.realtimeSinceStartup:F2} s since Unity startup.");
         }
         if (state.UseVanilla)
             return true;
         if (state.Operation == null)
         {
+            SetText(loader, "Preparing scene");
+            // Give the existing vanilla loading text a frame before native loading work.
+            if (Time.frameCount == state.CreatedFrame) return false;
             state.PreviousPriority = Application.backgroundLoadingPriority;
             Application.backgroundLoadingPriority = ThreadPriority.High;
             state.SceneStartedAt = Time.realtimeSinceStartup;
@@ -31,6 +36,8 @@ internal static class BootSceneLoadRuntime
             try
             {
                 state.Operation = SceneManager.LoadSceneAsync(loader.sceneName);
+                PerformanceRuntime.Logger.LogInfo(
+                    $"Boot {loader.sceneName} scene request: {(Time.realtimeSinceStartup - state.SceneStartedAt) * 1000f:F0} ms.");
                 if (state.Operation == null)
                     throw new InvalidOperationException("Scene load returned no operation.");
                 state.Operation.allowSceneActivation = false;
@@ -166,5 +173,6 @@ internal static class BootSceneLoadRuntime
         public bool ActivationRequested { get; set; }
         public bool PriorityRestored { get; set; }
         public bool UseVanilla { get; set; }
+        public int CreatedFrame { get; } = Time.frameCount;
     }
 }

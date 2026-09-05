@@ -20,6 +20,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _enabled;
 
     private readonly ConfigEntry<bool> _enableFastGameLoad;
+    private readonly ConfigEntry<bool> _skipIntro;
     private readonly ConfigEntry<bool> _enableLevelLoadBatching;
     private readonly ConfigEntry<int> _levelLoadBudgetMs;
 
@@ -75,6 +76,8 @@ internal sealed class PerformanceConfigService : IDisposable
             "Load blocks until frame budget expires.");
         _levelLoadBudgetMs = Bind(config, LoadingSection, "3. Level-Load Budget (ms)", 8,
             Range("Main-thread block construction budget per loading frame.", 1, 50));
+        _skipIntro = Bind(config, LoadingSection, "4. Skip Intro", true,
+            "Requires Fast Game Load. Changes apply next launch.");
 
         _enableInterpolationPooling = Bind(config, OnlineGhostsSection, "1. Interpolation Pooling", true,
             "Reuse received transform state objects.");
@@ -218,6 +221,7 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.Enabled = _enabled.Value;
 
         Options.EnableFastGameLoad = _enableFastGameLoad.Value;
+        Options.SkipIntro = _skipIntro.Value;
         Options.EnableLevelLoadBatching = _enableLevelLoadBatching.Value;
         Options.LevelLoadBudgetMs = _levelLoadBudgetMs.Value;
 

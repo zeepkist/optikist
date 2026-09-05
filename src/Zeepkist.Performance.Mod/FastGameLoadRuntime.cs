@@ -42,6 +42,7 @@ internal static class FastGameLoadRuntime
 
     private static readonly FastLoadProgressTracker Progress = new FastLoadProgressTracker();
     private static readonly LaunchOptionLatch FastLoadLatch = new LaunchOptionLatch();
+    private static readonly LaunchOptionLatch SkipIntroLatch = new LaunchOptionLatch();
     private static readonly Dictionary<FastLoadStage, Stopwatch> StageTimers =
         new Dictionary<FastLoadStage, Stopwatch>();
     private static readonly List<FrameWaiter> FrameWaiters = new List<FrameWaiter>();
@@ -70,9 +71,14 @@ internal static class FastGameLoadRuntime
             LoadingRuntime.CancelPendingCacheLoad();
     }
 
+    public static bool SkipIntroForLaunch => IsEnabledForLaunch && SkipIntroLatch.Value;
+
     public static bool LatchForLaunch()
-        => ModuleAvailable && PerformanceRuntime.Active &&
-           FastLoadLatch.Latch(PerformanceRuntime.Options.EnableFastGameLoad);
+    {
+        if (!ModuleAvailable || !PerformanceRuntime.Active) return false;
+        SkipIntroLatch.Latch(PerformanceRuntime.Options.SkipIntro);
+        return FastLoadLatch.Latch(PerformanceRuntime.Options.EnableFastGameLoad);
+    }
 
     public static bool BeginLoadingPrefix(GameLoader __instance)
     {
@@ -182,6 +188,7 @@ internal static class FastGameLoadRuntime
         CancelLaunch();
         BootSceneLoadRuntime.Shutdown();
         FastLoadLatch.Reset();
+        SkipIntroLatch.Reset();
         FastProgressionLoader.Shutdown();
         _forceVanillaGameLoader = false;
         ModuleAvailable = false;
@@ -261,9 +268,12 @@ internal static class FastGameLoadRuntime
             Progress.Complete();
             _label = "Loading completed";
 
-            ListenField.SetValue(loader, false);
+            ListenField!.SetValue(loader, false);
             SetUi(loader, 1f, _label);
-            loader.AnimateTheWhite(true, 0.2f, 0f);
+            if (SkipIntroPolicy.BypassPresentation(SkipIntroForLaunch, true))
+                EnterMenuWithoutIntro();
+            else
+                loader.AnimateTheWhite(true, 0.2f, 0f);
             PerformanceRuntime.Logger.LogInfo(
                 $"Fast game load finished in {timer.Elapsed.TotalSeconds:F2} s; " +
                 $"maximum scheduled main-thread slice {_maximumMainThreadSliceMs:F2} ms.");
@@ -312,7 +322,7 @@ internal static class FastGameLoadRuntime
         {
             if (loader != null)
                 ListenField!.SetValue(loader, false);
-            if (_activeLoader == loader)
+            if (token == LaunchToken)
             {
                 _running = false;
                 _progressCallback = null;
@@ -604,6 +614,16 @@ internal static class FastGameLoadRuntime
         }
         Report(FastLoadProgressEventKind.StageCompleted, FastLoadStage.Finalization, 1000, 1000,
             "Launcher racers ready");
+    }
+
+    private static void EnterMenuWithoutIntro()
+    {
+        // PressAnyKeyToStartGame.Awake has already assigned controllers in the loading scene.
+        var manager = PlayerManager.Instance;
+        bool joiningFriend = manager != null && manager.photoZeepkist != null &&
+                             manager.photoZeepkist.AreJoiningAFriend();
+        if (SceneManager.LoadSceneAsync(SkipIntroPolicy.Destination(joiningFriend)) == null)
+            throw new InvalidOperationException("Menu scene load returned no operation.");
     }
 
     private static void SetUi(GameLoader loader, float progress, string label)
