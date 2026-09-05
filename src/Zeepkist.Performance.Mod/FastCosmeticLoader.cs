@@ -194,14 +194,25 @@ internal static class FastCosmeticLoader
 
     private static int CountWork(IEnumerable<Family> families)
     {
-        int count = 0;
+        // Include DLC shelves before they are appended to LoadingShelves. The final unit
+        // covers unlock application, which must finish before the row is retired.
+        int count = 1;
         foreach (Family family in families)
         {
-            count += family.DlcShelves.Count + family.LoadingShelves.Count;
-            foreach (CosmeticShelf shelf in family.LoadingShelves)
-                count += shelf.cosmetics.Count * 2;
+            var shelves = new List<CosmeticShelf>(family.LoadingShelves);
+            foreach (CosmeticShelf shelf in family.DlcShelves)
+                if (!shelves.Contains(shelf)) shelves.Add(shelf);
+            count += family.DlcShelves.Count + shelves.Count;
+            var uniqueIds = new HashSet<int>();
+            foreach (CosmeticShelf shelf in shelves)
+            {
+                count += shelf.cosmetics.Count;
+                foreach (CosmeticItemBase item in shelf.cosmetics)
+                    uniqueIds.Add(item.GetCompleteID());
+            }
+            count += uniqueIds.Count;
         }
-        return Math.Max(1, count);
+        return count;
     }
 
     private static Family[] BuildFamilies(CosmeticWardrobe wardrobe)

@@ -22,3 +22,14 @@ experiments/OcclusionAssets/UserSettings/
 experiments/OcclusionAssets/Build/
 experiments/OcclusionAssets/ProjectSettings/*
 !experiments/OcclusionAssets/ProjectSettings/ProjectVersion.txt
+experiments/LoadingAssets/Library/
+experiments/LoadingAssets/Logs/
+experiments/LoadingAssets/Temp/
+experiments/LoadingAssets/UserSettings/
+experiments/LoadingAssets/Build/
+experiments/LoadingAssets/Assets/Generated/
+experiments/LoadingAssets/Assets/Generated.meta
+experiments/LoadingAssets/Assets/TextMesh Pro/
+experiments/LoadingAssets/Assets/TextMesh Pro.meta
+experiments/LoadingAssets/ProjectSettings/*
+!experiments/LoadingAssets/ProjectSettings/ProjectVersion.txt

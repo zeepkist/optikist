@@ -52,8 +52,8 @@ public static class FastLoadLabel
 
     public static string Count(string label, int current, int total)
     {
-        if (total <= 0) return Fit(label);
-        string suffix = " " + Compact(current) + "/" + Compact(total);
+        if (total <= 0 || current >= total) return string.Empty;
+        string suffix = " (" + Compact(current) + "/" + Compact(total) + ")";
         return Fit(label, MaximumLength - suffix.Length) + suffix;
     }
 

@@ -1,5 +1,6 @@
 param(
     [string]$ZeepkistPath,
+    [string]$LoadingSourceAssets,
     [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe',
     [switch]$ValidateGpu
 )
@@ -31,6 +32,9 @@ if (-not (Test-Path $UnityPath)) {
 }
 
 Invoke-ModDotNet $dotnet @('test', $solution, '--configuration', 'Release')
+if ($LoadingSourceAssets) {
+    & (Join-Path $root 'build-loading-ui.ps1') -SourceAssets $LoadingSourceAssets -UnityPath $UnityPath
+}
 
 New-Item -ItemType Directory -Force -Path $bundleOutput | Out-Null
 Remove-Item -Force -ErrorAction SilentlyContinue $bundle
@@ -87,8 +91,20 @@ if (-not $bundleHeader.Contains($requiredUnityVersion)) {
 New-Item -ItemType Directory -Force -Path $artifactOutput | Out-Null
 Copy-Item -Force $artifact $artifactOutput
 Copy-Item -Force $bundle $artifactOutput
+$loadingBundle = Join-Path $root 'experiments\LoadingAssets\Build\zeepkist.performance.loading'
+$installFiles = @($artifact, $bundle)
+if (Test-Path $loadingBundle) {
+    $loadingLog = Join-Path $root 'experiments\LoadingAssets\Build\unity-loading-build.log'
+    if (!(Select-String -Path $loadingLog -SimpleMatch 'Loading AssetBundle validated:')) {
+        throw 'Loading UI bundle exists but has not passed validation.'
+    }
+    Copy-Item -Force $loadingBundle $artifactOutput
+    $installFiles += $loadingBundle
+} else {
+    Write-Warning 'Loading UI bundle absent. Consolidated loading will use vanilla fallback. Build with -LoadingSourceAssets to enable it.'
+}
 Write-Host "Built performance mod artifacts in $artifactOutput"
 
 if ($ZeepkistPath) {
-    Install-ModArtifacts $ZeepkistPath @($artifact, $bundle)
+    Install-ModArtifacts $ZeepkistPath $installFiles
 }

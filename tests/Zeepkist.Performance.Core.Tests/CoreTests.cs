@@ -59,8 +59,8 @@ public sealed class CoreTests
     {
         var progress = new FastLoadProgressTracker();
         Assert.Equal(0.05f, progress.Report(FastLoadStage.Discovery, 0, 0), 3);
-        Assert.Equal("Scanning files", FastLoadProgressTracker.FormatCount("Scanning files", 0, 0));
-        Assert.Equal("Scanning files 3/8", FastLoadProgressTracker.FormatCount("Scanning files", 3, 8));
+        Assert.Empty(FastLoadProgressTracker.FormatCount("Scanning files", 0, 0));
+        Assert.Equal("Scanning files (3/8)", FastLoadProgressTracker.FormatCount("Scanning files", 3, 8));
     }
 
     [Fact]

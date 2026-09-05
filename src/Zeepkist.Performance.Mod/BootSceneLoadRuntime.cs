@@ -24,6 +24,23 @@ internal static class BootSceneLoadRuntime
         }
         if (state.UseVanilla)
             return true;
+        if (state.StartupStarted) return false;
+        if (state.Operation == null && !state.UiPreflightComplete)
+        {
+            SetText(loader, "Preparing loading UI");
+            int preparation = ConsolidatedLoadingView.Prepare();
+            if (preparation == 0) return false;
+            state.UiPreflightComplete = true;
+            state.UiReadyFrame = Time.frameCount;
+            return false;
+        }
+        if (state.Operation == null && Time.frameCount == state.UiReadyFrame) return false;
+        if (ConsolidatedLoadingView.Ready && loader.gameObject.scene.name == "IntroScene2" && loader.sceneName == "IntroScene3")
+        {
+            state.StartupStarted = true;
+            FastGameLoadRuntime.BeginInBootstrap(loader);
+            return false;
+        }
         if (state.Operation == null)
         {
             SetText(loader, "Preparing scene");
@@ -32,7 +49,7 @@ internal static class BootSceneLoadRuntime
             state.PreviousPriority = Application.backgroundLoadingPriority;
             Application.backgroundLoadingPriority = ThreadPriority.High;
             state.SceneStartedAt = Time.realtimeSinceStartup;
-            SetText(loader, "Loading scene");
+            SetText(loader, "Loading game assets");
             try
             {
                 state.Operation = SceneManager.LoadSceneAsync(loader.sceneName);
@@ -45,6 +62,7 @@ internal static class BootSceneLoadRuntime
             catch (Exception exception)
             {
                 Restore(state);
+                ConsolidatedLoadingView.Release();
                 state.UseVanilla = true;
                 PerformanceRuntime.Logger.LogWarning(
                     $"Async boot scene failed: {exception.Message}");
@@ -84,14 +102,16 @@ internal static class BootSceneLoadRuntime
 
         if (state.Operation.progress < 0.9f)
         {
-            SetText(loader, $"Loading scene {Mathf.RoundToInt(state.Operation.progress / 0.9f * 100f)}%");
+            ConsolidatedLoadingView.Show(.25f * Mathf.Clamp01(state.Operation.progress / .9f),
+                $"Loading game assets {Mathf.RoundToInt(state.Operation.progress / .9f * 100)}%");
+            SetText(loader, $"Loading game assets {Mathf.RoundToInt(state.Operation.progress / 0.9f * 100f)}%");
             return false;
         }
         if (!state.ActivationRequested)
         {
             PerformanceRuntime.Logger.LogInfo(
                 $"Boot {loader.sceneName} ready: {(Time.realtimeSinceStartup - state.SceneStartedAt) * 1000f:F0} ms.");
-            SetText(loader, "Activating scene");
+            SetText(loader, loader.sceneName == "IntroScene2" ? "Activating managers" : "Activating scene");
             state.ActivationStartedAt = Time.realtimeSinceStartup;
             state.ActivationRequested = true;
             state.Operation.allowSceneActivation = true;
@@ -122,6 +142,7 @@ internal static class BootSceneLoadRuntime
 
     public static void Shutdown()
     {
+        ConsolidatedLoadingView.Release();
         foreach (State state in States.Values)
         {
             if (state.Operation != null) state.Operation.allowSceneActivation = true;
@@ -145,6 +166,7 @@ internal static class BootSceneLoadRuntime
     private static void SetText(LoadIntroScene2 loader, string text)
     {
         text = FastLoadText.Format(text);
+        ConsolidatedLoadingView.Show(0, text);
         if (loader.preloadingText != null && loader.preloadingText.text != text)
         {
             loader.preloadingText.enableWordWrapping = false;
@@ -174,5 +196,8 @@ internal static class BootSceneLoadRuntime
         public bool PriorityRestored { get; set; }
         public bool UseVanilla { get; set; }
         public int CreatedFrame { get; } = Time.frameCount;
+        public int UiReadyFrame { get; set; } = -1;
+        public bool UiPreflightComplete { get; set; }
+        public bool StartupStarted { get; set; }
     }
 }

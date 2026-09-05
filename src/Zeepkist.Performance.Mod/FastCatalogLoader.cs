@@ -398,7 +398,7 @@ internal static class FastCatalogLoader
                 FastLoadStage.Discovery,
                 index + 1,
                 (int)actual,
-                $"Resolving installed Workshop paths — {index + 1}/{actual}");
+                FastLoadLabel.Count("Workshop", index + 1, (int)actual));
             if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
@@ -558,7 +558,7 @@ internal static class FastCatalogLoader
             SteamBatchResult[] completed = await Task.WhenAll(inFlight);
             FastGameLoadRuntime.Report(FastLoadProgressEventKind.ItemCompleted,
                 FastLoadStage.Steam, batch + completed.Length, result.BatchCount,
-                FastLoadLabel.Count("Steam batch", batch + completed.Length, result.BatchCount));
+                FastLoadLabel.Count("Steam", batch + completed.Length, result.BatchCount));
             bool stopAfterTimeout = false;
             foreach (SteamBatchResult batchResult in completed)
             {
@@ -590,7 +590,7 @@ internal static class FastCatalogLoader
         int totalBatches,
         CancellationToken token)
     {
-        _steamWaitLabel = FastLoadLabel.Count("Steam batch", batch, totalBatches);
+        _steamWaitLabel = FastLoadLabel.Count("Steam", batch - 1, totalBatches);
         FastGameLoadRuntime.Report(FastLoadProgressEventKind.StageStarted,
             FastLoadStage.Steam, 0, 1, _steamWaitLabel);
         Task<SteamBatchResult> query = QueryBatchAsync(ids, token);
@@ -810,7 +810,7 @@ internal static class FastCatalogLoader
                     FastLoadProgressTracker.ScaleSegment(0, 100, extendedItems.Count, metadataById.Count),
                     1000,
                     FastLoadProgressTracker.FormatCount(
-                        "Registering Workshop items", extendedItems.Count, metadataById.Count));
+                        "Workshop", extendedItems.Count, metadataById.Count));
                 if (FastGameLoadRuntime.SliceExpired)
                 {
                     FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
@@ -823,7 +823,7 @@ internal static class FastCatalogLoader
                 FastLoadStage.CatalogRegistration,
                 100,
                 1000,
-                metadataById.Count == 0 ? "No Workshop items to register" : "Workshop items registered");
+                string.Empty);
 
             List<ParsedLevel> ordered = scan.Levels;
             slice.Restart();
@@ -896,7 +896,7 @@ internal static class FastCatalogLoader
                     FastLoadStage.CatalogRegistration,
                     FastLoadProgressTracker.ScaleSegment(100, 850, index + 1, ordered.Count),
                     1000,
-                    $"Registering levels — {index + 1}/{ordered.Count}");
+                    FastLoadLabel.Count("Levels", index + 1, ordered.Count));
                 if (FastGameLoadRuntime.SliceExpired)
                 {
                     FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
@@ -910,7 +910,7 @@ internal static class FastCatalogLoader
                 FastLoadStage.CatalogRegistration,
                 850,
                 1000,
-                ordered.Count == 0 ? "No local or Workshop levels to register" : "Levels registered");
+                string.Empty);
 
             slice.Restart();
             SortDirectoryContents(local);
@@ -1040,7 +1040,7 @@ internal static class FastCatalogLoader
                 FastLoadStage.Finalization,
                 FastLoadProgressTracker.ScaleSegment(0, 350, completedRows, cacheRows),
                 1000,
-                FastLoadProgressTracker.FormatCount("Preparing cache records", completedRows, cacheRows));
+                FastLoadProgressTracker.FormatCount("Cache", completedRows, cacheRows));
             if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
@@ -1067,7 +1067,7 @@ internal static class FastCatalogLoader
                 FastLoadStage.Finalization,
                 FastLoadProgressTracker.ScaleSegment(0, 350, completedRows, cacheRows),
                 1000,
-                FastLoadProgressTracker.FormatCount("Preparing cache records", completedRows, cacheRows));
+                FastLoadProgressTracker.FormatCount("Cache", completedRows, cacheRows));
             if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
@@ -1081,7 +1081,7 @@ internal static class FastCatalogLoader
             FastLoadStage.Finalization,
             350,
             1000,
-            cacheRows == 0 ? "No Workshop cache records to write" : "Cache records prepared");
+            string.Empty);
 
         Task writeTask = Task.Run(() =>
         {
@@ -1105,7 +1105,7 @@ internal static class FastCatalogLoader
             FastLoadStage.Finalization,
             650,
             1000,
-            "Metadata and Workshop caches persisted");
+            string.Empty);
     }
 
     private static DirectoryOrLevel GetOrCreatePath(

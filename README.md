@@ -126,18 +126,29 @@ block construction when entering an individual level. Legacy CSV acceleration is
 plugin is enabled and falls back to vanilla parsing for unsupported rows.
 
 **Skip Intro** (Loading) requires Fast Game Load and applies next launch.
-It keeps the original loading panel and progress bar through the full staged load, then
-enters the main menu (or Online Lobby for a pending friend invitation) without starting
-the logo/video, crashing-soapbox, and press-any-key presentation. Both IntroScene2
-(persistent managers/assets/input) and IntroScene3 (the loading panel) still load.
-A loader failure restores vanilla loading/presentation. Disabling Fast Game Load keeps
-the stock intro sequence.
+With the optional validated loading UI bundle present, the vanilla-style loading panel is
+available before IntroScene2 is requested and stays through the entire staged load. IntroScene2
+still creates the required managers/assets/input. Loading then runs there, rather than waiting
+for IntroScene3. Skip Intro enters the main menu (or pending friend lobby) without loading
+IntroScene3. With Skip Intro off, IntroScene3 runs presentation only; its catalog, replay,
+progression, and cosmetic registration are not repeated. Input assignment is preserved on both routes.
 
-Fast Game Load preserves Zeepkist's vanilla boot appearance, updating only its existing
-loading text and allowing one frame before native scene/audio/Steam work begins. No custom
-canvas, background, font, or progress overlay is created. IntroScene3 retains the original
-loading panel and progress bar. Scene-request timing is logged separately from readiness
-and activation. This does not shorten native loading or draw UI before Unity's first frame.
+The UI-only prefab reuses the exported orange bar, GameIcon handle, ComicHelvetic Heavy Shadow
+font/material, and original slider anchors/colours. Concurrent stages display stable rows;
+labels use compact counters such as `Adventure (24/120)`. Completed and zero-work rows disappear
+immediately, without completion text. Serial stages use
+one label. Waiting stages remain visible without fabricated progress. The overall bar retains
+completed weights when rows disappear: boot occupies 0–25%, staged work 25–95%, and the destination
+transition 95–100%. These weights are presentation estimates, not estimated remaining time.
+
+Missing/incompatible UI assets retain the previous vanilla scene/single-label loading route.
+Coordinator failure drains background work and restores vanilla loading. No scene is loaded just
+to copy its panel. UI requests are asynchronous, and all owned UI/bundle resources are released
+on destination arrival, unexpected scene changes, fallback, or unload.
+
+Scene-request timing is logged separately from readiness and activation. Peak slices include
+the active work label. Native scene loading exposes aggregate progress, not individual asset
+names. This does not promise faster native loading or UI before Unity can render its first frame.
 
 Mod-owned loading messages use built-in English text, capped at 26 Unicode text elements
 on one line. They do not query nonexistent I2 translation keys. Existing game/catalog
@@ -146,6 +157,21 @@ translations are unchanged.
 ## Build and install
 
 Requirements: Windows .NET 8 SDK and Unity 2021.3.10f1, matching Zeepkist's runtime exactly.
+
+To build the consolidated UI locally from your own v18 AssetRipper export:
+
+```powershell
+./build.ps1 -LoadingSourceAssets 'X:\Unity Asset Ripper\v18_0\Zeepkist\ExportedProject\Assets'
+```
+
+Extracted art/fonts, generated prefab, and bundle stay Git-ignored. **Verify redistribution
+permission before publishing these game assets.** No such permission is assumed by this repo.
+The UI bundle retains the original English font glyphs; unrelated localization fallback fonts
+are excluded. Game/catalog translations are unchanged. For an editor-rendered UI preview:
+
+```powershell
+./build-loading-ui.ps1 -SourceAssets 'X:\Unity Asset Ripper\v18_0\Zeepkist\ExportedProject\Assets' -Preview
+```
 
 ```powershell
 ./build.ps1 -ZeepkistPath 'D:\SteamLibrary\steamapps\common\Zeepkist'
@@ -156,9 +182,10 @@ Without `-ZeepkistPath`, artifacts are written to `artifacts\performance-mod`:
 ```text
 ZeepCentraal.ZeepkistPerformance.dll
 zeepkist.performance.occlusion
+zeepkist.performance.loading  (when built; required for consolidated loading)
 ```
 
-Manual installation: copy both files into:
+Manual installation: copy the DLL and available bundles into:
 
 ```text
 <Zeepkist>\BepInEx\plugins\

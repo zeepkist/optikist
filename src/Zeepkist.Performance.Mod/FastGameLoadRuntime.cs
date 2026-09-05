@@ -41,6 +41,8 @@ internal static class FastGameLoadRuntime
         => FrameBudget.IsExpired(Time.frameCount, Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency);
 
     private static readonly FastLoadProgressTracker Progress = new FastLoadProgressTracker();
+    private static readonly FastLoadRows Rows = new FastLoadRows();
+    private static readonly List<string> VisibleRows = new List<string>(11);
     private static readonly LaunchOptionLatch FastLoadLatch = new LaunchOptionLatch();
     private static readonly LaunchOptionLatch SkipIntroLatch = new LaunchOptionLatch();
     private static readonly Dictionary<FastLoadStage, Stopwatch> StageTimers =
@@ -48,6 +50,8 @@ internal static class FastGameLoadRuntime
     private static readonly List<FrameWaiter> FrameWaiters = new List<FrameWaiter>();
     private static CancellationTokenSource? _launchCancellation;
     private static GameLoader? _activeLoader;
+    private static LoadIntroScene2? _bootstrap;
+    private static readonly FastLoadHandoff Handoff = new FastLoadHandoff();
     private static UnityAction<float, string>? _progressCallback;
     private static string _label = "Preparing game load";
     private static int _lastUiFrame = -1;
@@ -80,8 +84,19 @@ internal static class FastGameLoadRuntime
         return FastLoadLatch.Latch(PerformanceRuntime.Options.EnableFastGameLoad);
     }
 
-    public static bool BeginLoadingPrefix(GameLoader __instance)
+    public static void BeginInBootstrap(LoadIntroScene2 loader)
     {
+        _bootstrap = loader;
+        BeginLoadingPrefix(null);
+    }
+
+    public static bool BeginLoadingPrefix(GameLoader? __instance)
+    {
+        if (__instance != null && Handoff.TryConsume(__instance.gameObject.scene.name))
+        {
+            _ = ResumePresentationAsync(__instance);
+            return false;
+        }
         if (_forceVanillaGameLoader || !ModuleAvailable || !PerformanceRuntime.Active)
             return true;
 
@@ -90,6 +105,7 @@ internal static class FastGameLoadRuntime
             return !enabled;
 
         Progress.Reset();
+        Rows.Reset();
         StageTimers.Clear();
         _label = "Preparing game load";
         _lastUiFrame = -1;
@@ -100,22 +116,26 @@ internal static class FastGameLoadRuntime
         _launchCancellation?.Dispose();
         _launchCancellation = new CancellationTokenSource();
         _activeLoader = __instance;
-        _launchSceneHandle = __instance.gameObject.scene.handle;
+        _launchSceneHandle = (__instance != null ? __instance.gameObject : _bootstrap!.gameObject).scene.handle;
         _ = RunGameLoaderAsync(__instance, _launchCancellation.Token);
         return false;
     }
 
     public static void Tick()
     {
+        ConsolidatedLoadingView.Tick();
         _ = SliceExpired;
         PumpFrameWaiters();
-        if (_activeLoader == null || Time.frameCount == _lastUiFrame)
+        if (!_running || Time.renderedFrameCount == _lastUiFrame)
             return;
-        _lastUiFrame = Time.frameCount;
+        _lastUiFrame = Time.renderedFrameCount;
         float displayed = Progress.AdvanceFrame();
-        _progressCallback?.Invoke(displayed, FastLoadText.Format(_label));
+        Rows.Present(Time.renderedFrameCount, VisibleRows);
+        string labels = string.Join("\n", VisibleRows);
+        // The fallback scene retains its original single-label layout.
+        _progressCallback?.Invoke(displayed, VisibleRows.Count == 0 ? string.Empty : VisibleRows[0]);
         if (_progressCallback == null)
-            SetUi(_activeLoader, displayed, _label);
+            SetUi(_activeLoader, displayed, labels);
     }
 
     public static void Report(
@@ -138,7 +158,9 @@ internal static class FastGameLoadRuntime
         if (kind != FastLoadProgressEventKind.Warning && kind != FastLoadProgressEventKind.Fallback)
             Progress.Report(stage, current - start, end - start);
         _label = label;
-        ProgressEvent?.Invoke(new FastLoadProgressEvent(kind, stage, current, total, label));
+        var progressEvent = new FastLoadProgressEvent(kind, stage, current, total, label);
+        Rows.Report(FastLoadText.ForRows(kind, stage, current - start, end - start, label));
+        ProgressEvent?.Invoke(progressEvent);
         if (kind == FastLoadProgressEventKind.StageStarted && !StageTimers.ContainsKey(stage))
             StageTimers[stage] = Stopwatch.StartNew();
         if (kind == FastLoadProgressEventKind.StageCompleted && StageTimers.TryGetValue(stage, out Stopwatch timer))
@@ -163,7 +185,11 @@ internal static class FastGameLoadRuntime
         _ = SliceExpired;
         milliseconds = FrameBudget.Elapsed;
         if (milliseconds > _maximumMainThreadSliceMs)
+        {
             _maximumMainThreadSliceMs = milliseconds;
+            if (milliseconds > 8)
+                PerformanceRuntime.Logger.LogInfo($"Fast load peak slice: {milliseconds:F2} ms; active work: {_label}.");
+        }
     }
 
     public static void OnOptionsChanged()
@@ -191,6 +217,7 @@ internal static class FastGameLoadRuntime
         SkipIntroLatch.Reset();
         FastProgressionLoader.Shutdown();
         _forceVanillaGameLoader = false;
+        Handoff.Reset();
         ModuleAvailable = false;
     }
 
@@ -238,7 +265,7 @@ internal static class FastGameLoadRuntime
             manager.velocityStringDictionary = new Dictionary<int, string>(17999);
     }
 
-    private static async Task RunGameLoaderAsync(GameLoader loader, CancellationToken token)
+    private static async Task RunGameLoaderAsync(GameLoader? loader, CancellationToken token)
     {
         var timer = Stopwatch.StartNew();
         Task? catalogTask = null;
@@ -246,10 +273,13 @@ internal static class FastGameLoadRuntime
         Task? replayTask = null;
         try
         {
-            ((GameObject)LoadingPanelField!.GetValue(loader)).SetActive(true);
-            ListenField!.SetValue(loader, true);
-            _progressCallback = (UnityAction<float, string>)Delegate.CreateDelegate(
-                typeof(UnityAction<float, string>), loader, LevelLoadingProgressMethod!);
+            if (loader != null)
+            {
+                ((GameObject)LoadingPanelField!.GetValue(loader)).SetActive(true);
+                ListenField!.SetValue(loader, true);
+                _progressCallback = (UnityAction<float, string>)Delegate.CreateDelegate(
+                    typeof(UnityAction<float, string>), loader, LevelLoadingProgressMethod!);
+            }
             FastCatalogLoader.StartAdventurePreparation(LevelManager.Instance, token);
             await MigrateLooseFilesAsync(token);
             catalogTask = LevelManager.Instance.LoadAllLevels(OnCatalogProgress);
@@ -266,12 +296,19 @@ internal static class FastGameLoadRuntime
 
             await ConfigureLauncherRacersAsync(loader, token);
             Progress.Complete();
-            _label = "Loading completed";
+            _label = string.Empty;
 
-            ListenField!.SetValue(loader, false);
+            if (loader != null) ListenField!.SetValue(loader, false);
             SetUi(loader, 1f, _label);
+            // All writes/commits are complete. The expected destination unload must not cancel handoff.
+            _launchSceneHandle = -1;
             if (SkipIntroPolicy.BypassPresentation(SkipIntroForLaunch, true))
-                EnterMenuWithoutIntro();
+                EnterMenuWithoutIntro(loader == null);
+            else if (loader == null)
+            {
+                Handoff.CompleteBootstrap(false);
+                ConsolidatedLoadingView.LoadDestination("IntroScene3");
+            }
             else
                 loader.AnimateTheWhite(true, 0.2f, 0f);
             PerformanceRuntime.Logger.LogInfo(
@@ -303,7 +340,7 @@ internal static class FastGameLoadRuntime
             FastCatalogLoader.ObserveAdventureFailure();
             PerformanceRuntime.Logger.LogWarning(
                 $"Fast game load coordinator failed; restoring vanilla launch: {exception.GetBaseException().Message}");
-            if (loader == null)
+            if (loader == null && _bootstrap == null)
                 return;
             SetUi(loader, Progress.Displayed, "Using standard loader");
             // Cancellation alone does not stop continuations already queued on Unity's context.
@@ -316,7 +353,11 @@ internal static class FastGameLoadRuntime
             FastCosmeticLoader.RestoreForVanilla();
             FastProgressionLoader.RestoreVanilla();
             _forceVanillaGameLoader = true;
-            BeginLoadingMethod!.Invoke(loader, null);
+            Handoff.Reset();
+            Rows.Reset();
+            ConsolidatedLoadingView.Release();
+            if (loader != null) BeginLoadingMethod!.Invoke(loader, null);
+            else SceneManager.LoadSceneAsync("IntroScene3");
         }
         finally
         {
@@ -327,6 +368,7 @@ internal static class FastGameLoadRuntime
                 _running = false;
                 _progressCallback = null;
                 _activeLoader = null;
+                _bootstrap = null;
             }
         }
     }
@@ -382,7 +424,7 @@ internal static class FastGameLoadRuntime
             }
             Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.StartupData,
                 FastLoadProgressTracker.ScaleSegment(0, 100, index + 1, operations.Count), 1000,
-                FastLoadProgressTracker.FormatCount("Migrating loose levels and backups", index + 1, operations.Count));
+                FastLoadProgressTracker.FormatCount("Migration", index + 1, operations.Count));
             if (FastGameLoadRuntime.SliceExpired)
             {
                 ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
@@ -530,7 +572,7 @@ internal static class FastGameLoadRuntime
             int complete = Volatile.Read(ref parsedCount);
             Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.Replays,
                 FastLoadProgressTracker.ScaleSegment(200, 350, complete, legacy.Length), 1000,
-                FastLoadProgressTracker.FormatCount("Reading legacy replays", complete, legacy.Length));
+                FastLoadProgressTracker.FormatCount("Replays", complete, legacy.Length));
             await NextFrame();
         }
         List<LegacyReplayData> parsedReplays = await parseTask;
@@ -560,7 +602,7 @@ internal static class FastGameLoadRuntime
             Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.Replays,
                 FastLoadProgressTracker.ScaleSegment(350, 450, index + 1, parsedReplays.Count), 1000,
                 FastLoadProgressTracker.FormatCount(
-                    "Merging legacy replays", index + 1, parsedReplays.Count));
+                    "Replays", index + 1, parsedReplays.Count));
             if (SliceExpired)
             {
                 ObserveMainThreadSlice(mergeSlice.Elapsed.TotalMilliseconds);
@@ -585,12 +627,13 @@ internal static class FastGameLoadRuntime
             legacy.Length == 0 ? "Replay index ready — no legacy replays" : "Replay migration complete");
     }
 
-    private static async Task ConfigureLauncherRacersAsync(GameLoader loader, CancellationToken token)
+    private static async Task ConfigureLauncherRacersAsync(GameLoader? loader, CancellationToken token, bool applyAdventure = true)
     {
         Report(FastLoadProgressEventKind.StageStarted, FastLoadStage.Finalization, 650, 1000,
-            "Configuring launcher racers");
-        PlayerManager.Instance.adventureCosmetics.IDsToCosmetics(ProgressionManager.Instance.GetAdventureCosmetics());
-        int count = Math.Min(loader.launcherCars.Count, loader.launcherCharacters.Count);
+            loader == null ? "Preparing menu data" : "Configuring launcher racers");
+        if (applyAdventure)
+            PlayerManager.Instance.adventureCosmetics.IDsToCosmetics(ProgressionManager.Instance.GetAdventureCosmetics());
+        int count = loader == null ? 0 : Math.Min(loader.launcherCars.Count, loader.launcherCharacters.Count);
         for (int index = 0; index < count; index++)
         {
             token.ThrowIfCancellationRequested();
@@ -605,7 +648,7 @@ internal static class FastGameLoadRuntime
                 .ElementAt(UnityEngine.Random.Range(0, CosmeticWardrobe.Instance.unlockedGlasses.Count)).Value;
             cosmetics.zeepkist = (Object_Soapbox)CosmeticWardrobe.Instance.unlockedZeepkist
                 .ElementAt(UnityEngine.Random.Range(0, CosmeticWardrobe.Instance.unlockedZeepkist.Count)).Value;
-            loader.launcherCars[index].DoCarSetup(cosmetics, true, false, false);
+            loader!.launcherCars[index].DoCarSetup(cosmetics, true, false, false);
             loader.launcherCharacters[index].DoCharacterSetup(cosmetics);
             Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.Finalization,
                 FastLoadProgressTracker.ScaleSegment(650, 1000, index + 1, count), 1000,
@@ -613,22 +656,65 @@ internal static class FastGameLoadRuntime
             if (SliceExpired) await NextFrame();
         }
         Report(FastLoadProgressEventKind.StageCompleted, FastLoadStage.Finalization, 1000, 1000,
-            "Launcher racers ready");
+            loader == null ? "Menu data ready" : "Launcher racers ready");
     }
 
-    private static void EnterMenuWithoutIntro()
+    private static async Task ResumePresentationAsync(GameLoader loader)
     {
-        // PressAnyKeyToStartGame.Awake has already assigned controllers in the loading scene.
+        _launchSceneHandle = loader.gameObject.scene.handle;
+        CancellationToken token = LaunchToken;
+        try
+        {
+            // Catalog/progression/replay/cosmetic registration already completed in IntroScene2.
+            await ConfigureLauncherRacersAsync(loader, token, false);
+            token.ThrowIfCancellationRequested();
+            SetUi(loader, 1, string.Empty);
+            loader.AnimateTheWhite(true, .2f, 0);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            PerformanceRuntime.Logger.LogWarning($"Intro presentation setup failed: {exception.Message}; entering menu.");
+            EnterMenuWithoutIntro(false);
+        }
+        finally
+        {
+            if (loader != null && _launchSceneHandle == loader.gameObject.scene.handle)
+                _launchSceneHandle = -1;
+        }
+    }
+
+    private static void EnterMenuWithoutIntro(bool initializeInput)
+    {
+        if (initializeInput)
+        {
+            // Preserve PressAnyKeyToStartGame.Awake when its scene is intentionally never loaded.
+            Rewired.ReInput.configuration.autoAssignJoysticks = false;
+            var player = Rewired.ReInput.players.GetPlayer(0);
+            player.isPlaying = true;
+            for (int i = 1; i <= 4; i++) Rewired.ReInput.players.GetPlayer(i).isPlaying = false;
+            foreach (Rewired.Controller controller in Rewired.ReInput.controllers.Controllers)
+            {
+                player.controllers.AddController(controller, true);
+                Rewired.ReInput.players.GetSystemPlayer().controllers.AddController(controller, false);
+            }
+        }
         var manager = PlayerManager.Instance;
         bool joiningFriend = manager != null && manager.photoZeepkist != null &&
                              manager.photoZeepkist.AreJoiningAFriend();
-        if (SceneManager.LoadSceneAsync(SkipIntroPolicy.Destination(joiningFriend)) == null)
+        if (ConsolidatedLoadingView.Ready)
+            ConsolidatedLoadingView.LoadDestination(SkipIntroPolicy.Destination(joiningFriend));
+        else if (SceneManager.LoadSceneAsync(SkipIntroPolicy.Destination(joiningFriend)) == null)
             throw new InvalidOperationException("Menu scene load returned no operation.");
     }
 
-    private static void SetUi(GameLoader loader, float progress, string label)
+    private static void SetUi(GameLoader? loader, float progress, string label)
     {
-        label = FastLoadText.Format(label);
+        if (loader == null)
+        {
+            ConsolidatedLoadingView.Show(.25f + .70f * progress, label);
+            return;
+        }
         var slider = (Slider)SliderField!.GetValue(loader);
         var status = (TMP_Text)StatusField!.GetValue(loader);
         slider.value = progress;
@@ -643,6 +729,10 @@ internal static class FastGameLoadRuntime
         _launchCancellation?.Dispose();
         _launchCancellation = null;
         _activeLoader = null;
+        _bootstrap = null;
+        Handoff.Reset();
+        Rows.Reset();
+        ConsolidatedLoadingView.Release();
         _progressCallback = null;
         _running = false;
         _launchSceneHandle = -1;

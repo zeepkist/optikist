@@ -211,7 +211,7 @@ internal static class FastProgressionLoader
                     FastLoadStage.Progression,
                     FastLoadProgressTracker.ScaleSegment(120, 180, completed, total),
                     1000,
-                    FastLoadProgressTracker.FormatCount("Applying progression unlocks", completed, total));
+                    FastLoadProgressTracker.FormatCount("Unlocks", completed, total));
                 if (!FastGameLoadRuntime.SliceExpired)
                     continue;
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
