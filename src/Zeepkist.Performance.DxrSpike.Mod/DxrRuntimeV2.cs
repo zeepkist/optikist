@@ -425,9 +425,10 @@ internal static class DxrRuntimeV2
 
     private static void CaptureRenderedCameraState(Camera camera)
     {
-        Transform cameraTransform = camera.transform;
-        Vector3 viewOrigin = cameraTransform.position;
-        Matrix4x4 cameraToWorld = Matrix4x4.TRS(viewOrigin, cameraTransform.rotation, Vector3.one);
+        // Unity projection uses camera-space -Z, unlike Transform's local +Z.
+        // Use the rendering camera's inverse view, including any custom view matrix.
+        Matrix4x4 cameraToWorld = camera.cameraToWorldMatrix;
+        Vector3 viewOrigin = cameraToWorld.MultiplyPoint(Vector3.zero);
 
         int cameraId = camera.GetInstanceID();
         if (_hasRenderedCameraState && _renderedCameraId == cameraId && _options != null &&

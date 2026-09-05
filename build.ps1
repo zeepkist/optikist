@@ -1,10 +1,12 @@
 param(
     [string]$ZeepkistPath,
-    [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe'
+    [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe',
+    [switch]$ValidateGpu
 )
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+. (Join-Path $root 'build-common.ps1')
 $solution = Join-Path $root 'Zeepkist.Performance.Mod.sln'
 $plugin = Join-Path $root 'src\Zeepkist.Performance.Mod\Zeepkist.Performance.Mod.csproj'
 $unityProject = Join-Path $root 'experiments\OcclusionAssets'
@@ -14,6 +16,7 @@ $artifactOutput = Join-Path $root 'artifacts\performance-mod'
 $bundleName = 'zeepkist.performance.occlusion'
 $bundle = Join-Path $bundleOutput $bundleName
 $requiredUnityVersion = '2021.3.10f1'
+$graphicsArguments = if ($ValidateGpu) { '-force-d3d12' } else { '-nographics' }
 $dotnetCommand = Get-Command dotnet.exe -ErrorAction SilentlyContinue
 $dotnet = if ($dotnetCommand) {
     $dotnetCommand.Source
@@ -27,19 +30,7 @@ if (-not (Test-Path $UnityPath)) {
     throw "Unity 2021.3.10f1 editor was not found: $UnityPath"
 }
 
-function Invoke-DotNet {
-    param([string[]]$Arguments)
-
-    $process = Start-Process `
-        -FilePath $dotnet `
-        -ArgumentList $Arguments `
-        -NoNewWindow `
-        -Wait `
-        -PassThru
-    if ($process.ExitCode -ne 0) { exit $process.ExitCode }
-}
-
-Invoke-DotNet @('test', $solution, '--configuration', 'Release')
+Invoke-ModDotNet $dotnet @('test', $solution, '--configuration', 'Release')
 
 New-Item -ItemType Directory -Force -Path $bundleOutput | Out-Null
 Remove-Item -Force -ErrorAction SilentlyContinue $bundle
@@ -48,34 +39,41 @@ $unityProcess = Start-Process `
     -FilePath $UnityPath `
     -ArgumentList @(
         '-batchmode',
-        '-nographics',
+        $graphicsArguments,
         '-quit',
-        '-projectPath', $unityProject,
+        '-projectPath', "`"$unityProject`"",
         '-executeMethod', 'OcclusionAssetBundleBuilder.BuildFromCommandLine',
-        '-occlusionOutput', $bundleOutput,
-        '-logFile', $unityLog
+        '-occlusionOutput', "`"$bundleOutput`"",
+        '-logFile', "`"$unityLog`""
     ) `
     -NoNewWindow `
     -PassThru
+# Wait for the editor, not its persistent compiler-server descendants.
 $unityProcess.WaitForExit()
 if ($unityProcess.ExitCode -ne 0) {
-    Get-Content $unityLog -Tail 200
-    exit $unityProcess.ExitCode
+    if (Test-Path -LiteralPath $unityLog) { Get-Content -LiteralPath $unityLog -Tail 200 }
+    throw "Unity exited with code $($unityProcess.ExitCode). Expected build log: $unityLog"
+}
+if (-not (Test-Path -LiteralPath $unityLog -PathType Leaf)) {
+    throw "Unity exited without creating build log: $unityLog"
 }
 if (Select-String -Path $unityLog -SimpleMatch 'Unity has not been activated with a valid License') {
     Get-Content $unityLog -Tail 200
     throw 'Unity batch build has no valid license.'
 }
-if (Select-String -Path $unityLog -SimpleMatch 'Shader error') {
+if (Select-String -Path $unityLog -SimpleMatch -Pattern 'Shader error', 'is disabled in the build') {
     Get-Content $unityLog -Tail 200
-    throw 'Unity reported a shader compile error.'
+    throw 'Unity reported a shader compile error or disabled required module.'
 }
 if (-not (Select-String -Path $unityLog -SimpleMatch 'Occlusion AssetBundle built:')) {
     Get-Content $unityLog -Tail 200
     throw 'Unity exited without executing occlusion AssetBundle builder.'
 }
 
-Invoke-DotNet @('build', $plugin, '--configuration', 'Release', '--no-restore')
+if (-not (Select-String -Path $unityLog -SimpleMatch 'Occlusion AssetBundle validated:')) {
+    throw 'Occlusion AssetBundle did not pass typed load validation.'
+}
+Invoke-ModDotNet $dotnet @('build', $plugin, '--configuration', 'Release', '--no-restore')
 
 $artifact = Join-Path $root 'src\Zeepkist.Performance.Mod\bin\Release\net472\ZeepCentraal.ZeepkistPerformance.dll'
 if (-not (Test-Path $bundle)) {
@@ -92,9 +90,5 @@ Copy-Item -Force $bundle $artifactOutput
 Write-Host "Built performance mod artifacts in $artifactOutput"
 
 if ($ZeepkistPath) {
-    $destination = Join-Path $ZeepkistPath 'BepInEx\plugins\ZeepCentraalPerformance'
-    New-Item -ItemType Directory -Force -Path $destination | Out-Null
-    Copy-Item -Force $artifact $destination
-    Copy-Item -Force $bundle $destination
-    Write-Host "Installed to $destination"
+    Install-ModArtifacts $ZeepkistPath @($artifact, $bundle)
 }

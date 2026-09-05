@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <Compile Include="..\Zeepkist.Performance.DxrSpike.Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <Compile Include="..\Zeepkist.Performance.Core\BundleFileIdentity.cs" Link="Core\BundleFileIdentity.cs" />
     <PackageReference Include="BepInEx.Analyzers" Version="1.0.8" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
     <PackageReference Include="HarmonyX" Version="2.7.0" PrivateAssets="all" />

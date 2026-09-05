@@ -463,6 +463,7 @@ internal static class DynamicOcclusionRuntime
             try
             {
                 _assets = DynamicOcclusionAssets.Load();
+                _logger?.LogInfo("Occlusion AssetBundle loaded; CopyDepth, ReduceMaxDepth and TestBounds kernels ready.");
             }
             catch (Exception exception)
             {
@@ -1187,9 +1188,11 @@ internal sealed class DynamicOcclusionAssets : IDisposable
                 $"occlusion AssetBundle targets Unity {bundleUnityVersion}, but Zeepkist runs " +
                 $"Unity {Application.unityVersion}; rebuild it with the exact game runtime version.");
         }
+        string identity = BundleFileIdentity.Describe(path);
+        UnityEngine.Debug.Log($"Optikist loading AssetBundle: {identity}; Unity={Application.unityVersion}; GPU={SystemInfo.graphicsDeviceType}");
         AssetBundle bundle = AssetBundle.LoadFromFile(path);
         if (bundle == null)
-            throw new InvalidOperationException($"Unity could not load occlusion AssetBundle: {path}");
+            throw new InvalidOperationException($"Unity could not load occlusion AssetBundle: {identity}; Unity={Application.unityVersion}; GPU={SystemInfo.graphicsDeviceType}");
         try
         {
             ComputeShader[] shaders = bundle.LoadAllAssets<ComputeShader>();
@@ -1214,7 +1217,9 @@ internal sealed class DynamicOcclusionAssets : IDisposable
 
     public void Dispose()
     {
-        _bundle?.Unload(true);
+        // Unity may destroy the native object before plugin OnDestroy runs.
+        if (_bundle != null)
+            _bundle.Unload(true);
         _bundle = null;
         Shader = null!;
     }

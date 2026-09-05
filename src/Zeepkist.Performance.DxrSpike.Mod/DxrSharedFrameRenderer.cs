@@ -135,7 +135,8 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _camera = camera;
         _addedDepthMode = (camera.depthTextureMode & DepthTextureMode.Depth) == 0;
         camera.depthTextureMode |= DepthTextureMode.Depth;
-        camera.AddCommandBuffer(CameraEvent.AfterGBuffer, _preLighting);
+        // Deferred depth is resolved AFTER AfterGBuffer; consume it before lighting.
+        camera.AddCommandBuffer(CameraEvent.BeforeLighting, _preLighting);
         camera.AddCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, _composite);
     }
 
@@ -180,16 +181,13 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _lastSkyInstanceId = skyInstanceId;
             _hasLightStateHash = true;
         }
-        bool renderIntoTexture = DxrCameraFramePolicy.RendersIntoTexture(
-            camera.targetTexture != null,
-            camera.forceIntoRenderTexture);
-        Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(camera.projectionMatrix, renderIntoTexture);
+        // Sampled Unity depth/G-buffer UVs use camera viewport coordinates. Do not
+        // apply the render-target projection flip again during reconstruction.
+        Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(camera.projectionMatrix, false);
         Matrix4x4 cameraInverseProjection = gpuProjection.inverse;
-        float projectionFlip = renderIntoTexture ? -1f : 1f;
+        float projectionFlip = -1f; // Shader multiplies clip Y by -projectionFlip: identity.
         Matrix4x4 currentViewProjection = gpuProjection * cameraToWorld.inverse;
-        Vector4 currentUvToClip = renderIntoTexture
-            ? new Vector4(2f, 2f, -1f, -1f)
-            : new Vector4(2f, -2f, -1f, 1f);
+        Vector4 currentUvToClip = new Vector4(2f, 2f, -1f, -1f);
         _currentClipToUv = new Vector4(
             1f / currentUvToClip.x,
             1f / currentUvToClip.y,
@@ -332,7 +330,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _preLighting.BeginSample("ZeepCentraal DXR Shadow Dispatch");
             SetCommonRayParameters(
                 _preLighting, accelerationStructure, cameraPosition, cameraToWorld,
-                cameraInverseProjection, projectionFlip, sourceWidth, sourceHeight);
+                cameraInverseProjection, projectionFlip, sourceWidth, sourceHeight, skyCubemap);
             SetLightRayParameters(_preLighting, lights);
             _preLighting.SetRayTracingTextureParam(_rayTracingShader, "_ShadowSunOutput", outputSun);
             _preLighting.SetRayTracingTextureParam(_rayTracingShader, "_ShadowLocalOutput", outputLocal);
@@ -381,11 +379,9 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _preLighting.CopyTexture(previousDistance, currentDistance);
         SetCommonRayParameters(
             _preLighting, accelerationStructure, cameraPosition, cameraToWorld,
-            cameraInverseProjection, projectionFlip, sourceWidth, sourceHeight);
+            cameraInverseProjection, projectionFlip, sourceWidth, sourceHeight, skyCubemap);
         SetLightRayParameters(_preLighting, lights);
         SetDdgiRayParameters(_preLighting, options, batch);
-        _preLighting.SetRayTracingTextureParam(
-            _rayTracingShader, "_SkyCubemap", skyCubemap ?? _fallbackSky);
         _preLighting.SetRayTracingFloatParam(_rayTracingShader, "_MaxRayDistance", options.GiMaxRayDistance);
         _preLighting.SetRayTracingBufferParam(_rayTracingShader, "_DxrGiRayBuffer", _giRayBuffer);
         _preLighting.DispatchRays(
@@ -424,7 +420,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _composite.Clear();
         SetCommonRayParameters(
             _composite, accelerationStructure, cameraPosition, cameraToWorld,
-            cameraInverseProjection, projectionFlip, sourceWidth, sourceHeight);
+            cameraInverseProjection, projectionFlip, sourceWidth, sourceHeight, skyCubemap);
         SetLightRayParameters(_composite, lights);
 
         if (options.EnableReflections && _reflection != null && _reflectionMetadata != null)
@@ -432,7 +428,6 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _composite.BeginSample("ZeepCentraal DXR Reflection Dispatch");
             _composite.SetRayTracingTextureParam(_rayTracingShader, "_Output", _reflection);
             _composite.SetRayTracingTextureParam(_rayTracingShader, "_OutputMetadata", _reflectionMetadata);
-            _composite.SetRayTracingTextureParam(_rayTracingShader, "_SkyCubemap", skyCubemap ?? _fallbackSky);
             _composite.SetRayTracingFloatParam(_rayTracingShader, "_MaxRayDistance", options.MaxRayDistance);
             _composite.SetRayTracingFloatParam(_rayTracingShader, "_SmoothnessThreshold", options.SmoothnessThreshold);
             _composite.SetRayTracingIntParam(_rayTracingShader, "_FrameIndex", _frameIndex);
@@ -453,6 +448,11 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _volumeRaw != null && _volumeRawDepth != null && _volumeDiagnostics != null)
         {
             _composite.BeginSample("ZeepCentraal DXR Volumetric Dispatch");
+            // Bind this dispatch independently of whether reflections ran first.
+            SetCommonRayParameters(
+                _composite, accelerationStructure, cameraPosition, cameraToWorld,
+                cameraInverseProjection, projectionFlip, sourceWidth, sourceHeight, skyCubemap);
+            SetLightRayParameters(_composite, lights);
             _composite.SetRayTracingTextureParam(_rayTracingShader, "_VolumeOutput", _volumeRaw);
             _composite.SetRayTracingTextureParam(_rayTracingShader, "_VolumeDepthOutput", _volumeRawDepth);
             _composite.SetRayTracingTextureParam(_rayTracingShader, "_VolumeDiagnosticsOutput", _volumeDiagnostics);
@@ -540,10 +540,14 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         Matrix4x4 cameraInverseProjection,
         float projectionFlip,
         int sourceWidth,
-        int sourceHeight)
+        int sourceHeight,
+        Cubemap? skyCubemap)
     {
         command.SetRayTracingShaderPass(_rayTracingShader, CapturePass);
         command.SetRayTracingAccelerationStructure(_rayTracingShader, "_AccelerationStructure", accelerationStructure);
+        // Miss shaders share the sky binding, including shadow/volume ray generations.
+        command.SetRayTracingTextureParam(
+            _rayTracingShader, "_SkyCubemap", skyCubemap != null ? skyCubemap : _fallbackSky);
         command.SetRayTracingVectorParam(
             _rayTracingShader,
             "_DxrCameraOrigin",
@@ -555,7 +559,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         command.SetRayTracingTextureParam(
             _rayTracingShader,
             "_CameraDepthTexture",
-            new RenderTargetIdentifier(BuiltinRenderTextureType.Depth));
+            new RenderTargetIdentifier(BuiltinRenderTextureType.ResolvedDepth));
         command.SetRayTracingTextureParam(
             _rayTracingShader,
             "_CameraGBufferTexture0",
@@ -1012,7 +1016,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         Suspend();
         if (_camera != null)
         {
-            _camera.RemoveCommandBuffer(CameraEvent.AfterGBuffer, _preLighting);
+            _camera.RemoveCommandBuffer(CameraEvent.BeforeLighting, _preLighting);
             _camera.RemoveCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, _composite);
             if (_addedDepthMode)
                 _camera.depthTextureMode &= ~DepthTextureMode.Depth;

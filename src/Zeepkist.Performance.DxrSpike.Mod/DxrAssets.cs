@@ -27,9 +27,11 @@ internal sealed class DxrAssets : IDisposable
         if (!File.Exists(path))
             throw new FileNotFoundException($"DXR AssetBundle is missing: {path}", path);
 
+        string identity = BundleFileIdentity.Describe(path);
+        Debug.Log($"Raykist loading AssetBundle: {identity}; Unity={Application.unityVersion}; GPU={SystemInfo.graphicsDeviceType}");
         AssetBundle bundle = AssetBundle.LoadFromFile(path);
         if (bundle == null)
-            throw new InvalidOperationException($"Unity could not load DXR AssetBundle: {path}");
+            throw new InvalidOperationException($"Unity could not load DXR AssetBundle: {identity}; Unity={Application.unityVersion}; GPU={SystemInfo.graphicsDeviceType}");
 
         try
         {
@@ -55,7 +57,9 @@ internal sealed class DxrAssets : IDisposable
 
     public void Dispose()
     {
-        _bundle?.Unload(true);
+        // Unity may destroy the native object before plugin OnDestroy runs.
+        if (_bundle != null)
+            _bundle.Unload(true);
         _bundle = null;
         RayTracingShader = null!;
         CaptureShader = null!;

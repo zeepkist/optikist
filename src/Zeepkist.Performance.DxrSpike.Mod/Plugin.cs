@@ -217,9 +217,11 @@ internal static class DxrHxLifecyclePatches
                      typeof(HxVolumetricImageEffectOpaque),
                  })
         {
-            MethodBase? enabled = AccessTools.Method(type, "OnEnable");
-            MethodBase? disabled = AccessTools.Method(type, "OnDisable");
-            MethodBase? destroyed = AccessTools.Method(type, "OnDestroy");
+            // Image-effect variants do not all implement these optional callbacks.
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            MethodBase? enabled = type.GetMethod("OnEnable", flags, null, System.Type.EmptyTypes, null);
+            MethodBase? disabled = type.GetMethod("OnDisable", flags, null, System.Type.EmptyTypes, null);
+            MethodBase? destroyed = type.GetMethod("OnDestroy", flags, null, System.Type.EmptyTypes, null);
             if (enabled != null)
                 yield return enabled;
             if (disabled != null)

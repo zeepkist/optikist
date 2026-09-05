@@ -369,6 +369,8 @@ internal sealed class DxrSceneGeometry : IDisposable
         _stage = BuildStage.Ready;
         if (_options?.DiagnosticLogging == true)
         {
+            // GetSize can crash natively during Unity 2021.3 RTAS rebuilds.
+            // Diagnostic logging must not query GPU allocation state here.
             _logger.LogInfo(
                 $"DXR acceleration structure ready: {_proxies.Count} renderers " +
                 $"({_selectedStaticTriangles:N0} static + {_selectedDynamicTriangles:N0} dynamic triangles, " +
@@ -376,7 +378,6 @@ internal sealed class DxrSceneGeometry : IDisposable
                 $"racer renderers={_racerCandidates.Count}, rejected materials={_rejectedMaterials}, " +
                 $"active proxies={CountActiveProxies()}, " +
                 $"center=({BuildCenter.x:F2}, {BuildCenter.y:F2}, {BuildCenter.z:F2}), " +
-                $"{_accelerationStructure.GetSize() / (1024d * 1024d):F1} MiB, " +
                 $"{stopwatch.Elapsed.TotalMilliseconds:F1} ms build.");
         }
     }

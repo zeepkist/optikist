@@ -1,0 +1,54 @@
+function Invoke-ModDotNet {
+    param([string]$Executable, [string[]]$Arguments)
+    $quoted = $Arguments | ForEach-Object { '"' + $_ + '"' }
+    $process = Start-Process -FilePath $Executable -ArgumentList $quoted -NoNewWindow -PassThru
+    # Compiler servers can outlive the build; only wait for dotnet itself.
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) { throw "dotnet exited with code $($process.ExitCode)." }
+}
+
+function Install-ModArtifacts {
+    param([string]$GamePath, [string[]]$Files)
+    if (Get-Process Zeepkist -ErrorAction SilentlyContinue) {
+        throw 'Close Zeepkist before installing DLL/AssetBundle pairs.'
+    }
+    $destination = Join-Path $GamePath 'BepInEx\plugins'
+    if (-not (Test-Path -LiteralPath $destination -PathType Container)) {
+        throw "BepInEx plugin directory does not exist: $destination"
+    }
+    foreach ($file in $Files) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Artifact missing: $file" }
+        $name = Split-Path $file -Leaf
+        $duplicates = Get-ChildItem -LiteralPath $destination -Recurse -File -Filter $name |
+            Where-Object { $_.DirectoryName -ne $destination }
+        if ($duplicates) { throw "Duplicate $name found: $($duplicates.FullName -join ', '). Move old copies out of plugins first." }
+    }
+    $backup = Join-Path $GamePath ("BepInEx\backups\performance-" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $backup | Out-Null
+    foreach ($file in $Files) {
+        $target = Join-Path $destination (Split-Path $file -Leaf)
+        if (Test-Path -LiteralPath $target) { Copy-Item -LiteralPath $target -Destination $backup }
+    }
+    try {
+        foreach ($file in $Files) {
+            $target = Join-Path $destination (Split-Path $file -Leaf)
+            Copy-Item -LiteralPath $file -Destination $target -Force
+            if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath $target).Hash) {
+                throw "Installed file hash mismatch: $target"
+            }
+        }
+    } catch {
+        foreach ($file in $Files) {
+            $name = Split-Path $file -Leaf
+            $previous = Join-Path $backup $name
+            $target = Join-Path $destination $name
+            if (Test-Path -LiteralPath $previous) {
+                Copy-Item -LiteralPath $previous -Destination $target -Force
+            } elseif (Test-Path -LiteralPath $target) {
+                Remove-Item -LiteralPath $target
+            }
+        }
+        throw
+    }
+    Write-Host "Installed and hash-verified in $destination. Previous files: $backup"
+}

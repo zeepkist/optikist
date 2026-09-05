@@ -136,10 +136,13 @@ zeepkist.performance.occlusion
 Manual installation: copy both files into:
 
 ```text
-<Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\
+<Zeepkist>\BepInEx\plugins\
 ```
 
 Do not copy `ZeepSDK.dll` from build output. Install ZeepSDK separately through normal mod tooling.
+Both build scripts install directly into `plugins`, reject duplicate copies in child directories,
+and require Zeepkist to be closed. Existing DLL/bundle pairs are backed up under
+`BepInEx\backups\performance-<id>` before replacement; installed SHA-256 hashes are verified.
 Missing/incompatible occlusion bundle disables only experimental dynamic occlusion module.
 Bundle compatibility is checked before Unity's native loader is called. Failed loads remain disabled
 until settings change, preventing per-frame native error stacks and frame-rate collapse.
@@ -167,6 +170,22 @@ Build with installed Unity 2021.3.10f1 and Windows .NET 8 SDK:
 ```powershell
 ./build-dxr-spike.ps1
 ```
+
+Both Unity projects must retain `com.unity.modules.assetbundle` in `Packages/manifest.json`.
+Without it, Unity writes shader data but omits the native AssetBundle object, producing the
+misleading “not compatible with this newer version of the Unity runtime” error even with an
+exact editor/runtime version match. Build scripts reject disabled-module warnings and require
+successful typed loads of all expected assets before publishing artifacts.
+
+Add `-ValidateGpu` to either build command for Direct3D12 shader/kernel support validation.
+Default headless builds validate typed asset loading only: a null graphics device cannot resolve
+platform kernels. GPU support validation is not a render/dispatch correctness test.
+
+For live validation, inspect
+`C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Player.log`.
+Load a level and check both bundle success messages, then exercise occlusion, reflections,
+shadows, volumetrics and opt-in DDGI across scene changes. Preserve the previous log before
+relaunching; native D3D12 launch crashes require separate isolation from bundle loading.
 
 Artifacts are written to `artifacts\dxr-spike`:
 
@@ -263,14 +282,15 @@ levels/scenes.
 Delete:
 
 ```text
-<Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\ZeepCentraal.ZeepkistPerformance.dll
-<Zeepkist>\BepInEx\plugins\ZeepCentraalPerformance\zeepkist.performance.occlusion
+<Zeepkist>\BepInEx\plugins\ZeepCentraal.ZeepkistPerformance.dll
+<Zeepkist>\BepInEx\plugins\zeepkist.performance.occlusion
 ```
 
-If installed, remove experimental spike directory separately:
+If installed, remove experimental spike files separately:
 
 ```text
-<Zeepkist>\BepInEx\plugins\ZeepCentraalPerformanceDxrSpike\
+<Zeepkist>\BepInEx\plugins\ZeepCentraal.ZeepkistPerformance.DxrSpike.dll
+<Zeepkist>\BepInEx\plugins\zeepkist.performance.dxr
 ```
 
 Optionally delete BepInEx config and metadata cache files. No game files are modified.

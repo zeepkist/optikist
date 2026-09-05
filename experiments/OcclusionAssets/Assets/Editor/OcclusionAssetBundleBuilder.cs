@@ -42,7 +42,38 @@ public static class OcclusionAssetBundleBuilder
         string manifestPath = bundlePath + ".manifest";
         if (!File.Exists(manifestPath) || !File.ReadAllText(manifestPath).Contains("Assets/DynamicOcclusion.compute"))
             throw new InvalidOperationException("Generated occlusion bundle manifest is missing compute shader.");
+        ValidateBundle(bundlePath);
         Debug.Log($"Occlusion AssetBundle built: {bundlePath}");
+    }
+
+    public static void ValidateFromCommandLine()
+    {
+        ValidateBundle(Path.Combine(GetArgument("-occlusionOutput"), BundleName));
+    }
+
+    private static void ValidateBundle(string path)
+    {
+        AssetBundle bundle = AssetBundle.LoadFromFile(path);
+        if (bundle == null)
+            throw new InvalidOperationException($"Occlusion bundle failed load validation: {path}");
+        try
+        {
+            ComputeShader shader = bundle.LoadAsset<ComputeShader>("Assets/DynamicOcclusion.compute");
+            if (shader == null)
+                throw new InvalidOperationException("Occlusion compute shader failed typed load validation.");
+            foreach (string name in new[] { "CopyDepth", "ReduceMaxDepth", "TestBounds" })
+            {
+                // Null graphics devices cannot resolve GPU platform kernels.
+                if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                    continue;
+                if (!shader.HasKernel(name))
+                    throw new InvalidOperationException($"Missing occlusion kernel: {name}");
+                if (!shader.IsSupported(shader.FindKernel(name)))
+                    throw new InvalidOperationException($"Unsupported occlusion kernel: {name}");
+            }
+            Debug.Log($"Occlusion AssetBundle validated: {path}; Unity={Application.unityVersion}; GPU={SystemInfo.graphicsDeviceType}");
+        }
+        finally { bundle.Unload(true); }
     }
 
     private static string GetArgument(string name)
