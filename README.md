@@ -23,6 +23,13 @@ construction. Settings-panel failures are logged without blocking runtime patche
   staged progress, 4 ms main-thread slices, one bounded sequential disk/parser worker, and
   transactional catalog commit. It covers folder migration, progression, replay conversion, cosmetics,
   adventure levels, local levels, Workshop metadata, sorting, cache persistence, and launcher cars.
+- Boot scene loading uses High priority and overlaps audio readiness; activation waits for audio and
+  Steam initialization. Previous loading priority restores after the transition. Adventure resources
+  load asynchronously with eight items in flight; full JSON parsing shares at most two workers with
+  catalog scanning. Progression, replay preparation, and catalog work overlap, while Unity work shares
+  one 4 ms frame budget. Progress tracks concurrent work independently; loading labels remain one line
+  and at most 26 Unicode text elements including compact counters. Menu entry does not wait for the
+  progress animation to catch up. Loading-screen animation can be less smooth at High priority.
 - Persistent schema-v2 local and Workshop metadata cache, invalidated by level/index/Workshop
   fingerprints and game assembly MVID. Schema-v1 level entries migrate after next successful load.
 - Workshop detail requests use batches of at most 50 with no more than two requests in flight and a

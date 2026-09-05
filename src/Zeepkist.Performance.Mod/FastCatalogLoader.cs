@@ -88,6 +88,8 @@ internal static class FastCatalogLoader
         CancellationToken token)
     {
         var totalTimer = Stopwatch.StartNew();
+        using var catalogCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        token = catalogCancellation.Token;
         MetadataCache cache = await LoadingRuntime.GetCacheAsync();
         token.ThrowIfCancellationRequested();
 
@@ -109,6 +111,8 @@ internal static class FastCatalogLoader
         var scan = new ScanState();
         var workshopDiscoveryReady = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
+        using CancellationTokenRegistration discoveryCancellation = token.Register(
+            () => workshopDiscoveryReady.TrySetCanceled());
         Task<ScanResult> scanTask = Task.Run(
             () => ScanFiles(
                 localRoot, workshopItems, cache, scan, workshopDiscoveryReady, token),
@@ -122,20 +126,28 @@ internal static class FastCatalogLoader
         Task<SteamQueryResult> steamTask = QueryMissingWorkshopItemsAsync(
             workshopItems, workshopDiscoveryReady.Task, token);
 
-        AdventureCatalog adventureCatalog = await BuildAdventureCatalogAsync(manager, token);
+        AdventureCatalog adventureCatalog;
+        try { adventureCatalog = await (_adventureTask ?? BuildAdventureCatalogAsync(manager, token)); }
+        catch
+        {
+            catalogCancellation.Cancel();
+            try { await scanTask; } catch { }
+            try { await steamTask; } catch { }
+            throw;
+        }
+        _adventureTask = null;
 
         while (!scanTask.IsCompleted || !steamTask.IsCompleted)
         {
             token.ThrowIfCancellationRequested();
             int total = Math.Max(1, Volatile.Read(ref scan.Total));
             int complete = Math.Min(total, Volatile.Read(ref scan.Completed));
-            FastGameLoadRuntime.Report(
-                FastLoadProgressEventKind.ItemCompleted,
-                FastLoadStage.CatalogAcquisition,
-                complete,
-                total,
-                $"Reading level metadata — {Volatile.Read(ref scan.CacheHits)} cached, " +
-                $"{Volatile.Read(ref scan.CacheMisses)} parsed");
+            if (!scanTask.IsCompleted)
+                FastGameLoadRuntime.Report(FastLoadProgressEventKind.ItemCompleted,
+                    FastLoadStage.CatalogAcquisition, complete, total, FastLoadLabel.Count("Metadata", complete, total));
+            else
+                FastGameLoadRuntime.Report(FastLoadProgressEventKind.ItemCompleted,
+                    FastLoadStage.Steam, 0, 1, _steamWaitLabel);
             await FastGameLoadRuntime.NextFrame();
         }
 
@@ -156,7 +168,7 @@ internal static class FastCatalogLoader
                 metadata.Author = author;
             metadataById[item.Id] = metadata;
             cache.CaptureWorkshop(item.Directory, metadata);
-            if (reconcileSlice.Elapsed.TotalMilliseconds >= 4)
+            if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(reconcileSlice.Elapsed.TotalMilliseconds);
                 await FastGameLoadRuntime.NextFrame();
@@ -218,62 +230,148 @@ internal static class FastCatalogLoader
             $"{queried.BatchCount} Steam batches, {totalTimer.Elapsed.TotalMilliseconds:F0} ms.");
     }
 
+    private static Task<AdventureCatalog>? _adventureTask;
+    internal static void StartAdventurePreparation(LevelManager manager, CancellationToken token)
+        => _adventureTask = BuildAdventureCatalogAsync(manager, token);
+
+    internal static void ObserveAdventureFailure()
+    {
+        Task<AdventureCatalog>? task = _adventureTask;
+        _adventureTask = null;
+        if (task != null)
+            _ = task.ContinueWith(failed => _ = failed.Exception, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+    }
+
     private static async Task<AdventureCatalog> BuildAdventureCatalogAsync(
         LevelManager manager,
         CancellationToken token)
     {
-        FastGameLoadRuntime.Report(
-            FastLoadProgressEventKind.StageStarted,
-            FastLoadStage.StartupData,
-            850,
-            1000,
-            "Registering adventure levels");
+        var timer = Stopwatch.StartNew();
         var collection = (LevelCollectionScriptableObject)AllAdventureLevelsField.GetValue(manager);
-        var directory = new DirectoryOrLevel
-        {
-            dirName = Translate("Menu/AdventureLevels", "Adventure Levels"),
-        };
+        var directory = new DirectoryOrLevel { dirName = Translate("Menu/AdventureLevels", "Adventure Levels") };
         var levels = new Dictionary<string, LevelScriptableObject>(StringComparer.Ordinal);
         var json = new Dictionary<string, v15LevelJSON>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new List<AdventureWork>(8);
         int total = collection.Levels.Count;
-        var slice = Stopwatch.StartNew();
-        for (int index = 0; index < total; index++)
+        int next = 0, committed = 0;
+        FastGameLoadRuntime.Report(FastLoadProgressEventKind.StageStarted,
+            FastLoadStage.Adventure, 0, total, FastLoadLabel.Count("Adventure", 0, total));
+        try
         {
-            token.ThrowIfCancellationRequested();
-            LevelScriptableObject level = collection.Levels[index];
-            if (!levels.ContainsKey(level.UID))
+            while (next < total || pending.Count != 0)
             {
-                directory.contents.Add(new DirectoryOrLevel
+                token.ThrowIfCancellationRequested();
+                while (next < total && pending.Count < 8)
                 {
-                    isLevel = true,
-                    parent = directory,
-                    UID = level.UID,
-                });
-                levels.Add(level.UID, level);
-                if (level.useLevelV15Data)
-                    json[level.UID] = PlayerManager.Instance.loader.GetLevelJSON(level.GetV15LevelData());
-            }
-            FastGameLoadRuntime.Report(
-                FastLoadProgressEventKind.ItemCompleted,
-                FastLoadStage.StartupData,
-                FastLoadProgressTracker.ScaleSegment(850, 1000, index + 1, total),
-                1000,
-                FastLoadProgressTracker.FormatCount("Registering adventure levels", index + 1, total));
-            if (slice.Elapsed.TotalMilliseconds >= 4)
-            {
-                FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
-                await FastGameLoadRuntime.NextFrame();
-                slice.Restart();
+                    var work = new AdventureWork(collection.Levels[next++]);
+                    work.Include = seen.Add(work.Level.UID);
+                    if (work.Include && work.Level.useLevelV15Data)
+                    {
+                        if (work.Level.resourcePathLevel)
+                        {
+                            string path = work.Level.levelResourcePathV16;
+                            const string prefix = "Assets/Resources/";
+                            if (!path.StartsWith(prefix, StringComparison.Ordinal) ||
+                                !path.EndsWith(".txt", StringComparison.Ordinal))
+                                throw new InvalidDataException("Invalid adventure resource path: " + path);
+                            work.Request = Resources.LoadAsync<TextAsset>(
+                                path.Substring(prefix.Length, path.Length - prefix.Length - 4));
+                        }
+                        else
+                        {
+                            work.Text = work.Level.LevelDataV15;
+                            work.Parse = FastGameLoadRuntime.Parsers.RunAsync(() => ParseAdventure(work.Text), token);
+                        }
+                    }
+                    pending.Add(work);
+                    if (FastGameLoadRuntime.SliceExpired) break;
+                }
+
+                foreach (AdventureWork work in pending)
+                {
+                    if (work.Request == null || work.Parse != null || !work.Request.isDone) continue;
+                    TextAsset? asset = work.Request.asset as TextAsset;
+                    if (asset == null) throw new InvalidDataException("Adventure resource was not found.");
+                    work.Text = asset.text;
+                    work.Level.LevelDataV15 = work.Text;
+                    work.Parse = FastGameLoadRuntime.Parsers.RunAsync(() => ParseAdventure(work.Text), token);
+                    if (FastGameLoadRuntime.SliceExpired) break;
+                }
+
+                while (pending.Count != 0)
+                {
+                    AdventureWork work = pending[0];
+                    if (work.Include && work.Level.useLevelV15Data &&
+                        (work.Parse == null || !work.Parse.IsCompleted)) break;
+                    if (work.Include)
+                    {
+                        if (work.Parse != null)
+                        {
+                            AdventureParsed parsed = await work.Parse;
+                            token.ThrowIfCancellationRequested();
+                            json[work.Level.UID] = parsed.Json;
+                            foreach (string error in parsed.Errors) UnityEngine.Debug.Log(error);
+                            if (parsed.Failed)
+                                PlayerManager.Instance.messenger.LogError("JSON Level Parsing Failed! Check player log!", 5f);
+                            else if (parsed.Errors.Count != 0)
+                                PlayerManager.Instance.messenger.Log("Warning: JSON Level Parsed With Errors! Check player log!", 5f);
+                        }
+                        levels.Add(work.Level.UID, work.Level);
+                        directory.contents.Add(new DirectoryOrLevel { isLevel = true, parent = directory, UID = work.Level.UID });
+                    }
+                    pending.RemoveAt(0);
+                    committed++;
+                    FastGameLoadRuntime.Report(FastLoadProgressEventKind.ItemCompleted,
+                        FastLoadStage.Adventure, committed, total, FastLoadLabel.Count("Adventure", committed, total));
+                    if (FastGameLoadRuntime.SliceExpired) break;
+                }
+                if ((next < total || pending.Count != 0) &&
+                    (FastGameLoadRuntime.SliceExpired ||
+                     (pending.Count != 0 && (pending.Count == 8 || next == total))))
+                    await FastGameLoadRuntime.NextFrame();
             }
         }
-        FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
-        FastGameLoadRuntime.Report(
-            FastLoadProgressEventKind.StageCompleted,
-            FastLoadStage.StartupData,
-            1000,
-            1000,
-            "Startup data ready");
+        finally
+        {
+            // Observe all workers before fallback; abandoned resource requests have no callbacks.
+            foreach (AdventureWork work in pending)
+            {
+                if (work.Parse == null) continue;
+                try { await work.Parse; } catch { }
+            }
+        }
+        FastGameLoadRuntime.Report(FastLoadProgressEventKind.StageCompleted,
+            FastLoadStage.Adventure, total, total, "Adventure ready");
+        PerformanceRuntime.Logger.LogInfo($"Adventure preparation: {total} levels, {timer.Elapsed.TotalMilliseconds:F0} ms.");
         return new AdventureCatalog(directory, levels, json);
+    }
+
+    private static AdventureParsed ParseAdventure(string text)
+    {
+        FastLoadJsonResult<v15LevelJSON> parsed = FastLoadJsonResult<v15LevelJSON>.Parse(text);
+        return new AdventureParsed(parsed.Value, parsed.Errors, parsed.Failed);
+    }
+
+    private sealed class AdventureWork
+    {
+        public AdventureWork(LevelScriptableObject level) => Level = level;
+        public readonly LevelScriptableObject Level;
+        public bool Include;
+        public string Text = string.Empty;
+        public ResourceRequest? Request;
+        public Task<AdventureParsed>? Parse;
+    }
+
+    private sealed class AdventureParsed
+    {
+        public AdventureParsed(v15LevelJSON json, List<string> errors, bool failed)
+        { Json = json; Errors = errors; Failed = failed; }
+        public readonly v15LevelJSON Json;
+        public readonly List<string> Errors;
+        public readonly bool Failed;
     }
 
     private static async Task<List<InstalledWorkshopItem>> GetInstalledWorkshopItemsAsync(CancellationToken token)
@@ -301,7 +399,7 @@ internal static class FastCatalogLoader
                 index + 1,
                 (int)actual,
                 $"Resolving installed Workshop paths — {index + 1}/{actual}");
-            if (slice.Elapsed.TotalMilliseconds >= 4)
+            if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                 await FastGameLoadRuntime.NextFrame();
@@ -371,11 +469,19 @@ internal static class FastCatalogLoader
         Volatile.Write(ref state.Total, total);
         int sequence = 0;
         foreach (string path in localFiles)
-            ParseOne(path, 0, localRoot, sequence++, cache, state, result, token);
+        {
+            int ordinal = sequence++;
+            FastGameLoadRuntime.Parsers.Run(
+                () => ParseOne(path, 0, localRoot, ordinal, cache, state, result, token), token);
+        }
         foreach (KeyValuePair<InstalledWorkshopItem, string[]> pair in workshopFiles)
         {
             foreach (string path in pair.Value)
-                ParseOne(path, pair.Key.Id, pair.Key.Directory, sequence++, cache, state, result, token);
+            {
+                int ordinal = sequence++;
+                FastGameLoadRuntime.Parsers.Run(
+                    () => ParseOne(path, pair.Key.Id, pair.Key.Directory, ordinal, cache, state, result, token), token);
+            }
         }
         return result;
     }
@@ -414,6 +520,8 @@ internal static class FastCatalogLoader
         Interlocked.Increment(ref state.Completed);
     }
 
+    private static string _steamWaitLabel = "Waiting for Steam";
+
     private static async Task<SteamQueryResult> QueryMissingWorkshopItemsAsync(
         List<InstalledWorkshopItem> items,
         Task workshopDiscoveryTask,
@@ -448,6 +556,9 @@ internal static class FastCatalogLoader
             }
 
             SteamBatchResult[] completed = await Task.WhenAll(inFlight);
+            FastGameLoadRuntime.Report(FastLoadProgressEventKind.ItemCompleted,
+                FastLoadStage.Steam, batch + completed.Length, result.BatchCount,
+                FastLoadLabel.Count("Steam batch", batch + completed.Length, result.BatchCount));
             bool stopAfterTimeout = false;
             foreach (SteamBatchResult batchResult in completed)
             {
@@ -468,6 +579,8 @@ internal static class FastCatalogLoader
                 break;
             }
         }
+        FastGameLoadRuntime.Report(FastLoadProgressEventKind.StageCompleted,
+            FastLoadStage.Steam, 1, 1, "Steam ready");
         return result;
     }
 
@@ -477,12 +590,9 @@ internal static class FastCatalogLoader
         int totalBatches,
         CancellationToken token)
     {
-        FastGameLoadRuntime.Report(
-            FastLoadProgressEventKind.StageStarted,
-            FastLoadStage.CatalogAcquisition,
-            0,
-            1,
-            $"Waiting for Steam Workshop details — batch {batch}/{totalBatches}");
+        _steamWaitLabel = FastLoadLabel.Count("Steam batch", batch, totalBatches);
+        FastGameLoadRuntime.Report(FastLoadProgressEventKind.StageStarted,
+            FastLoadStage.Steam, 0, 1, _steamWaitLabel);
         Task<SteamBatchResult> query = QueryBatchAsync(ids, token);
         Task timeout = Task.Delay(TimeSpan.FromSeconds(15), token);
         if (await Task.WhenAny(query, timeout) != query)
@@ -544,7 +654,7 @@ internal static class FastCatalogLoader
                     };
                     if (!string.IsNullOrWhiteSpace(metadata.Name))
                         output.Metadata[metadata.ItemId] = metadata;
-                    if (slice.Elapsed.TotalMilliseconds >= 4)
+                    if (FastGameLoadRuntime.SliceExpired)
                     {
                         FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                         await FastGameLoadRuntime.NextFrame();
@@ -701,7 +811,7 @@ internal static class FastCatalogLoader
                     1000,
                     FastLoadProgressTracker.FormatCount(
                         "Registering Workshop items", extendedItems.Count, metadataById.Count));
-                if (slice.Elapsed.TotalMilliseconds >= 4)
+                if (FastGameLoadRuntime.SliceExpired)
                 {
                     FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                     await FastGameLoadRuntime.NextFrame();
@@ -787,7 +897,7 @@ internal static class FastCatalogLoader
                     FastLoadProgressTracker.ScaleSegment(100, 850, index + 1, ordered.Count),
                     1000,
                     $"Registering levels — {index + 1}/{ordered.Count}");
-                if (slice.Elapsed.TotalMilliseconds >= 4)
+                if (FastGameLoadRuntime.SliceExpired)
                 {
                     FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                     await FastGameLoadRuntime.NextFrame();
@@ -810,7 +920,7 @@ internal static class FastCatalogLoader
                 900,
                 1000,
                 "Sorted local level root");
-            if (slice.Elapsed.TotalMilliseconds >= 4)
+            if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                 await FastGameLoadRuntime.NextFrame();
@@ -825,7 +935,7 @@ internal static class FastCatalogLoader
                 945,
                 1000,
                 "Sorted Workshop items");
-            if (slice.Elapsed.TotalMilliseconds >= 4)
+            if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                 await FastGameLoadRuntime.NextFrame();
@@ -931,7 +1041,7 @@ internal static class FastCatalogLoader
                 FastLoadProgressTracker.ScaleSegment(0, 350, completedRows, cacheRows),
                 1000,
                 FastLoadProgressTracker.FormatCount("Preparing cache records", completedRows, cacheRows));
-            if (slice.Elapsed.TotalMilliseconds >= 4)
+            if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                 await FastGameLoadRuntime.NextFrame();
@@ -958,7 +1068,7 @@ internal static class FastCatalogLoader
                 FastLoadProgressTracker.ScaleSegment(0, 350, completedRows, cacheRows),
                 1000,
                 FastLoadProgressTracker.FormatCount("Preparing cache records", completedRows, cacheRows));
-            if (slice.Elapsed.TotalMilliseconds >= 4)
+            if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                 await FastGameLoadRuntime.NextFrame();

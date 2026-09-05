@@ -31,7 +31,7 @@ internal static class FastCosmeticLoader
         var slice = Stopwatch.StartNew();
         FastGameLoadRuntime.Report(
             FastLoadProgressEventKind.StageStarted,
-            FastLoadStage.StartupData,
+            FastLoadStage.Cosmetics,
             450,
             1000,
             "Building cosmetic dictionaries");
@@ -143,7 +143,7 @@ internal static class FastCosmeticLoader
         FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
         FastGameLoadRuntime.Report(
             FastLoadProgressEventKind.ItemCompleted,
-            FastLoadStage.StartupData,
+            FastLoadStage.Cosmetics,
             850,
             1000,
             "Cosmetics ready");
@@ -180,11 +180,11 @@ internal static class FastCosmeticLoader
     {
         FastGameLoadRuntime.Report(
             FastLoadProgressEventKind.ItemCompleted,
-            FastLoadStage.StartupData,
+            FastLoadStage.Cosmetics,
             FastLoadProgressTracker.ScaleSegment(450, 850, current, total),
             1000,
-            FastLoadProgressTracker.FormatCount("Building cosmetics", current, total));
-        if (slice.Elapsed.TotalMilliseconds < 4)
+            FastLoadProgressTracker.FormatCount("Cosmetics", current, total));
+        if (!FastGameLoadRuntime.SliceExpired)
             return;
         FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
         await FastGameLoadRuntime.NextFrame();

@@ -17,85 +17,77 @@ internal static class BootSceneLoadRuntime
         {
             if (!FastGameLoadRuntime.LatchForLaunch())
                 return true;
-            state = new State(loader, Application.backgroundLoadingPriority, Time.realtimeSinceStartup);
+            state = new State(loader, Application.backgroundLoadingPriority);
             States.Add(id, state);
         }
         if (state.UseVanilla)
             return true;
-        if (state.CreatedFrame == Time.frameCount)
-        {
-            SetText(loader, loader.listenerToLoad == null ? "Preparing scene loading" : "Initializing audio banks");
-            return false;
-        }
-
         if (state.Operation == null)
         {
-            if (loader.listenerToLoad != null && !state.SteamStarted)
-            {
-                SetText(loader, "Initializing audio banks");
-                if (!loader.listenerToLoad.enabled)
-                    loader.listenerToLoad.enabled = true;
-                if (!state.AudioStarted)
-                {
-                    state.AudioStarted = true;
-                    state.AudioFrame = Time.frameCount;
-                    return false;
-                }
-                if (Time.frameCount == state.AudioFrame)
-                    return false;
-                bool timedOut = Time.realtimeSinceStartup - state.StartedAt >= 10f;
-                if (!RuntimeManager.HaveAllBanksLoaded && !timedOut)
-                    return false;
-                if (timedOut)
-                    PerformanceRuntime.Logger.LogWarning("Audio bank readiness exceeded 10 seconds; continuing boot.");
-                SetText(loader, "Initializing Steam");
-                if (loader.steamManager != null && !loader.steamManager.activeSelf)
-                    loader.steamManager.SetActive(true);
-                state.SteamStarted = true;
-                state.SteamFrame = Time.frameCount;
-                return false;
-            }
-
-            if (state.SteamStarted && Time.frameCount - state.SteamFrame < 3)
-                return false;
-
             state.PreviousPriority = Application.backgroundLoadingPriority;
-            Application.backgroundLoadingPriority = ThreadPriority.Low;
-            SetText(loader, "Loading " + loader.sceneName);
+            Application.backgroundLoadingPriority = ThreadPriority.High;
+            state.SceneStartedAt = Time.realtimeSinceStartup;
+            SetText(loader, "Loading scene");
             try
             {
                 state.Operation = SceneManager.LoadSceneAsync(loader.sceneName);
+                if (state.Operation == null)
+                    throw new InvalidOperationException("Scene load returned no operation.");
+                state.Operation.allowSceneActivation = false;
             }
             catch (Exception exception)
             {
                 Restore(state);
                 state.UseVanilla = true;
                 PerformanceRuntime.Logger.LogWarning(
-                    $"Async boot-scene loading failed; using vanilla scene load: {exception.Message}");
+                    $"Async boot scene failed: {exception.Message}");
                 return true;
             }
-            if (state.Operation == null)
+        }
+
+        if (!state.SteamStarted)
+        {
+            if (loader.listenerToLoad != null)
             {
-                Restore(state);
-                state.UseVanilla = true;
-                return true;
+                if (!state.AudioStarted)
+                {
+                    state.AudioStarted = true;
+                    state.AudioStartedAt = Time.realtimeSinceStartup;
+                    loader.listenerToLoad.enabled = true;
+                }
+                bool timedOut = Time.realtimeSinceStartup - state.AudioStartedAt >= 10f;
+                if (!RuntimeManager.HaveAllBanksLoaded && !timedOut)
+                {
+                    SetText(loader, "Loading audio");
+                    return false;
+                }
+                PerformanceRuntime.Logger.LogInfo(
+                    $"Boot audio wait: {(Time.realtimeSinceStartup - state.AudioStartedAt) * 1000f:F0} ms.");
+                if (timedOut)
+                    PerformanceRuntime.Logger.LogWarning("Audio readiness exceeded 10 seconds; continuing boot.");
+                SetText(loader, "Initializing Steam");
+                float steamStart = Time.realtimeSinceStartup;
+                if (loader.steamManager != null && !loader.steamManager.activeSelf)
+                    loader.steamManager.SetActive(true);
+                PerformanceRuntime.Logger.LogInfo(
+                    $"Boot Steam initialization: {(Time.realtimeSinceStartup - steamStart) * 1000f:F0} ms.");
             }
-            state.Operation.allowSceneActivation = false;
-            return false;
+            state.SteamStarted = true;
         }
 
         if (state.Operation.progress < 0.9f)
         {
-            SetText(loader, $"Loading {loader.sceneName} — {Mathf.RoundToInt(state.Operation.progress / 0.9f * 100f)}%");
+            SetText(loader, $"Loading scene {Mathf.RoundToInt(state.Operation.progress / 0.9f * 100f)}%");
             return false;
         }
-
         if (!state.ActivationRequested)
         {
-            SetText(loader, "Activating " + loader.sceneName);
+            PerformanceRuntime.Logger.LogInfo(
+                $"Boot {loader.sceneName} ready: {(Time.realtimeSinceStartup - state.SceneStartedAt) * 1000f:F0} ms.");
+            SetText(loader, "Activating scene");
+            state.ActivationStartedAt = Time.realtimeSinceStartup;
             state.ActivationRequested = true;
             state.Operation.allowSceneActivation = true;
-            return false;
         }
 
         if (state.Operation.isDone)
@@ -124,7 +116,10 @@ internal static class BootSceneLoadRuntime
     public static void Shutdown()
     {
         foreach (State state in States.Values)
+        {
+            if (state.Operation != null) state.Operation.allowSceneActivation = true;
             Restore(state);
+        }
         States.Clear();
     }
 
@@ -133,35 +128,41 @@ internal static class BootSceneLoadRuntime
         if (!state.PriorityRestored)
         {
             Application.backgroundLoadingPriority = state.PreviousPriority;
+            if (state.ActivationRequested)
+                PerformanceRuntime.Logger.LogInfo(
+                    $"Boot {state.SceneName} activation/teardown: {(Time.realtimeSinceStartup - state.ActivationStartedAt) * 1000f:F0} ms.");
             state.PriorityRestored = true;
         }
     }
 
     private static void SetText(LoadIntroScene2 loader, string text)
     {
+        text = FastLoadText.Format(text);
         if (loader.preloadingText != null && loader.preloadingText.text != text)
+        {
+            loader.preloadingText.enableWordWrapping = false;
             loader.preloadingText.text = text;
+        }
     }
 
     private sealed class State
     {
-        public State(LoadIntroScene2 loader, ThreadPriority previousPriority, float startedAt)
+        public State(LoadIntroScene2 loader, ThreadPriority previousPriority)
         {
             Loader = loader;
+            SceneName = loader.sceneName;
             PreviousPriority = previousPriority;
-            StartedAt = startedAt;
-            CreatedFrame = Time.frameCount;
         }
 
         public LoadIntroScene2 Loader { get; }
+        public string SceneName { get; }
         public ThreadPriority PreviousPriority { get; set; }
-        public float StartedAt { get; }
-        public int CreatedFrame { get; }
         public AsyncOperation? Operation { get; set; }
+        public float SceneStartedAt { get; set; }
+        public float AudioStartedAt { get; set; }
+        public float ActivationStartedAt { get; set; }
         public bool AudioStarted { get; set; }
-        public int AudioFrame { get; set; }
         public bool SteamStarted { get; set; }
-        public int SteamFrame { get; set; }
         public bool ActivationRequested { get; set; }
         public bool PriorityRestored { get; set; }
         public bool UseVanilla { get; set; }

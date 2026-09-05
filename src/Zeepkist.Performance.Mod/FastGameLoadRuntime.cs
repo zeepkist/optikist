@@ -35,6 +35,11 @@ internal static class FastGameLoadRuntime
     private static readonly FieldInfo? ReplaysField =
         typeof(ReplayManager).GetField("Replays", BindingFlags.Instance | BindingFlags.NonPublic);
 
+    internal static readonly FastLoadWorkers Parsers = new FastLoadWorkers(Environment.ProcessorCount);
+    private static readonly FastLoadFrameBudget FrameBudget = new FastLoadFrameBudget();
+    internal static bool SliceExpired
+        => FrameBudget.IsExpired(Time.frameCount, Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency);
+
     private static readonly FastLoadProgressTracker Progress = new FastLoadProgressTracker();
     private static readonly LaunchOptionLatch FastLoadLatch = new LaunchOptionLatch();
     private static readonly Dictionary<FastLoadStage, Stopwatch> StageTimers =
@@ -96,12 +101,13 @@ internal static class FastGameLoadRuntime
 
     public static void Tick()
     {
+        _ = SliceExpired;
         PumpFrameWaiters();
         if (_activeLoader == null || Time.frameCount == _lastUiFrame)
             return;
         _lastUiFrame = Time.frameCount;
         float displayed = Progress.AdvanceFrame();
-        _progressCallback?.Invoke(displayed, _label);
+        _progressCallback?.Invoke(displayed, FastLoadText.Format(_label));
         if (_progressCallback == null)
             SetUi(_activeLoader, displayed, _label);
     }
@@ -113,7 +119,18 @@ internal static class FastGameLoadRuntime
         int total,
         string label)
     {
-        Progress.Report(stage, current, total);
+        if (!_running) return;
+        _ = SliceExpired;
+        int start = 0, end = total;
+        switch (stage)
+        {
+            case FastLoadStage.StartupData: end = 100; break;
+            case FastLoadStage.Progression: start = 100; end = 200; break;
+            case FastLoadStage.Replays: start = 200; end = 450; break;
+            case FastLoadStage.Cosmetics: start = 450; end = 850; break;
+        }
+        if (kind != FastLoadProgressEventKind.Warning && kind != FastLoadProgressEventKind.Fallback)
+            Progress.Report(stage, current - start, end - start);
         _label = label;
         ProgressEvent?.Invoke(new FastLoadProgressEvent(kind, stage, current, total, label));
         if (kind == FastLoadProgressEventKind.StageStarted && !StageTimers.ContainsKey(stage))
@@ -137,6 +154,8 @@ internal static class FastGameLoadRuntime
 
     public static void ObserveMainThreadSlice(double milliseconds)
     {
+        _ = SliceExpired;
+        milliseconds = FrameBudget.Elapsed;
         if (milliseconds > _maximumMainThreadSliceMs)
             _maximumMainThreadSliceMs = milliseconds;
     }
@@ -216,27 +235,22 @@ internal static class FastGameLoadRuntime
     {
         var timer = Stopwatch.StartNew();
         Task? catalogTask = null;
+        Task? progressionTask = null;
+        Task? replayTask = null;
         try
         {
             ((GameObject)LoadingPanelField!.GetValue(loader)).SetActive(true);
             ListenField!.SetValue(loader, true);
             _progressCallback = (UnityAction<float, string>)Delegate.CreateDelegate(
                 typeof(UnityAction<float, string>), loader, LevelLoadingProgressMethod!);
-            Report(FastLoadProgressEventKind.StageStarted, FastLoadStage.Discovery, 0, 2,
-                "Loading metadata cache");
-            Task<MetadataCache> cacheTask = LoadingRuntime.GetCacheAsync();
-            while (!cacheTask.IsCompleted)
-                await NextFrame();
-            await cacheTask;
-            token.ThrowIfCancellationRequested();
-            Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.Discovery, 1, 2,
-                "Metadata cache ready");
-
+            FastCatalogLoader.StartAdventurePreparation(LevelManager.Instance, token);
             await MigrateLooseFilesAsync(token);
-            await FastProgressionLoader.LoadAsync(token);
-            await LoadAndMigrateReplaysAsync(token);
             catalogTask = LevelManager.Instance.LoadAllLevels(OnCatalogProgress);
+            progressionTask = FastProgressionLoader.LoadAsync(token);
+            replayTask = LoadAndMigrateReplaysAsync(token);
+            await progressionTask;
             await FastCosmeticLoader.InitializeAsync(token);
+            await replayTask;
 
             while (!catalogTask.IsCompleted)
                 await NextFrame();
@@ -246,8 +260,7 @@ internal static class FastGameLoadRuntime
             await ConfigureLauncherRacersAsync(loader, token);
             Progress.Complete();
             _label = "Loading completed";
-            while (Progress.Displayed < 1f)
-                await NextFrame();
+
             ListenField.SetValue(loader, false);
             SetUi(loader, 1f, _label);
             loader.AnimateTheWhite(true, 0.2f, 0f);
@@ -258,18 +271,38 @@ internal static class FastGameLoadRuntime
         catch (OperationCanceledException)
         {
             ObserveBackgroundFailure(catalogTask);
+            ObserveBackgroundFailure(progressionTask);
+            ObserveBackgroundFailure(replayTask);
+            if (token == LaunchToken) FastCatalogLoader.ObserveAdventureFailure();
             if (loader != null)
                 SetUi(loader, Progress.Displayed, "Game loading cancelled");
         }
         catch (Exception exception)
         {
+            if (token != LaunchToken || token.IsCancellationRequested)
+            {
+                ObserveBackgroundFailure(catalogTask);
+                ObserveBackgroundFailure(progressionTask);
+                ObserveBackgroundFailure(replayTask);
+                return;
+            }
             _launchCancellation?.Cancel();
             ObserveBackgroundFailure(catalogTask);
+            ObserveBackgroundFailure(progressionTask);
+            ObserveBackgroundFailure(replayTask);
+            FastCatalogLoader.ObserveAdventureFailure();
             PerformanceRuntime.Logger.LogWarning(
                 $"Fast game load coordinator failed; restoring vanilla launch: {exception.GetBaseException().Message}");
             if (loader == null)
                 return;
-            SetUi(loader, Progress.Displayed, "Fast game load failed — using vanilla loader");
+            SetUi(loader, Progress.Displayed, "Using standard loader");
+            // Cancellation alone does not stop continuations already queued on Unity's context.
+            // Drain owned tasks before restoring vanilla's mutable dictionaries.
+            foreach (Task? task in new[] { catalogTask, progressionTask, replayTask })
+            {
+                if (task == null) continue;
+                try { await task; } catch { }
+            }
             FastCosmeticLoader.RestoreForVanilla();
             FastProgressionLoader.RestoreVanilla();
             _forceVanillaGameLoader = true;
@@ -279,10 +312,12 @@ internal static class FastGameLoadRuntime
         {
             if (loader != null)
                 ListenField!.SetValue(loader, false);
-            _running = false;
-            _progressCallback = null;
             if (_activeLoader == loader)
+            {
+                _running = false;
+                _progressCallback = null;
                 _activeLoader = null;
+            }
         }
     }
 
@@ -338,7 +373,7 @@ internal static class FastGameLoadRuntime
             Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.StartupData,
                 FastLoadProgressTracker.ScaleSegment(0, 100, index + 1, operations.Count), 1000,
                 FastLoadProgressTracker.FormatCount("Migrating loose levels and backups", index + 1, operations.Count));
-            if (slice.Elapsed.TotalMilliseconds >= 4)
+            if (FastGameLoadRuntime.SliceExpired)
             {
                 ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                 await NextFrame();
@@ -441,7 +476,7 @@ internal static class FastGameLoadRuntime
     {
         ReplayManager manager = ReplayManager.Instance;
         var directory = (DirectoryInfo)ReplayDirectoryField!.GetValue(manager);
-        Report(FastLoadProgressEventKind.StageStarted, FastLoadStage.StartupData, 200, 1000,
+        Report(FastLoadProgressEventKind.StageStarted, FastLoadStage.Replays, 200, 1000,
             "Loading replay index");
         string indexPath = Path.Combine(directory.FullName, "Replays.json");
         Dictionary<string, ReplayManager.ReplayInfo> replays = await Task.Run(() =>
@@ -459,6 +494,7 @@ internal static class FastGameLoadRuntime
                 return new Dictionary<string, ReplayManager.ReplayInfo>();
             }
         }, token);
+        token.ThrowIfCancellationRequested();
         ReplaysField!.SetValue(manager, replays);
 
         FileInfo[] legacy = await Task.Run(
@@ -482,7 +518,7 @@ internal static class FastGameLoadRuntime
         while (!parseTask.IsCompleted)
         {
             int complete = Volatile.Read(ref parsedCount);
-            Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.StartupData,
+            Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.Replays,
                 FastLoadProgressTracker.ScaleSegment(200, 350, complete, legacy.Length), 1000,
                 FastLoadProgressTracker.FormatCount("Reading legacy replays", complete, legacy.Length));
             await NextFrame();
@@ -511,11 +547,11 @@ internal static class FastGameLoadRuntime
                 };
                 changed = true;
             }
-            Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.StartupData,
+            Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.Replays,
                 FastLoadProgressTracker.ScaleSegment(350, 450, index + 1, parsedReplays.Count), 1000,
                 FastLoadProgressTracker.FormatCount(
                     "Merging legacy replays", index + 1, parsedReplays.Count));
-            if (mergeSlice.Elapsed.TotalMilliseconds >= 4)
+            if (SliceExpired)
             {
                 ObserveMainThreadSlice(mergeSlice.Elapsed.TotalMilliseconds);
                 await NextFrame();
@@ -535,7 +571,7 @@ internal static class FastGameLoadRuntime
             foreach (string path in successful)
                 TryMove(path, Path.Combine(oldDirectory, Path.GetFileName(path)));
         }, token);
-        Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.StartupData, 450, 1000,
+        Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.Replays, 450, 1000,
             legacy.Length == 0 ? "Replay index ready — no legacy replays" : "Replay migration complete");
     }
 
@@ -563,8 +599,8 @@ internal static class FastGameLoadRuntime
             loader.launcherCharacters[index].DoCharacterSetup(cosmetics);
             Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.Finalization,
                 FastLoadProgressTracker.ScaleSegment(650, 1000, index + 1, count), 1000,
-                FastLoadProgressTracker.FormatCount("Configuring launcher racers", index + 1, count));
-            await NextFrame();
+                FastLoadProgressTracker.FormatCount("Launcher", index + 1, count));
+            if (SliceExpired) await NextFrame();
         }
         Report(FastLoadProgressEventKind.StageCompleted, FastLoadStage.Finalization, 1000, 1000,
             "Launcher racers ready");
@@ -572,9 +608,11 @@ internal static class FastGameLoadRuntime
 
     private static void SetUi(GameLoader loader, float progress, string label)
     {
+        label = FastLoadText.Format(label);
         var slider = (Slider)SliderField!.GetValue(loader);
         var status = (TMP_Text)StatusField!.GetValue(loader);
         slider.value = progress;
+        status.enableWordWrapping = false;
         status.text = label;
     }
 

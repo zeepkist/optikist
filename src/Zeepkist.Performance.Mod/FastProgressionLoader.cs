@@ -53,7 +53,7 @@ internal static class FastProgressionLoader
 
         FastGameLoadRuntime.Report(
             FastLoadProgressEventKind.StageStarted,
-            FastLoadStage.StartupData,
+            FastLoadStage.Progression,
             100,
             1000,
             "Loading progression data");
@@ -90,7 +90,7 @@ internal static class FastProgressionLoader
 
         FastGameLoadRuntime.Report(
             FastLoadProgressEventKind.ItemCompleted,
-            FastLoadStage.StartupData,
+            FastLoadStage.Progression,
             180,
             1000,
             "Saving progression data");
@@ -103,7 +103,7 @@ internal static class FastProgressionLoader
         _ready = true;
         FastGameLoadRuntime.Report(
             FastLoadProgressEventKind.ItemCompleted,
-            FastLoadStage.StartupData,
+            FastLoadStage.Progression,
             200,
             1000,
             read.Exists ? "Progression data ready" : "New progression data created");
@@ -208,11 +208,11 @@ internal static class FastProgressionLoader
                 completed++;
                 FastGameLoadRuntime.Report(
                     FastLoadProgressEventKind.ItemCompleted,
-                    FastLoadStage.StartupData,
+                    FastLoadStage.Progression,
                     FastLoadProgressTracker.ScaleSegment(120, 180, completed, total),
                     1000,
                     FastLoadProgressTracker.FormatCount("Applying progression unlocks", completed, total));
-                if (slice.Elapsed.TotalMilliseconds < 4)
+                if (!FastGameLoadRuntime.SliceExpired)
                     continue;
                 FastGameLoadRuntime.ObserveMainThreadSlice(slice.Elapsed.TotalMilliseconds);
                 await FastGameLoadRuntime.NextFrame();

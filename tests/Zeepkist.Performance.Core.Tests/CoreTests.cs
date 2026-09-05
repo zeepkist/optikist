@@ -39,7 +39,7 @@ public sealed class CoreTests
     public void FastLoadProgressIsMonotonicAndMovesAtMostFivePercentPerFrame()
     {
         var progress = new FastLoadProgressTracker();
-        Assert.Equal(0.45f, progress.Report(FastLoadStage.CatalogAcquisition, 5, 10), 3);
+        Assert.Equal(0.20f, progress.Report(FastLoadStage.CatalogAcquisition, 5, 10), 3);
 
         float previous = 0f;
         for (int frame = 0; frame < 20; frame++)
@@ -50,8 +50,8 @@ public sealed class CoreTests
         }
 
         progress.Report(FastLoadStage.Discovery, 0, 1);
-        Assert.Equal(0.45f, progress.Target, 3);
-        Assert.Equal(0.45f, progress.Displayed, 3);
+        Assert.Equal(0.20f, progress.Target, 3);
+        Assert.Equal(0.20f, progress.Displayed, 3);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class CoreTests
         var progress = new FastLoadProgressTracker();
         Assert.Equal(0.05f, progress.Report(FastLoadStage.Discovery, 0, 0), 3);
         Assert.Equal("Scanning files", FastLoadProgressTracker.FormatCount("Scanning files", 0, 0));
-        Assert.Equal("Scanning files — 3/8", FastLoadProgressTracker.FormatCount("Scanning files", 3, 8));
+        Assert.Equal("Scanning files 3/8", FastLoadProgressTracker.FormatCount("Scanning files", 3, 8));
     }
 
     [Fact]

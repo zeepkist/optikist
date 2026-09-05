@@ -10,6 +10,11 @@ public enum FastLoadStage
     CatalogAcquisition,
     CatalogRegistration,
     Finalization,
+    Progression,
+    Replays,
+    Cosmetics,
+    Adventure,
+    Steam,
 }
 
 public enum FastLoadProgressEventKind
@@ -46,6 +51,7 @@ public readonly struct FastLoadProgressEvent
 
 public sealed class FastLoadProgressTracker
 {
+    private readonly float[] _fractions = new float[10];
     private float _target;
     private float _displayed;
 
@@ -54,9 +60,15 @@ public sealed class FastLoadProgressTracker
 
     public float Report(FastLoadStage stage, int current, int total)
     {
-        GetRange(stage, out float start, out float end);
         float fraction = total <= 0 ? 1f : Clamp01((float)current / total);
-        float next = start + (end - start) * fraction;
+        int index = (int)stage;
+        _fractions[index] = Math.Max(_fractions[index], fraction);
+        float next = 0f;
+        for (int i = 0; i < _fractions.Length; i++)
+        {
+            GetRange((FastLoadStage)i, out float a, out float b);
+            next += (b - a) * _fractions[i];
+        }
         if (next > _target)
             _target = next;
         return _target;
@@ -77,6 +89,7 @@ public sealed class FastLoadProgressTracker
 
     public void Reset()
     {
+        Array.Clear(_fractions, 0, _fractions.Length);
         _target = 0f;
         _displayed = 0f;
     }
@@ -92,15 +105,20 @@ public sealed class FastLoadProgressTracker
     }
 
     public static string FormatCount(string label, int current, int total)
-        => total <= 0 ? label : $"{label} — {Math.Max(0, current)}/{Math.Max(0, total)}";
+        => FastLoadLabel.Count(label, current, total);
 
     public static void GetRange(FastLoadStage stage, out float start, out float end)
     {
         switch (stage)
         {
             case FastLoadStage.Discovery: start = 0f; end = 0.05f; break;
-            case FastLoadStage.StartupData: start = 0.05f; end = 0.2f; break;
-            case FastLoadStage.CatalogAcquisition: start = 0.2f; end = 0.7f; break;
+            case FastLoadStage.StartupData: start = 0f; end = 0.01f; break;
+            case FastLoadStage.Progression: start = 0f; end = 0.02f; break;
+            case FastLoadStage.Replays: start = 0f; end = 0.02f; break;
+            case FastLoadStage.Cosmetics: start = 0f; end = 0.04f; break;
+            case FastLoadStage.Adventure: start = 0f; end = 0.06f; break;
+            case FastLoadStage.CatalogAcquisition: start = 0.2f; end = 0.6f; break;
+            case FastLoadStage.Steam: start = 0f; end = 0.1f; break;
             case FastLoadStage.CatalogRegistration: start = 0.7f; end = 0.95f; break;
             default: start = 0.95f; end = 1f; break;
         }
