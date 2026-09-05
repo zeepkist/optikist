@@ -12,7 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance";
     public const string PluginName = "Optikist";
-    public const string PluginVersion = "1.5.0";
+    public const string PluginVersion = "1.5.1";
 
     private Harmony? _harmony;
     private PerformanceConfigService? _configService;

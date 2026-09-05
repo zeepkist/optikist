@@ -290,6 +290,7 @@ internal static class DynamicOcclusionRuntime
     private static bool _initialized;
     private static bool _moduleValidated;
     private static bool _moduleFaulted;
+    private static bool _runReady;
     private static bool _bundleWarningLogged;
     private static bool _capabilityWarningLogged;
     private static int _generation = 1;
@@ -334,6 +335,7 @@ internal static class DynamicOcclusionRuntime
     {
         if (!_initialized)
             return;
+        _runReady = false;
         if (_renderScopeDepth != 0 || AppliedStates.Count != 0)
         {
             RestoreAppliedSuppression();
@@ -345,6 +347,7 @@ internal static class DynamicOcclusionRuntime
             Deactivate(false);
             return;
         }
+        _runReady = true;
         if (!_discoveryRequested && !StaticMeshCombineRuntime.IsBuilding)
         {
             PlayerManager manager = PlayerManager.Instance;
@@ -357,7 +360,7 @@ internal static class DynamicOcclusionRuntime
 
     public static void LateTick()
     {
-        if (!ShouldRun() || _assets == null || _discoveryIndex < DiscoveryRenderers.Count)
+        if (!_runReady || _assets == null || _discoveryIndex < DiscoveryRenderers.Count)
             return;
         try
         {
@@ -400,6 +403,7 @@ internal static class DynamicOcclusionRuntime
     public static void OnOptionsChanged()
     {
         _moduleFaulted = false;
+        _runReady = false;
         _bundleWarningLogged = false;
         _capabilityWarningLogged = false;
         InvalidateCandidates();
@@ -408,6 +412,7 @@ internal static class DynamicOcclusionRuntime
 
     public static void SceneUnloaded(Scene scene)
     {
+        _runReady = false;
         if (scene.handle == _discoverySceneHandle)
             InvalidateCandidates();
         Deactivate(false);
@@ -429,6 +434,8 @@ internal static class DynamicOcclusionRuntime
         MaterialTagEligibility.Clear();
         _initialized = false;
         _moduleValidated = false;
+        _moduleFaulted = false;
+        _runReady = false;
         _logger = null;
     }
 
@@ -459,6 +466,7 @@ internal static class DynamicOcclusionRuntime
             }
             catch (Exception exception)
             {
+                _moduleFaulted = true;
                 if (!_bundleWarningLogged)
                 {
                     _bundleWarningLogged = true;
@@ -1026,7 +1034,7 @@ internal static class DynamicOcclusionRuntime
 
     private static bool IsManagedCamera(Camera camera)
     {
-        if (!ShouldRun() || camera == null)
+        if (!_runReady || camera == null)
             return false;
         for (int index = 0; index < _activeCameraCount; index++)
         {
@@ -1170,6 +1178,15 @@ internal sealed class DynamicOcclusionAssets : IDisposable
         string path = Path.Combine(directory, BundleFileName);
         if (!File.Exists(path))
             throw new FileNotFoundException($"occlusion AssetBundle is missing: {path}", path);
+        string bundleUnityVersion;
+        using (FileStream stream = File.OpenRead(path))
+            bundleUnityVersion = UnityAssetBundleHeader.ReadUnityVersion(stream);
+        if (!UnityAssetBundleHeader.IsExactRuntimeMatch(bundleUnityVersion, Application.unityVersion))
+        {
+            throw new InvalidOperationException(
+                $"occlusion AssetBundle targets Unity {bundleUnityVersion}, but Zeepkist runs " +
+                $"Unity {Application.unityVersion}; rebuild it with the exact game runtime version.");
+        }
         AssetBundle bundle = AssetBundle.LoadFromFile(path);
         if (bundle == null)
             throw new InvalidOperationException($"Unity could not load occlusion AssetBundle: {path}");

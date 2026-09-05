@@ -7,9 +7,16 @@ using UnityEngine.Rendering;
 public static class OcclusionAssetBundleBuilder
 {
     private const string BundleName = "zeepkist.performance.occlusion";
+    private const string RequiredUnityVersion = "2021.3.10f1";
 
     public static void BuildFromCommandLine()
     {
+        if (!string.Equals(Application.unityVersion, RequiredUnityVersion, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Occlusion AssetBundle requires Unity {RequiredUnityVersion}; current editor is " +
+                $"{Application.unityVersion}.");
+        }
         string output = GetArgument("-occlusionOutput");
         if (string.IsNullOrWhiteSpace(output))
             throw new InvalidOperationException("-occlusionOutput argument is required.");

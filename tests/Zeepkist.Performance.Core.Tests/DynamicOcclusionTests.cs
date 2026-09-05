@@ -1,11 +1,36 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using Xunit;
 
 namespace ZeepCentraal.ZeepkistPerformance.Tests;
 
 public sealed class DynamicOcclusionTests
 {
+    [Fact]
+    public void AssetBundleHeaderReadsUnityVersion()
+    {
+        using var stream = new MemoryStream(BuildBundleHeader("2021.3.10f1"));
+        Assert.Equal("2021.3.10f1", UnityAssetBundleHeader.ReadUnityVersion(stream));
+    }
+
+    [Fact]
+    public void AssetBundleVersionRequiresExactRuntimeMatch()
+    {
+        Assert.True(UnityAssetBundleHeader.IsExactRuntimeMatch("2021.3.10f1", "2021.3.10f1"));
+        Assert.False(UnityAssetBundleHeader.IsExactRuntimeMatch("2021.3.21f1", "2021.3.10f1"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not-an-asset-bundle")]
+    public void AssetBundleHeaderRejectsInvalidData(string value)
+    {
+        using var stream = new MemoryStream(Encoding.ASCII.GetBytes(value));
+        Assert.Throws<InvalidDataException>(() => UnityAssetBundleHeader.ReadUnityVersion(stream));
+    }
+
     [Fact]
     public void DefaultsAreConservativeAndDisabled()
     {
@@ -227,4 +252,21 @@ public sealed class DynamicOcclusionTests
         => new DynamicOcclusionMaterialEligibilityInput(
             tagEligible, renderQueue, transparentSurface, standardBlendMode,
             alphaBlend, alphaPremultiply, sourceBlendOpaque, destinationBlendOpaque);
+
+    private static byte[] BuildBundleHeader(string unityVersion)
+    {
+        using var stream = new MemoryStream();
+        WriteAsciiString(stream, "UnityFS");
+        stream.Write(new byte[] { 0, 0, 0, 8 });
+        WriteAsciiString(stream, "5.x.x");
+        WriteAsciiString(stream, unityVersion);
+        return stream.ToArray();
+    }
+
+    private static void WriteAsciiString(Stream stream, string value)
+    {
+        byte[] bytes = Encoding.ASCII.GetBytes(value);
+        stream.Write(bytes, 0, bytes.Length);
+        stream.WriteByte(0);
+    }
 }

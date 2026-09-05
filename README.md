@@ -14,7 +14,7 @@ ZeepSDK is a hard runtime dependency. Settings use BepInEx `ConfigEntry<T>` valu
 persistence source and ZeepSDK's in-game mod-settings tabs for display, matching GTR. No secondary
 JSON settings store or fallback exists.
 
-Version 1.5.0 registers ZeepSDK settings tabs during plugin `Start`, after BepInEx completes plugin
+Version 1.5.1 registers ZeepSDK settings tabs during plugin `Start`, after BepInEx completes plugin
 construction. Settings-panel failures are logged without blocking runtime patches or cleanup.
 
 ## Default optimizations
@@ -120,7 +120,7 @@ plugin is enabled and falls back to vanilla parsing for unsupported rows.
 
 ## Build and install
 
-Requirements: Windows .NET 8 SDK and Unity 2021.3.21f1.
+Requirements: Windows .NET 8 SDK and Unity 2021.3.10f1, matching Zeepkist's runtime exactly.
 
 ```powershell
 ./build.ps1 -ZeepkistPath 'D:\SteamLibrary\steamapps\common\Zeepkist'
@@ -141,6 +141,8 @@ Manual installation: copy both files into:
 
 Do not copy `ZeepSDK.dll` from build output. Install ZeepSDK separately through normal mod tooling.
 Missing/incompatible occlusion bundle disables only experimental dynamic occlusion module.
+Bundle compatibility is checked before Unity's native loader is called. Failed loads remain disabled
+until settings change, preventing per-frame native error stacks and frame-rate collapse.
 
 ## Experimental DXR spike
 
