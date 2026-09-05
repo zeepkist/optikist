@@ -31,6 +31,11 @@ internal static class DxrRuntimeV2
     private static bool _geometryInvalidated = true;
     private static bool _hxHooksReady;
     private static bool _cameraGeometryPending;
+    private static bool _hasRenderedCameraState;
+    private static Vector3 _renderedCameraPosition;
+    private static Matrix4x4 _renderedCameraToWorld;
+    private static Matrix4x4 _renderedCameraCullingMatrix;
+    private static int _renderedCameraId;
     private static int _geometryRevision;
     private static int _stagingRevision;
 
@@ -41,7 +46,7 @@ internal static class DxrRuntimeV2
         _hxTakeover = new DxrHxTakeover(logger);
         options.Normalize();
         logger.LogInfo(
-            $"DXR spike v0.3.2 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
+            $"DXR spike v0.3.5 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
             $"Graphics API={SystemInfo.graphicsDeviceType}; ray tracing={SystemInfo.supportsRayTracing}.");
     }
 
@@ -117,11 +122,17 @@ internal static class DxrRuntimeV2
             }
 
             ObserveSubjectChange();
-            DxrPoint point = ToPoint(camera.transform.position);
+            if (!_hasRenderedCameraState || _renderedCameraId != camera.GetInstanceID())
+            {
+                SuspendFrameOutputs();
+                return;
+            }
+
+            DxrPoint point = ToPoint(_renderedCameraPosition);
             bool recenter = _activeGeometry != null &&
                 RecenterScheduler.ShouldRecenter(point, _options.GeometryRecenterDistance, Time.realtimeSinceStartup);
             if (_stagingGeometry == null && (_activeGeometry == null || _geometryInvalidated || recenter))
-                BeginStaging(camera);
+                BeginStaging(_renderedCameraPosition, _renderedCameraCullingMatrix);
 
             if (_stagingGeometry != null)
             {
@@ -140,12 +151,13 @@ internal static class DxrRuntimeV2
                     if (_activeGeometry != null)
                     {
                         RecenterScheduler.MarkBuilt(
-                            ToPoint(camera.transform.position),
+                            ToPoint(_renderedCameraPosition),
                             Time.realtimeSinceStartup);
                     }
                 }
                 else if (_stagingGeometry.IsReady)
                 {
+                    bool currentBuild = _stagingRevision == _geometryRevision;
                     DxrSceneGeometry? previous = _activeGeometry;
                     _activeGeometry = _stagingGeometry;
                     _stagingGeometry = null;
@@ -153,8 +165,9 @@ internal static class DxrRuntimeV2
                     RecenterScheduler.MarkBuilt(ToPoint(_activeGeometry.BuildCenter), Time.realtimeSinceStartup);
                     LightCollector.RefreshSceneLights();
                     _frameRenderer.ResetHistory();
-                    _geometryInvalidated = _stagingRevision != _geometryRevision;
-                    _cameraGeometryPending = false;
+                    _geometryInvalidated = !currentBuild;
+                    if (currentBuild)
+                        _cameraGeometryPending = false;
                 }
             }
 
@@ -184,6 +197,7 @@ internal static class DxrRuntimeV2
         {
             EnsureAssets();
             EnsureCamera(camera);
+            CaptureRenderedCameraState(camera);
             UpdateProbeOwnership();
             if (_options?.EnableReflections == true)
                 ReflectionEnvironment.Begin(camera);
@@ -204,6 +218,7 @@ internal static class DxrRuntimeV2
             SuspendFrameOutputs();
             return;
         }
+        CaptureRenderedCameraState(camera);
         if (!DxrCameraFramePolicy.CanRenderGeometry(
                 _cameraGeometryPending,
                 _activeGeometry.IsReady,
@@ -226,7 +241,14 @@ internal static class DxrRuntimeV2
             Cubemap? sky = SkyboxManager.Current == null ? null : SkyboxManager.Current.cubemap;
             try
             {
-                _frameRenderer.Prepare(camera, _options, _activeGeometry, lights, sky);
+                _frameRenderer.Prepare(
+                    camera,
+                    _renderedCameraPosition,
+                    _renderedCameraToWorld,
+                    _options,
+                    _activeGeometry,
+                    lights,
+                    sky);
             }
             catch (Exception exception) when (_options.EnableDxrVolumetricLighting && lights.VolumeEnabled)
             {
@@ -328,15 +350,15 @@ internal static class DxrRuntimeV2
         _logger = null;
     }
 
-    private static void BeginStaging(Camera camera)
+    private static void BeginStaging(Vector3 center, Matrix4x4 cullingMatrix)
     {
         if (_assets == null || _options == null)
             return;
         _stagingGeometry = new DxrSceneGeometry(_logger!);
         _stagingRevision = _geometryRevision;
         _stagingGeometry.Begin(
-            camera.transform.position,
-            camera,
+            center,
+            cullingMatrix,
             _options,
             _assets.CaptureShader,
             _activeGeometry?.SelectedDynamicIds);
@@ -362,6 +384,8 @@ internal static class DxrRuntimeV2
         _stagingGeometry?.Dispose();
         _stagingGeometry = null;
         RecenterScheduler.Reset();
+        _hasRenderedCameraState = false;
+        _renderedCameraId = 0;
         _hasLastSubject = false;
         _geometryInvalidated = true;
         _cameraGeometryPending = true;
@@ -381,6 +405,39 @@ internal static class DxrRuntimeV2
                 $"({position.x:F2}, {position.y:F2}, {position.z:F2}); flying={flying}; " +
                 $"PlayerManager.cameraPlayer1={(playerCamera == null ? 0 : playerCamera.GetInstanceID())}.");
         }
+    }
+
+    private static void CaptureRenderedCameraState(Camera camera)
+    {
+        Transform cameraTransform = camera.transform;
+        Vector3 viewOrigin = cameraTransform.position;
+        Matrix4x4 cameraToWorld = Matrix4x4.TRS(viewOrigin, cameraTransform.rotation, Vector3.one);
+
+        int cameraId = camera.GetInstanceID();
+        if (_hasRenderedCameraState && _renderedCameraId == cameraId && _options != null &&
+            DxrCameraFramePolicy.IsViewDiscontinuity(
+                ToPoint(_renderedCameraPosition),
+                ToPoint(viewOrigin),
+                _options.GeometryRecenterDistance))
+        {
+            _geometryInvalidated = true;
+            _cameraGeometryPending = true;
+            _geometryRevision++;
+            RecenterScheduler.Reset();
+            _frameRenderer?.ResetHistory();
+            if (_options.DiagnosticLogging)
+            {
+                _logger?.LogInfo(
+                    $"DXR rendered view jumped to ({viewOrigin.x:F2}, {viewOrigin.y:F2}, {viewOrigin.z:F2}); " +
+                    "camera-centred geometry rebuild made urgent.");
+            }
+        }
+
+        _renderedCameraPosition = viewOrigin;
+        _renderedCameraToWorld = cameraToWorld;
+        _renderedCameraCullingMatrix = camera.projectionMatrix * cameraToWorld.inverse;
+        _renderedCameraId = cameraId;
+        _hasRenderedCameraState = true;
     }
 
     private static void ObserveSubjectChange()
@@ -454,7 +511,14 @@ internal static class DxrRuntimeV2
             return false;
         }
         Camera? authority = FindAuthorityCamera(out int count, out _);
-        int authorityId = authority == null ? 0 : authority.GetInstanceID();
+        int callbackId = camera.GetInstanceID();
+        int resolvedAuthorityId = authority == null ? 0 : authority.GetInstanceID();
+        bool activeFlyingCallback = callbackId != resolvedAuthorityId &&
+            camera.GetComponent<FlyingCameraScript>() != null;
+        int authorityId = DxrCameraFramePolicy.SelectCallbackAuthority(
+            resolvedAuthorityId,
+            callbackId,
+            activeFlyingCallback);
         return DxrCameraFramePolicy.IsGameplayOutputCamera(
             camera.enabled,
             camera.gameObject.activeInHierarchy,
@@ -462,7 +526,7 @@ internal static class DxrRuntimeV2
             camera.targetDisplay == 0,
             camera.targetTexture != null,
             camera.actualRenderingPath == RenderingPath.DeferredShading,
-            camera.GetInstanceID(),
+            callbackId,
             authorityId,
             count);
     }
@@ -542,6 +606,11 @@ internal static class DxrRuntimeV2
         _camera = null;
         _hasLastSubject = false;
         _cameraGeometryPending = false;
+        _hasRenderedCameraState = false;
+        _renderedCameraPosition = default;
+        _renderedCameraToWorld = default;
+        _renderedCameraCullingMatrix = default;
+        _renderedCameraId = 0;
         RecenterScheduler.Reset();
         _geometryInvalidated = true;
         _hxTakeover?.Invalidate();

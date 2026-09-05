@@ -59,7 +59,7 @@ internal sealed class DxrSceneGeometry : IDisposable
 
     public void Begin(
         Vector3 center,
-        Camera camera,
+        Matrix4x4 cullingMatrix,
         DxrOptions options,
         Shader captureShader,
         IEnumerable<int>? retainedDynamicIds)
@@ -68,7 +68,7 @@ internal sealed class DxrSceneGeometry : IDisposable
         BuildCenter = center;
         _options = options;
         _materialMapper = new DxrMaterialMapper(captureShader);
-        GeometryUtility.CalculateFrustumPlanes(camera, _frustumPlanes);
+        GeometryUtility.CalculateFrustumPlanes(cullingMatrix, _frustumPlanes);
         if (retainedDynamicIds != null)
         {
             foreach (int instanceId in retainedDynamicIds)
@@ -375,6 +375,7 @@ internal sealed class DxrSceneGeometry : IDisposable
                 $"{_selectedRacers} racer roots), subject={_selectedSubject}, " +
                 $"racer renderers={_racerCandidates.Count}, rejected materials={_rejectedMaterials}, " +
                 $"active proxies={CountActiveProxies()}, " +
+                $"center=({BuildCenter.x:F2}, {BuildCenter.y:F2}, {BuildCenter.z:F2}), " +
                 $"{_accelerationStructure.GetSize() / (1024d * 1024d):F1} MiB, " +
                 $"{stopwatch.Elapsed.TotalMilliseconds:F1} ms build.");
         }

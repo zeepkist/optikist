@@ -35,8 +35,9 @@ internal sealed class DxrConfigService : IDisposable
     private readonly ConfigEntry<bool> _enableDxrVolumetricLighting;
     private readonly ConfigEntry<float> _volumetricRenderScale;
     private readonly ConfigEntry<int> _maxVolumetricLocalLights;
+    private bool _settingsUiRegistered;
 
-    public DxrConfigService(ConfigFile config, Plugin plugin)
+    public DxrConfigService(ConfigFile config)
     {
         _enabled = Bind(config, ReflectionsSection, "1. Enabled", false,
             "Master switch for experimental Windows DX12 hardware ray tracing. Requires -force-d3d12 and a DXR-capable GPU.");
@@ -93,12 +94,26 @@ internal sealed class DxrConfigService : IDisposable
             Range("Maximum Hx point and spot lights considered by DXR volumetrics. Zero keeps directional atmosphere only.", 0, 32));
 
         RefreshOptions();
+    }
+
+    public void RegisterSettingsUi(Plugin plugin)
+    {
+        if (_settingsUiRegistered)
+            return;
+
         SettingsApi.ConfigureModSettingsTabs(plugin, builder =>
         {
             builder.Tab("Reflections", ReflectionsSection);
             builder.Tab("Shadows", ShadowsSection);
             builder.Tab("Volumetrics", VolumetricsSection);
         });
+        _settingsUiRegistered = true;
+    }
+
+    public void ClearSettingsUi()
+    {
+        SettingsApi.ClearModSettingsTabs(Plugin.PluginGuid);
+        _settingsUiRegistered = false;
     }
 
     public DxrOptions Options { get; } = new DxrOptions();

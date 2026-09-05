@@ -15,7 +15,10 @@ float4 _DxrVolumeTemporal;
 float4 _DxrVolumeResolve;
 float4 _DxrVolumeBlur;
 float4x4 _DxrPreviousViewProjection;
+float4x4 _DxrCameraToWorld;
+float4x4 _DxrCameraInvProjection;
 float4 _DxrPreviousClipToUv;
+float _DxrProjectionFlip;
 int _DxrVolumeHistoryValid;
 
 Texture3D<float4> _DxrNoiseSource;
@@ -35,10 +38,10 @@ bool HasValidDepth(float rawDepth)
 float3 ReconstructWorldPosition(float2 uv, float rawDepth)
 {
     float2 clipXY = uv * 2.0 - 1.0;
-    clipXY.y *= -_ProjectionParams.x;
-    float4 viewPosition = mul(unity_CameraInvProjection, float4(clipXY, rawDepth, 1.0));
+    clipXY.y *= -_DxrProjectionFlip;
+    float4 viewPosition = mul(_DxrCameraInvProjection, float4(clipXY, rawDepth, 1.0));
     viewPosition /= max(abs(viewPosition.w), 0.000001);
-    return mul(unity_CameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
+    return mul(_DxrCameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
 }
 
 float SpatialWeight(float centerDepth, float sampleDepth, int2 offset)

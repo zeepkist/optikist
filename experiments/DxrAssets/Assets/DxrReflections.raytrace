@@ -95,6 +95,10 @@ StructuredBuffer<DxrGpuAtmosphere> _DxrAtmosphere;
 StructuredBuffer<DxrGpuDirectionalLight> _DxrDirectionalLights;
 
 float4x4 _DxrPreviousViewProjection;
+float4x4 _DxrCameraToWorld;
+float4x4 _DxrCameraInvProjection;
+float4 _DxrCameraOrigin;
+float _DxrProjectionFlip;
 float4 _DxrSourceSize;
 float4 _DxrPreviousClipToUv;
 float _MaxRayDistance;
@@ -168,18 +172,18 @@ bool HasValidDepth(float rawDepth)
 float3 ReconstructWorldPosition(float2 uv, float rawDepth)
 {
     float2 clipXY = uv * 2.0 - 1.0;
-    clipXY.y *= -_ProjectionParams.x;
-    float4 viewPosition = mul(unity_CameraInvProjection, float4(clipXY, rawDepth, 1.0));
+    clipXY.y *= -_DxrProjectionFlip;
+    float4 viewPosition = mul(_DxrCameraInvProjection, float4(clipXY, rawDepth, 1.0));
     viewPosition /= max(abs(viewPosition.w), 0.000001);
-    return mul(unity_CameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
+    return mul(_DxrCameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
 }
 
 float3 CameraWorldDirection(float2 uv)
 {
     float2 clipXY = uv * 2.0 - 1.0;
-    clipXY.y *= -_ProjectionParams.x;
-    float3 viewDirection = mul(unity_CameraInvProjection, float4(clipXY, 0.0, 1.0)).xyz;
-    return normalize(mul((float3x3)unity_CameraToWorld, viewDirection));
+    clipXY.y *= -_DxrProjectionFlip;
+    float3 viewDirection = mul(_DxrCameraInvProjection, float4(clipXY, 0.0, 1.0)).xyz;
+    return normalize(mul((float3x3)_DxrCameraToWorld, viewDirection));
 }
 
 uint2 PreviousHistoryPixel(float3 worldPosition, uint2 dimensions, uint2 fallback)
@@ -289,7 +293,7 @@ void DxrReflectionsRaygen()
     }
 
     float3 worldPosition = ReconstructWorldPosition(uv, rawDepth);
-    float3 incident = normalize(worldPosition - _WorldSpaceCameraPos);
+    float3 incident = normalize(worldPosition - _DxrCameraOrigin.xyz);
 
     RayDesc ray;
     ray.Origin = worldPosition + (normal * 0.02);
@@ -335,7 +339,7 @@ void DxrShadowsRaygen()
 
     float3 normal = normalize((_CameraGBufferTexture2.Load(int3(sourcePixel, 0)).xyz * 2.0) - 1.0);
     float3 worldPosition = ReconstructWorldPosition(uv, rawDepth);
-    if (distance(worldPosition, _WorldSpaceCameraPos) > _ShadowMaxDistance)
+    if (distance(worldPosition, _DxrCameraOrigin.xyz) > _ShadowMaxDistance)
     {
         if (groupIndex == 0)
             _ShadowSunOutput[basePixel] = float2(1.0, rawDepth);
@@ -530,8 +534,8 @@ void DxrVolumetricsRaygen()
     float rawDepth = _CameraDepthTexture.Load(int3(sourcePixel, 0));
     float3 surfacePosition = HasValidDepth(rawDepth)
         ? ReconstructWorldPosition(uv, rawDepth)
-        : _WorldSpaceCameraPos + CameraWorldDirection(uv) * _VolumeGlobal.w;
-    float3 viewRay = surfacePosition - _WorldSpaceCameraPos;
+        : _DxrCameraOrigin.xyz + CameraWorldDirection(uv) * _VolumeGlobal.w;
+    float3 viewRay = surfacePosition - _DxrCameraOrigin.xyz;
     float rayLength = min(length(viewRay), max(1.0, _VolumeGlobal.w));
     float3 rayDirection = viewRay / max(0.001, length(viewRay));
     int sampleCount = clamp((int)_VolumeExtinction.w, 2, 64);
@@ -553,7 +557,7 @@ void DxrVolumetricsRaygen()
     for (int sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
     {
         float distanceAlongRay = (sampleIndex + frameJitter) * stepLength;
-        float3 samplePosition = _WorldSpaceCameraPos + rayDirection * distanceAlongRay;
+        float3 samplePosition = _DxrCameraOrigin.xyz + rayDirection * distanceAlongRay;
         float density = max(0.0, _VolumeGlobal.x) * HeightDensity(_VolumeHeight, samplePosition.y);
         density *= NoiseDensity(
             samplePosition,

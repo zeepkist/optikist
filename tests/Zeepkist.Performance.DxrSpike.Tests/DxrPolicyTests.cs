@@ -114,6 +114,8 @@ public sealed class DxrPolicyTests
     {
         Assert.Equal(42, DxrCameraFramePolicy.SelectAuthority(42, true, 7));
         Assert.Equal(7, DxrCameraFramePolicy.SelectAuthority(42, false, 7));
+        Assert.Equal(42, DxrCameraFramePolicy.SelectCallbackAuthority(7, 42, true));
+        Assert.Equal(7, DxrCameraFramePolicy.SelectCallbackAuthority(7, 42, false));
     }
 
     [Theory]
@@ -289,6 +291,23 @@ public sealed class DxrPolicyTests
         Assert.False(scheduler.ShouldRecenter(new DxrPoint(20, 0, 0), 10f, 1d));
         Assert.False(scheduler.ShouldRecenter(new DxrPoint(9, 0, 0), 10f, 2d));
         Assert.True(scheduler.ShouldRecenter(new DxrPoint(10, 0, 0), 10f, 2d));
+    }
+
+    [Theory]
+    [InlineData(9.99f, 10f, false)]
+    [InlineData(10f, 10f, true)]
+    [InlineData(100f, 0f, false)]
+    public void RenderViewDiscontinuityUsesRenderedOriginDistance(
+        float renderedCameraX,
+        float threshold,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            DxrCameraFramePolicy.IsViewDiscontinuity(
+                new DxrPoint(0f, 0f, 0f),
+                new DxrPoint(renderedCameraX, 0f, 0f),
+                threshold));
     }
 
     [Fact]

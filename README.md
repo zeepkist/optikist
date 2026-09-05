@@ -14,6 +14,9 @@ ZeepSDK is a hard runtime dependency. Settings use BepInEx `ConfigEntry<T>` valu
 persistence source and ZeepSDK's in-game mod-settings tabs for display, matching GTR. No secondary
 JSON settings store or fallback exists.
 
+Version 1.4.1 registers ZeepSDK settings tabs during plugin `Start`, after BepInEx completes plugin
+construction. Settings-panel failures are logged without blocking runtime patches or cleanup.
+
 ## Default optimizations
 
 - Persistent local and Workshop level metadata cache, invalidated by file/index fingerprints and
@@ -132,10 +135,11 @@ Missing/incompatible occlusion bundle disables only experimental dynamic occlusi
 ## Experimental DXR spike
 
 `Zeepkist.Performance.DxrSpike` is an isolated feasibility plugin. It does not ship in the normal
-Performance Mod build and defaults disabled. Version 0.3.2 uses one camera-centred acceleration
-structure for independent hardware-raytraced reflections, surface shadows, and complete supported
-Hx volumetric replacement. This is a custom DXR renderer, not Unity HDRP and not a screen-space
-effect.
+Performance Mod build and defaults disabled. Version 0.3.5 defers ZeepSDK settings registration until
+BepInEx plugin construction completes, then binds explicit per-frame render-camera state and uses its
+origin for camera-centred acceleration structure for independent hardware-raytraced reflections,
+surface shadows, and complete supported Hx volumetric replacement. This is a custom DXR renderer,
+not Unity HDRP and not a screen-space effect.
 
 Requirements:
 

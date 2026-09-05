@@ -1,8 +1,10 @@
-# Zeepkist Performance DXR Spike v0.3.2 — implementation summary
+# Zeepkist Performance DXR Spike v0.3.5 — implementation summary
 
 ## Scope
 
 `ZeepCentraal.ZeepkistPerformance.DxrSpike` is an experimental Unity 2021 Built-in Render Pipeline DXR renderer. Main Performance Mod remains a soft dependency. ZeepSDK 2.6.1 supplies its only settings UI/store.
+
+ZeepSDK tab registration runs during plugin `Start`, after BepInEx assigns `PluginInfo.Instance`; settings UI failures remain isolated from runtime startup.
 
 DXR requires 64-bit Windows, Direct3D 12, `SystemInfo.supportsRayTracing`, one active deferred player camera, supported gameplay state, and `-force-d3d12`. Unsupported states allocate no DXR session resources and preserve vanilla rendering.
 
@@ -14,7 +16,8 @@ Hardware ray tracing can improve off-screen reflection correctness. It is not as
 - Active `FlyingCameraScript.GetTheCamera()` wins before `GameMaster.isPhotoMode` or `PlayerManager.cameraPlayer1` catches up. Otherwise active player-one camera is authoritative; player-two through player-four remain split-screen gates.
 - Preview, reflection, render-texture, secondary-display, inactive, non-game, and non-deferred cameras are rejected.
 - Camera switches detach old command buffers, reset histories, and start urgent camera-centred staging. Old structure remains alive but reflections stay suspended until replacement structure is ready.
-- `DispatchRays(..., camera)` supplies `_WorldSpaceCameraPos`, `unity_CameraToWorld`, `unity_CameraInvProjection`, and `_ProjectionParams` directly to ray-generation shaders. Resolve and composite use matching Unity camera globals.
+- Geometry build center and frustum come from captured `cameraToWorldMatrix`/`cullingMatrix`, not `Camera.transform`; same-camera view jumps also force urgent staging.
+- Each accepted pre-render callback binds explicit camera origin and camera-to-world matrices into ray-generation, resolve, and composite shaders. Unity implicit camera globals no longer own moving-camera state.
 - Reflection incident vector is derived from reconstructed visible surface to active camera. Secondary rays start at visible surface plus normal offset.
 
 ## Geometry and reflection visibility

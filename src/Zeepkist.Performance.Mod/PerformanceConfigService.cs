@@ -63,8 +63,9 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<int> _lightLodIntervalFrames;
 
     private readonly ConfigEntry<bool> _logStartupSummary;
+    private bool _settingsUiRegistered;
 
-    public PerformanceConfigService(ConfigFile config, Plugin plugin)
+    public PerformanceConfigService(ConfigFile config)
     {
         _enabled = Bind(config, GeneralSection, "1. Enabled", true,
             "Enable all performance patches.");
@@ -160,6 +161,12 @@ internal sealed class PerformanceConfigService : IDisposable
             "Log enabled modules and normalized budgets at startup.");
 
         RefreshOptions();
+    }
+
+    public void RegisterSettingsUi(Plugin plugin)
+    {
+        if (_settingsUiRegistered)
+            return;
 
         SettingsApi.ConfigureModSettingsTabs(plugin, builder =>
         {
@@ -170,6 +177,13 @@ internal sealed class PerformanceConfigService : IDisposable
             builder.Tab("Experimental", ExperimentalSection);
             builder.Tab("Diagnostics", DiagnosticsSection);
         });
+        _settingsUiRegistered = true;
+    }
+
+    public void ClearSettingsUi()
+    {
+        SettingsApi.ClearModSettingsTabs(Plugin.PluginGuid);
+        _settingsUiRegistered = false;
     }
 
     public PerformanceOptions Options { get; } = new PerformanceOptions();

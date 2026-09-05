@@ -22,6 +22,14 @@ public static class DxrCameraFramePolicy
             ? flyingCameraId
             : playerOneCameraId;
 
+    public static int SelectCallbackAuthority(
+        int resolvedAuthorityId,
+        int callbackCameraId,
+        bool callbackIsActiveFlyingCamera)
+        => callbackIsActiveFlyingCamera && callbackCameraId != 0
+            ? callbackCameraId
+            : resolvedAuthorityId;
+
     public static bool IsGameplayOutputCamera(
         bool enabled,
         bool activeInHierarchy,
@@ -57,6 +65,9 @@ public static class DxrCameraFramePolicy
 
     public static bool CanRenderGeometry(bool cameraGeometryPending, bool ready, bool hasGeometry)
         => !cameraGeometryPending && ready && hasGeometry;
+
+    public static bool IsViewDiscontinuity(DxrPoint previous, DxrPoint current, float threshold)
+        => threshold > 0f && previous.DistanceSquared(current) >= threshold * threshold;
 
     public static uint InstanceMask(bool active) => active ? 0xffu : 0u;
 }

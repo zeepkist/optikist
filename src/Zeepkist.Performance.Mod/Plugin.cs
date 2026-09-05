@@ -12,14 +12,14 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance";
     public const string PluginName = "ZeepCentraal Zeepkist Performance";
-    public const string PluginVersion = "1.4.0";
+    public const string PluginVersion = "1.4.1";
 
     private Harmony? _harmony;
     private PerformanceConfigService? _configService;
 
     private void Awake()
     {
-        _configService = new PerformanceConfigService(Config, this);
+        _configService = new PerformanceConfigService(Config);
         PerformanceRuntime.Initialize(Logger, _configService.Options);
         _configService.Changed += PerformanceRuntime.OnOptionsChanged;
 
@@ -35,6 +35,23 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void LateUpdate() => PerformanceRuntime.LateTick();
 
+    private void Start()
+    {
+        if (_configService == null)
+            return;
+
+        try
+        {
+            _configService.RegisterSettingsUi(this);
+            Logger.LogInfo("Performance settings tabs registered with ZeepSDK.");
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(
+                $"Performance settings tabs could not be registered; runtime remains active: {exception.Message}");
+        }
+    }
+
     private static void OnSceneUnloaded(Scene scene) => PerformanceRuntime.SceneUnloaded(scene);
 
     private void OnDestroy()
@@ -45,6 +62,14 @@ public sealed class Plugin : BaseUnityPlugin
 
         _harmony?.UnpatchSelf();
         PerformanceRuntime.Shutdown();
+        try
+        {
+            _configService?.ClearSettingsUi();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning($"Performance settings tabs could not be cleared: {exception.Message}");
+        }
         _configService?.Dispose();
     }
 }
@@ -116,7 +141,7 @@ internal static class PerformanceRuntime
     }
 
     public static string CreateStartupSummary()
-        => $"Performance mod loaded. Loading budget={Options.LevelLoadBudgetMs} ms; " +
+        => $"Performance mod v{Plugin.PluginVersion} loaded. Loading budget={Options.LevelLoadBudgetMs} ms; " +
            $"metadata cache={OnOff(Options.EnableMetadataCache)}; ghost pooling={OnOff(Options.EnableInterpolationPooling)}; " +
            $"volumetric sync={OnOff(Options.EnableVolumetricStateSync)}; " +
            $"custom lights={OnOff(Options.EnableCustomLightBudget)} " +

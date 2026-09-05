@@ -14,14 +14,14 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance.dxr-spike";
     public const string PluginName = "ZeepCentraal DXR Rendering Spike";
-    public const string PluginVersion = "0.3.2";
+    public const string PluginVersion = "0.3.5";
 
     private DxrConfigService? _configService;
     private Harmony? _harmony;
 
     private void Awake()
     {
-        _configService = new DxrConfigService(Config, this);
+        _configService = new DxrConfigService(Config);
         DxrRuntimeV2.Initialize(Logger, _configService.Options);
         _configService.Changed += DxrRuntimeV2.OnOptionsChanged;
         try
@@ -45,6 +45,23 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Update() => DxrRuntimeV2.Tick();
 
+    private void Start()
+    {
+        if (_configService == null)
+            return;
+
+        try
+        {
+            _configService.RegisterSettingsUi(this);
+            Logger.LogInfo("DXR settings tabs registered with ZeepSDK.");
+        }
+        catch (System.Exception exception)
+        {
+            Logger.LogWarning(
+                $"DXR settings tabs could not be registered; runtime remains active: {exception.Message}");
+        }
+    }
+
     private static void OnSceneUnloaded(Scene scene) => DxrRuntimeV2.SceneUnloaded();
 
     private void OnDestroy()
@@ -59,6 +76,14 @@ public sealed class Plugin : BaseUnityPlugin
         DxrRuntimeV2.SetHxHooksReady(false);
         _harmony = null;
         DxrRuntimeV2.Shutdown();
+        try
+        {
+            _configService?.ClearSettingsUi();
+        }
+        catch (System.Exception exception)
+        {
+            Logger.LogWarning($"DXR settings tabs could not be cleared: {exception.Message}");
+        }
         _configService?.Dispose();
     }
 }
