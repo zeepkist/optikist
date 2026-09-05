@@ -13,6 +13,8 @@ internal static class DxrRuntimeV2
     private static readonly DxrProbeTakeover ProbeTakeover = new DxrProbeTakeover();
     private static readonly DxrReflectionEnvironmentTakeover ReflectionEnvironment =
         new DxrReflectionEnvironmentTakeover();
+    private static readonly DxrAmbientEnvironmentTakeover AmbientEnvironment =
+        new DxrAmbientEnvironmentTakeover();
     private static readonly DxrShadowSuspension ShadowSuspension = new DxrShadowSuspension();
     private static readonly DxrLightCollector LightCollector = new DxrLightCollector();
 
@@ -46,7 +48,7 @@ internal static class DxrRuntimeV2
         _hxTakeover = new DxrHxTakeover(logger);
         options.Normalize();
         logger.LogInfo(
-            $"DXR spike v0.3.5 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
+            $"DXR spike v0.4.0 loaded (master {(options.Enabled ? "enabled" : "disabled")}). " +
             $"Graphics API={SystemInfo.graphicsDeviceType}; ray tracing={SystemInfo.supportsRayTracing}.");
     }
 
@@ -57,6 +59,7 @@ internal static class DxrRuntimeV2
     {
         ShadowSuspension.Restore();
         ReflectionEnvironment.Restore();
+        AmbientEnvironment.Restore();
         if (_logger == null || _options == null || _faulted)
             return;
 
@@ -201,10 +204,17 @@ internal static class DxrRuntimeV2
             UpdateProbeOwnership();
             if (_options?.EnableReflections == true)
                 ReflectionEnvironment.Begin(camera);
+            if (_options?.EnableDxrGlobalIllumination == true &&
+                _options.ReplaceAmbientLighting &&
+                _frameRenderer?.GlobalIlluminationOutputReady == true)
+            {
+                AmbientEnvironment.Begin(camera);
+            }
         }
         catch (Exception exception)
         {
             ReflectionEnvironment.Restore();
+            AmbientEnvironment.Restore();
             Fault($"DXR camera pre-cull failed: {exception}");
         }
     }
@@ -225,6 +235,7 @@ internal static class DxrRuntimeV2
                 _activeGeometry.HasGeometry))
         {
             _frameRenderer.Suspend();
+            AmbientEnvironment.Restore(camera);
             return;
         }
 
@@ -249,12 +260,15 @@ internal static class DxrRuntimeV2
                     _activeGeometry,
                     lights,
                     sky);
+                if (!_frameRenderer.GlobalIlluminationOutputReady)
+                    AmbientEnvironment.Restore(camera);
             }
             catch (Exception exception) when (_options.EnableDxrVolumetricLighting && lights.VolumeEnabled)
             {
                 _frameRenderer.DisableVolumetrics();
                 _hxTakeover?.ReportCustomFailure(exception.GetBaseException().Message);
                 ShadowSuspension.Restore();
+                AmbientEnvironment.Restore(camera);
                 return;
             }
             if (_frameRenderer.ShadowOutputReady)
@@ -282,6 +296,7 @@ internal static class DxrRuntimeV2
         {
             ShadowSuspension.Restore();
             ReflectionEnvironment.Restore(camera);
+            AmbientEnvironment.Restore(camera);
         }
     }
 
@@ -380,6 +395,7 @@ internal static class DxrRuntimeV2
             return;
         ShadowSuspension.Restore();
         ReflectionEnvironment.Restore();
+        AmbientEnvironment.Restore();
         _hxTakeover?.Restore();
         _stagingGeometry?.Dispose();
         _stagingGeometry = null;
@@ -554,6 +570,7 @@ internal static class DxrRuntimeV2
         ProbeTakeover.Restore();
         ShadowSuspension.Restore();
         ReflectionEnvironment.Restore();
+        AmbientEnvironment.Restore();
         _hxTakeover?.Restore();
     }
 
@@ -594,6 +611,7 @@ internal static class DxrRuntimeV2
         ProbeTakeover.Restore();
         ShadowSuspension.Restore();
         ReflectionEnvironment.Restore();
+        AmbientEnvironment.Restore();
         _hxTakeover?.Restore();
         _frameRenderer?.Dispose();
         _frameRenderer = null;

@@ -10,6 +10,7 @@ internal sealed class DxrConfigService : IDisposable
     private const string ReflectionsSection = "DXR Reflections Spike";
     private const string ShadowsSection = "DXR Shadows";
     private const string VolumetricsSection = "DXR Volumetrics";
+    private const string GlobalIlluminationSection = "RTXGI DDGI";
 
     private readonly List<Action> _unsubscribeActions = new List<Action>();
     private readonly ConfigEntry<bool> _enabled;
@@ -35,6 +36,20 @@ internal sealed class DxrConfigService : IDisposable
     private readonly ConfigEntry<bool> _enableDxrVolumetricLighting;
     private readonly ConfigEntry<float> _volumetricRenderScale;
     private readonly ConfigEntry<int> _maxVolumetricLocalLights;
+    private readonly ConfigEntry<bool> _enableDxrGlobalIllumination;
+    private readonly ConfigEntry<int> _giProbeCountX;
+    private readonly ConfigEntry<int> _giProbeCountY;
+    private readonly ConfigEntry<int> _giProbeCountZ;
+    private readonly ConfigEntry<float> _giProbeSpacing;
+    private readonly ConfigEntry<int> _giRaysPerProbe;
+    private readonly ConfigEntry<int> _giProbesPerFrame;
+    private readonly ConfigEntry<int> _maxGiLocalLights;
+    private readonly ConfigEntry<float> _giMaxRayDistance;
+    private readonly ConfigEntry<float> _giIntensity;
+    private readonly ConfigEntry<float> _giHysteresis;
+    private readonly ConfigEntry<float> _giNormalBias;
+    private readonly ConfigEntry<float> _giViewBias;
+    private readonly ConfigEntry<bool> _replaceAmbientLighting;
     private bool _settingsUiRegistered;
 
     public DxrConfigService(ConfigFile config)
@@ -61,7 +76,8 @@ internal sealed class DxrConfigService : IDisposable
                 new AcceptableValueList<string>(
                     "Composite", "DXR Only", "Hit Mask", "Shadow Visibility", "Volumetrics", "Dynamic Geometry",
                     "Volumetric Density", "Volumetric Scattering", "Volumetric Transmittance",
-                    "Volumetric Light Selection", "Godray Visibility", "HX Fallback Reason")));
+                    "Volumetric Light Selection", "Godray Visibility", "HX Fallback Reason",
+                    "Global Illumination")));
         _diagnosticLogging = Bind(config, ReflectionsSection, "10. Diagnostic Logging", true,
             "Log capability, acceleration-structure, geometry, and render-target diagnostics.");
         _enableReflections = Bind(config, ReflectionsSection, "11. Enable Reflections", true,
@@ -93,6 +109,35 @@ internal sealed class DxrConfigService : IDisposable
         _maxVolumetricLocalLights = Bind(config, VolumetricsSection, "3. Max Volumetric Local Lights", 8,
             Range("Maximum Hx point and spot lights considered by DXR volumetrics. Zero keeps directional atmosphere only.", 0, 32));
 
+        _enableDxrGlobalIllumination = Bind(config, GlobalIlluminationSection, "1. Enable RTXGI DDGI", false,
+            "Enable camera-centred hardware-raytraced diffuse global illumination.");
+        _giProbeCountX = Bind(config, GlobalIlluminationSection, "2. Probe Count X", 16,
+            Range("Probe columns across world X.", 4, 32));
+        _giProbeCountY = Bind(config, GlobalIlluminationSection, "3. Probe Count Y", 8,
+            Range("Probe layers across world Y.", 2, 16));
+        _giProbeCountZ = Bind(config, GlobalIlluminationSection, "4. Probe Count Z", 16,
+            Range("Probe rows across world Z.", 4, 32));
+        _giProbeSpacing = Bind(config, GlobalIlluminationSection, "5. Probe Spacing", 8f,
+            Range("World-space metres between DDGI probes.", 2f, 32f));
+        _giRaysPerProbe = Bind(config, GlobalIlluminationSection, "6. Rays Per Probe", 64,
+            Range("Primary rays traced for each updated probe.", 16, 256));
+        _giProbesPerFrame = Bind(config, GlobalIlluminationSection, "7. Probes Per Frame", 256,
+            Range("Maximum contiguous probe updates per frame.", 1, 16_384));
+        _maxGiLocalLights = Bind(config, GlobalIlluminationSection, "8. Max Local Lights", 8,
+            Range("Maximum point and spot lights evaluated at DDGI ray hits.", 0, 16));
+        _giMaxRayDistance = Bind(config, GlobalIlluminationSection, "9. Max Ray Distance", 64f,
+            Range("Maximum DDGI probe-ray and sun-visibility distance in metres.", 2f, 256f));
+        _giIntensity = Bind(config, GlobalIlluminationSection, "10. Indirect Intensity", 1f,
+            Range("Multiplier applied to sampled diffuse indirect lighting.", 0f, 4f));
+        _giHysteresis = Bind(config, GlobalIlluminationSection, "11. Hysteresis", 0.97f,
+            Range("Previous probe-data weight. Higher values reduce flicker but react slower.", 0f, 0.99f));
+        _giNormalBias = Bind(config, GlobalIlluminationSection, "12. Normal Bias", 0.2f,
+            Range("Surface-normal sampling offset used to reduce probe visibility leaks.", 0f, 2f));
+        _giViewBias = Bind(config, GlobalIlluminationSection, "13. View Bias", 0.1f,
+            Range("View-direction sampling offset used to reduce probe visibility leaks.", 0f, 2f));
+        _replaceAmbientLighting = Bind(config, GlobalIlluminationSection, "14. Replace Ambient Lighting", true,
+            "Suppress Built-in ambient lighting once first DDGI probe sweep completes, avoiding double lighting.");
+
         RefreshOptions();
     }
 
@@ -106,6 +151,7 @@ internal sealed class DxrConfigService : IDisposable
             builder.Tab("Reflections", ReflectionsSection);
             builder.Tab("Shadows", ShadowsSection);
             builder.Tab("Volumetrics", VolumetricsSection);
+            builder.Tab("Global Illumination", GlobalIlluminationSection);
         });
         _settingsUiRegistered = true;
     }
@@ -162,6 +208,20 @@ internal sealed class DxrConfigService : IDisposable
         Options.EnableDxrVolumetricLighting = _enableDxrVolumetricLighting.Value;
         Options.VolumetricRenderScale = _volumetricRenderScale.Value;
         Options.MaxVolumetricLocalLights = _maxVolumetricLocalLights.Value;
+        Options.EnableDxrGlobalIllumination = _enableDxrGlobalIllumination.Value;
+        Options.GiProbeCountX = _giProbeCountX.Value;
+        Options.GiProbeCountY = _giProbeCountY.Value;
+        Options.GiProbeCountZ = _giProbeCountZ.Value;
+        Options.GiProbeSpacing = _giProbeSpacing.Value;
+        Options.GiRaysPerProbe = _giRaysPerProbe.Value;
+        Options.GiProbesPerFrame = _giProbesPerFrame.Value;
+        Options.MaxGiLocalLights = _maxGiLocalLights.Value;
+        Options.GiMaxRayDistance = _giMaxRayDistance.Value;
+        Options.GiIntensity = _giIntensity.Value;
+        Options.GiHysteresis = _giHysteresis.Value;
+        Options.GiNormalBias = _giNormalBias.Value;
+        Options.GiViewBias = _giViewBias.Value;
+        Options.ReplaceAmbientLighting = _replaceAmbientLighting.Value;
         Options.RenderScale = _renderScale.Value;
         Options.MaxRayDistance = _maxRayDistance.Value;
         Options.SmoothnessThreshold = _smoothnessThreshold.Value;

@@ -1,4 +1,4 @@
-# Zeepkist Performance DXR Spike v0.3.5 — implementation summary
+# Zeepkist Performance DXR Spike v0.4.0 — implementation summary
 
 ## Scope
 
@@ -8,7 +8,9 @@ ZeepSDK tab registration runs during plugin `Start`, after BepInEx assigns `Plug
 
 DXR requires 64-bit Windows, Direct3D 12, `SystemInfo.supportsRayTracing`, one active deferred player camera, supported gameplay state, and `-force-d3d12`. Unsupported states allocate no DXR session resources and preserve vanilla rendering.
 
-Hardware ray tracing can improve off-screen reflection correctness. It is not assumed faster than raster shadows, cubemap probes, or Hx volumetrics. Live-game GPU profiling remains required.
+Hardware ray tracing can improve off-screen reflection correctness and add diffuse indirect lighting. It is not assumed faster than raster shadows, cubemap probes, or Hx volumetrics. Live-game GPU profiling remains required.
+
+Version 0.4.0 adds a clean-room RTXGI-style DDGI implementation. It includes no NVIDIA RTXGI SDK or `RTXGI-DDGI-URP` source or binaries.
 
 ## Active-camera contract
 
@@ -22,7 +24,7 @@ Hardware ray tracing can improve off-screen reflection correctness. It is not as
 
 ## Geometry and reflection visibility
 
-- One camera-centred, double-buffered acceleration structure serves reflections, shadows, and volumetrics.
+- One camera-centred, double-buffered acceleration structure serves reflections, shadows, volumetrics, and DDGI.
 - Static opaque/cutout level geometry, selected mesh dynamics, skinned meshes, local or spectated racer, and capped remote racers use capture-only renderer proxies with custom DXR material passes.
 - Active DXR instances always use full `0xff` instance mask. Reflection `TraceRay` also uses `0xff`; source renderer layers and Unity reflection-probe culling masks are ignored.
 - Proxy GameObjects use neutral layer 0 and do not rasterize, cast raster shadows, receive light probes, or sample reflection probes.
@@ -49,6 +51,17 @@ Hardware ray tracing can improve off-screen reflection correctness. It is not as
 - Hits use approximate mapped albedo, metallic, smoothness, and emission. Misses sample current Zeepkist sky cubemap.
 - Scaled ARGBHalf output and metadata are depth/normal-aware upscaled and composited with deferred specular/Fresnel response.
 
+## RTXGI-style DDGI
+
+- Optional diffuse GI reuses the shared acceleration structure and current sky cubemap.
+- A camera-centred, world-grid-snapped `16 x 8 x 16` default probe volume traces 64 rays for each of 256 probe updates per frame.
+- Closest-hit shading includes emissive surfaces, directional sun, and capped point/spot lights with DXR visibility rays. Misses sample the current sky.
+- Eight-by-eight octahedral irradiance and distance-moment texels per probe accumulate temporally in double-buffered texture arrays.
+- Deferred composite samples eight neighbouring probes with trilinear, normal-wrap, and Chebyshev visibility weights. Normal and view bias reduce self-occlusion and leaks.
+- Toroidal scrolling preserves overlapping history when the snapped volume moves. Newly exposed slabs are invalidated; jumps exceeding an axis extent reset the volume.
+- GI remains hidden until the first complete probe sweep. Optional ambient replacement then snapshots and suppresses Built-in ambient lighting only during accepted camera rendering, restoring exact state after render, failure, disable, scene change, or unload.
+- GI defaults off. Current limits: one uniform volume, no probe relocation/classification, no transparent or procedural geometry, and approximate captured material response.
+
 ## Shadows and complete supported Hx replacement
 
 - Optional surface shadows trace directional sun plus capped eligible point/spot lights. Selected raster shadow maps are suppressed only around active camera rendering and restored after render/watchdog paths.
@@ -61,7 +74,7 @@ Hardware ray tracing can improve off-screen reflection correctness. It is not as
 - Geometry rebuilds run under four-millisecond preparation budget. Active structure remains rendered until staging structure completes and swaps atomically.
 - Dynamic transforms/skinning synchronize before queued acceleration-structure update and ray dispatch. No CPU `BakeMesh` fallback exists.
 - Camera/resolution/scale/scene/membership changes invalidate relevant histories and recreate owned targets.
-- Teardown order stops dispatch, restores environment/probes/shadows/Hx state, detaches command buffers, then releases acceleration structures, independent proxy roots, materials, textures, buffers, and AssetBundle.
+- Teardown order stops dispatch, restores ambient/environment/probes/shadows/Hx state, detaches command buffers, then releases acceleration structures, independent proxy roots, materials, textures, buffers, and AssetBundle.
 
 ## Validation boundary
 

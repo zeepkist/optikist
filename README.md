@@ -147,11 +147,13 @@ until settings change, preventing per-frame native error stacks and frame-rate c
 ## Experimental DXR spike
 
 `Zeepkist.Performance.DxrSpike` is an isolated feasibility plugin. It does not ship in the normal
-Performance Mod build and defaults disabled. Version 0.3.5 defers ZeepSDK settings registration until
+Performance Mod build and defaults disabled. Version 0.4.0 defers ZeepSDK settings registration until
 BepInEx plugin construction completes, then binds explicit per-frame render-camera state and uses its
-origin for camera-centred acceleration structure for independent hardware-raytraced reflections,
-surface shadows, and complete supported Hx volumetric replacement. This is a custom DXR renderer,
-not Unity HDRP and not a screen-space effect.
+origin for one camera-centred acceleration structure. Independent effects provide hardware-raytraced
+reflections, surface shadows, RTXGI-style diffuse global illumination (DDGI), and complete supported
+Hx volumetric replacement. This is a custom DXR renderer, not Unity HDRP and not a screen-space
+effect. DDGI code is a clean-room implementation of the technique; NVIDIA RTXGI SDK and
+`RTXGI-DDGI-URP` source or binaries are not included.
 
 Requirements:
 
@@ -160,7 +162,7 @@ Requirements:
 - Zeepkist launched with `-force-d3d12`.
 - Deferred rendering and one active player/photo camera. Split-screen bypasses the spike.
 
-Build with installed Unity 2021.3.21f1 and Windows .NET 8 SDK:
+Build with installed Unity 2021.3.10f1 and Windows .NET 8 SDK:
 
 ```powershell
 ./build-dxr-spike.ps1
@@ -175,9 +177,10 @@ zeepkist.performance.dxr
 
 Copy both files into the same BepInEx plugin directory, or pass `-ZeepkistPath` to the build script.
 Settings appear under **ZeepCentraal DXR Rendering Spike** in ZeepSDK's mod settings panel. Existing
-reflection keys remain in the `DXR Reflections Spike` section; new `DXR Shadows` and
-`DXR Volumetrics` tabs configure optional effects. Master and reflection switches default to their
-0.1 behavior. DXR shadows and volumetrics default off. No secondary settings store exists.
+reflection keys remain in the `DXR Reflections Spike` section; `DXR Shadows`, `DXR Volumetrics`, and
+`RTXGI DDGI` tabs configure optional effects. Master and reflection switches default to their 0.1
+behavior. DXR shadows, volumetrics, and global illumination default off. No secondary settings store
+exists.
 
 Static, cutout, skinned, racer, ghost, and nearby dynamic renderer geometry is selected
 deterministically under separate static and dynamic budgets. Local or spectated racer is reserved;
@@ -212,6 +215,15 @@ shadow maps are suppressed only around active camera render and restored by post
 paths. Unity deferred lights still provide surface illumination. Spot cookies are resampled into a
 mod-owned GPU atlas; unsupported point-cookie types retain raster shadows.
 
+Optional global illumination traces diffuse probe rays against the shared acceleration structure.
+Default `16 x 8 x 16` camera-centred probe volume uses eight-metre spacing, 64 rays per updated probe,
+and 256 probe updates per frame. Directional sun, capped point/spot lights, emissive hits, and sky
+misses feed temporally accumulated irradiance and distance-moment atlases. Trilinear octahedral
+sampling uses normal/view bias plus Chebyshev visibility to reduce leaks. Toroidal scrolling preserves
+overlapping history as camera moves and invalidates newly exposed probe slabs. Output starts after the
+first complete probe sweep; optional ambient replacement then suppresses Built-in ambient lighting
+only around accepted camera rendering to avoid double lighting.
+
 Optional volumetrics preflight every active Hx contributor, mirror supported camera and light state,
 render one valid custom frame, then atomically disable all participating Hx cameras, image effects,
 light components, callbacks, command buffers, octree membership, and temporary render targets.
@@ -228,10 +240,11 @@ Lights = 0` keeps directional atmosphere and godrays only.
 
 Debug views include `Composite`, `DXR Only`, `Hit Mask`, `Shadow Visibility`, `Volumetrics`, `Dynamic
 Geometry`, `Volumetric Density`, `Volumetric Scattering`, `Volumetric Transmittance`, `Volumetric
-Light Selection`, `Godray Visibility`, and `HX Fallback Reason`. Particle, trail, line, UI, decal,
-true transparent, and procedural VFX geometry remains excluded. Unity/driver support, visual
-correctness, GPU cost, VRAM, and repeated-scene cleanup require live-game validation. Build success
-does not establish FPS improvement.
+Light Selection`, `Godray Visibility`, `HX Fallback Reason`, and `Global Illumination`. DDGI currently
+uses one uniform scrolling volume without probe relocation or classification. Particle, trail, line,
+UI, decal, true transparent, and procedural VFX geometry remains excluded. Unity/driver support,
+visual correctness, GPU cost, VRAM, and repeated-scene cleanup require live-game validation. Build
+success does not establish FPS improvement.
 
 ## Compatibility and diagnostics
 

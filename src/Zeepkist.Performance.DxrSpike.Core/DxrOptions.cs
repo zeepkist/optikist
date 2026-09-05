@@ -16,6 +16,7 @@ public enum DxrDebugView
     VolumetricLightSelection,
     GodrayVisibility,
     HxFallbackReason,
+    GlobalIllumination,
 }
 
 public sealed class DxrOptions
@@ -36,6 +37,20 @@ public sealed class DxrOptions
     public bool EnableDxrVolumetricLighting { get; set; }
     public float VolumetricRenderScale { get; set; } = 0.5f;
     public int MaxVolumetricLocalLights { get; set; } = 8;
+    public bool EnableDxrGlobalIllumination { get; set; }
+    public int GiProbeCountX { get; set; } = 16;
+    public int GiProbeCountY { get; set; } = 8;
+    public int GiProbeCountZ { get; set; } = 16;
+    public float GiProbeSpacing { get; set; } = 8f;
+    public int GiRaysPerProbe { get; set; } = 64;
+    public int GiProbesPerFrame { get; set; } = 256;
+    public int MaxGiLocalLights { get; set; } = 8;
+    public float GiMaxRayDistance { get; set; } = 64f;
+    public float GiIntensity { get; set; } = 1f;
+    public float GiHysteresis { get; set; } = 0.97f;
+    public float GiNormalBias { get; set; } = 0.2f;
+    public float GiViewBias { get; set; } = 0.1f;
+    public bool ReplaceAmbientLighting { get; set; } = true;
     public float RenderScale { get; set; } = 0.5f;
     public float MaxRayDistance { get; set; } = 64f;
     public float SmoothnessThreshold { get; set; } = 0.8f;
@@ -50,7 +65,8 @@ public sealed class DxrOptions
         EnableReflections ||
         EnableDxrSunShadows ||
         EnableDxrLocalShadows ||
-        EnableDxrVolumetricLighting;
+        EnableDxrVolumetricLighting ||
+        EnableDxrGlobalIllumination;
 
     public void Normalize()
     {
@@ -68,6 +84,19 @@ public sealed class DxrOptions
         MaxDynamicTriangles = Math.Max(0, Math.Min(10_000_000, MaxDynamicTriangles));
         MaxLocalShadowLights = Math.Max(0, Math.Min(16, MaxLocalShadowLights));
         MaxVolumetricLocalLights = Math.Max(0, Math.Min(32, MaxVolumetricLocalLights));
+        GiProbeCountX = Math.Max(4, Math.Min(32, GiProbeCountX));
+        GiProbeCountY = Math.Max(2, Math.Min(16, GiProbeCountY));
+        GiProbeCountZ = Math.Max(4, Math.Min(32, GiProbeCountZ));
+        GiProbeSpacing = Clamp(GiProbeSpacing, 2f, 32f);
+        GiRaysPerProbe = Math.Max(16, Math.Min(256, GiRaysPerProbe));
+        int totalGiProbes = GiProbeCountX * GiProbeCountY * GiProbeCountZ;
+        GiProbesPerFrame = Math.Max(1, Math.Min(totalGiProbes, GiProbesPerFrame));
+        MaxGiLocalLights = Math.Max(0, Math.Min(16, MaxGiLocalLights));
+        GiMaxRayDistance = Clamp(GiMaxRayDistance, GiProbeSpacing, 256f);
+        GiIntensity = Clamp(GiIntensity, 0f, 4f);
+        GiHysteresis = Clamp(GiHysteresis, 0f, 0.99f);
+        GiNormalBias = Clamp(GiNormalBias, 0f, 2f);
+        GiViewBias = Clamp(GiViewBias, 0f, 2f);
     }
 
     public static bool TryParseDebugView(string value, out DxrDebugView view)

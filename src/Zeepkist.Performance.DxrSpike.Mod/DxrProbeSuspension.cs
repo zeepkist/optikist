@@ -275,6 +275,88 @@ internal sealed class DxrReflectionEnvironmentTakeover
     }
 }
 
+internal sealed class DxrAmbientEnvironmentTakeover
+{
+    private AmbientSnapshot _snapshot;
+    private int _cameraId;
+
+    public bool IsActive { get; private set; }
+
+    public void Begin(Camera camera)
+    {
+        int cameraId = camera.GetInstanceID();
+        if (IsActive && _cameraId != cameraId)
+            Restore();
+        if (!IsActive)
+        {
+            _snapshot = AmbientSnapshot.Capture();
+            _cameraId = cameraId;
+            IsActive = true;
+        }
+
+        RenderSettings.ambientMode = AmbientMode.Flat;
+        RenderSettings.ambientLight = Color.black;
+        RenderSettings.ambientSkyColor = Color.black;
+        RenderSettings.ambientEquatorColor = Color.black;
+        RenderSettings.ambientGroundColor = Color.black;
+        RenderSettings.ambientIntensity = 0f;
+    }
+
+    public void Restore(Camera? camera = null)
+    {
+        if (!IsActive || (camera != null && _cameraId != camera.GetInstanceID()))
+            return;
+        _snapshot.Restore();
+        _cameraId = 0;
+        IsActive = false;
+    }
+
+    private readonly struct AmbientSnapshot
+    {
+        private readonly AmbientMode _mode;
+        private readonly Color _light;
+        private readonly Color _sky;
+        private readonly Color _equator;
+        private readonly Color _ground;
+        private readonly float _intensity;
+
+        private AmbientSnapshot(
+            AmbientMode mode,
+            Color light,
+            Color sky,
+            Color equator,
+            Color ground,
+            float intensity)
+        {
+            _mode = mode;
+            _light = light;
+            _sky = sky;
+            _equator = equator;
+            _ground = ground;
+            _intensity = intensity;
+        }
+
+        public static AmbientSnapshot Capture()
+            => new AmbientSnapshot(
+                RenderSettings.ambientMode,
+                RenderSettings.ambientLight,
+                RenderSettings.ambientSkyColor,
+                RenderSettings.ambientEquatorColor,
+                RenderSettings.ambientGroundColor,
+                RenderSettings.ambientIntensity);
+
+        public void Restore()
+        {
+            RenderSettings.ambientMode = _mode;
+            RenderSettings.ambientLight = _light;
+            RenderSettings.ambientSkyColor = _sky;
+            RenderSettings.ambientEquatorColor = _equator;
+            RenderSettings.ambientGroundColor = _ground;
+            RenderSettings.ambientIntensity = _intensity;
+        }
+    }
+}
+
 internal static class DxrPerformanceReflectionBridge
 {
     private const string ApiTypeName =

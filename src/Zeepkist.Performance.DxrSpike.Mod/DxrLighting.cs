@@ -19,6 +19,17 @@ internal struct DxrGpuShadowLight
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct DxrGpuGiLight
+{
+    public const int Stride = 4 * 16;
+
+    public Vector4 PositionRange;
+    public Vector4 DirectionCone;
+    public Vector4 Color;
+    public Vector4 Parameters;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct DxrGpuVolumeLight
 {
     public const int Stride = 12 * 16;
@@ -83,6 +94,7 @@ internal sealed class DxrLightFrame
 {
     public const int MaximumShadowLights = 16;
     public const int MaximumVolumetricLights = 32;
+    public const int MaximumGiLights = 16;
 
     public readonly Light[] ShadowLights = new Light[MaximumShadowLights];
     public readonly DxrGpuShadowLight[] ShadowData = new DxrGpuShadowLight[MaximumShadowLights];
@@ -94,10 +106,15 @@ internal sealed class DxrLightFrame
     public readonly int[] VolumeLightIds = new int[MaximumVolumetricLights];
     public readonly DxrGpuAtmosphere[] AtmosphereData = new DxrGpuAtmosphere[1];
     public readonly DxrGpuDirectionalLight[] DirectionalData = new DxrGpuDirectionalLight[1];
+    public readonly DxrGpuGiLight[] GiData = new DxrGpuGiLight[MaximumGiLights];
 
     public Light? Sun;
     public int ShadowLightCount;
     public int VolumeLightCount;
+    public int GiLightCount;
+    public bool GiHasSun;
+    public Vector4 GiSunDirection;
+    public Vector4 GiSunColor;
     public Vector4 SunDirection;
     public Vector4 SunColor;
     public Vector4 VolumeSunDirection;
@@ -132,6 +149,8 @@ internal sealed class DxrLightFrame
         Sun = null;
         ShadowLightCount = 0;
         VolumeLightCount = 0;
+        GiLightCount = 0;
+        GiHasSun = false;
         VolumeEnabled = false;
         HxCamera = null;
         HxFallbackReason = DxrHxFallbackReason.None;
@@ -143,6 +162,8 @@ internal sealed class DxrLightFrame
         SunColor = Vector4.zero;
         VolumeSunDirection = Vector4.zero;
         VolumeSunColor = Vector4.zero;
+        GiSunDirection = Vector4.zero;
+        GiSunColor = Vector4.zero;
         VolumeGlobal = Vector4.zero;
         VolumeHeight = Vector4.zero;
         VolumeAmbient = Vector4.zero;
@@ -175,8 +196,10 @@ internal sealed class DxrLightFrame
 internal sealed class DxrLightCollector
 {
     private readonly List<LightCandidate> _shadowCandidates = new List<LightCandidate>(256);
+    private readonly List<LightCandidate> _giCandidates = new List<LightCandidate>(256);
     private readonly List<VolumeCandidate> _volumeCandidates = new List<VolumeCandidate>(128);
     private readonly HashSet<int> _previousShadowWinners = new HashSet<int>();
+    private readonly HashSet<int> _previousGiWinners = new HashSet<int>();
     private readonly HashSet<int> _previousVolumeWinners = new HashSet<int>();
     private readonly Dictionary<int, NoiseMotion> _noiseMotion = new Dictionary<int, NoiseMotion>();
     private readonly Plane[] _planes = new Plane[6];
@@ -196,6 +219,7 @@ internal sealed class DxrLightCollector
         _frame.Clear();
         _frame.HxFallbackReason = fallbackReason;
         GeometryUtility.CalculateFrustumPlanes(camera, _planes);
+        CollectGlobalIllumination(camera, options);
         CollectShadows(camera, options);
         CollectVolumetrics(camera, options, takeover, fallbackReason);
         _frame.AtmosphereData[0] = new DxrGpuAtmosphere
@@ -224,6 +248,76 @@ internal sealed class DxrLightCollector
         _frame.DirectionalData[0] = directional;
         _frame.StateHash = CalculateStateHash(_frame);
         return _frame;
+    }
+
+    private void CollectGlobalIllumination(Camera camera, DxrOptions options)
+    {
+        if (!options.EnableDxrGlobalIllumination)
+        {
+            _previousGiWinners.Clear();
+            return;
+        }
+
+        SkyboxManager manager = SkyboxManager.Current;
+        Light? sun = manager == null ? null : manager.sun;
+        if (IsGiLightEligible(sun, camera, true))
+        {
+            _frame.GiHasSun = true;
+            _frame.GiSunDirection = ToVector(-sun!.transform.forward, 0f);
+            Color color = Linear(sun.color) * sun.intensity;
+            _frame.GiSunColor = ColorVector(color, 0f);
+        }
+
+        _giCandidates.Clear();
+        if (options.MaxGiLocalLights == 0)
+        {
+            _previousGiWinners.Clear();
+            return;
+        }
+
+        float halfX = (options.GiProbeCountX - 1) * options.GiProbeSpacing * 0.5f;
+        float halfY = (options.GiProbeCountY - 1) * options.GiProbeSpacing * 0.5f;
+        float halfZ = (options.GiProbeCountZ - 1) * options.GiProbeSpacing * 0.5f;
+        float volumeRadiusSquared = (halfX * halfX) + (halfY * halfY) + (halfZ * halfZ);
+        Vector3 cameraPosition = camera.transform.position;
+        for (int index = 0; index < _sceneLights.Length; index++)
+        {
+            Light light = _sceneLights[index];
+            if (!IsGiLightEligible(light, camera, false))
+                continue;
+            float distanceSquared = DistanceToLightVolumeSquared(light, cameraPosition);
+            if (distanceSquared > volumeRadiusSquared)
+                continue;
+            float score = light.intensity * light.range * light.range / Math.Max(1f, distanceSquared);
+            if (_previousGiWinners.Contains(light.GetInstanceID()))
+                score *= 1.15f;
+            _giCandidates.Add(new LightCandidate(light, score));
+        }
+
+        _giCandidates.Sort(CompareLights);
+        _previousGiWinners.Clear();
+        int count = Math.Min(options.MaxGiLocalLights, _giCandidates.Count);
+        for (int index = 0; index < count; index++)
+        {
+            Light light = _giCandidates[index].Light;
+            _previousGiWinners.Add(light.GetInstanceID());
+            Vector3 direction = light.transform.forward;
+            float outerCos = light.type == LightType.Spot
+                ? Mathf.Cos(light.spotAngle * 0.5f * Mathf.Deg2Rad)
+                : -1f;
+            float innerCos = light.type == LightType.Spot
+                ? Mathf.Cos(light.innerSpotAngle * 0.5f * Mathf.Deg2Rad)
+                : -1f;
+            Color color = Linear(light.color) * light.intensity;
+            _frame.GiData[index] = new DxrGpuGiLight
+            {
+                PositionRange = ToVector(light.transform.position, light.range),
+                DirectionCone = ToVector(direction, outerCos),
+                Color = ColorVector(color, 0f),
+                Parameters = new Vector4(innerCos, light.type == LightType.Spot ? 1f : 0f, 0f, 0f),
+            };
+        }
+        _frame.GiLightCount = count;
     }
 
     private void CollectShadows(Camera camera, DxrOptions options)
@@ -783,6 +877,20 @@ internal sealed class DxrLightCollector
         if (light.cookie != null && !(light.cookie is Texture2D))
             return false;
         return GeometryUtility.TestPlanesAABB(_planes, InfluenceBounds(light));
+    }
+
+    private static bool IsGiLightEligible(Light? light, Camera camera, bool directional)
+    {
+        if (light == null || !light.enabled || !light.gameObject.activeInHierarchy ||
+            light.bakingOutput.lightmapBakeType == LightmapBakeType.Baked ||
+            !light.gameObject.scene.IsValid() || light.gameObject.scene != SceneManager.GetActiveScene() ||
+            (light.cullingMask & camera.cullingMask) == 0)
+        {
+            return false;
+        }
+        return directional
+            ? light.type == LightType.Directional
+            : light.type == LightType.Point || light.type == LightType.Spot;
     }
 
     private static Bounds InfluenceBounds(Light light)

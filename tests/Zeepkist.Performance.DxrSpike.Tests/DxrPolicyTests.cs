@@ -53,6 +53,18 @@ public sealed class DxrPolicyTests
             MaxDynamicTriangles = 20_000_000,
             MaxLocalShadowLights = 20,
             MaxVolumetricLocalLights = -1,
+            GiProbeCountX = 100,
+            GiProbeCountY = 1,
+            GiProbeCountZ = 2,
+            GiProbeSpacing = 1f,
+            GiRaysPerProbe = 500,
+            GiProbesPerFrame = 50_000,
+            MaxGiLocalLights = 30,
+            GiMaxRayDistance = 1f,
+            GiIntensity = 8f,
+            GiHysteresis = 2f,
+            GiNormalBias = -1f,
+            GiViewBias = 4f,
         };
 
         options.Normalize();
@@ -64,6 +76,18 @@ public sealed class DxrPolicyTests
         Assert.Equal(10_000_000, options.MaxDynamicTriangles);
         Assert.Equal(16, options.MaxLocalShadowLights);
         Assert.Equal(0, options.MaxVolumetricLocalLights);
+        Assert.Equal(32, options.GiProbeCountX);
+        Assert.Equal(2, options.GiProbeCountY);
+        Assert.Equal(4, options.GiProbeCountZ);
+        Assert.Equal(2f, options.GiProbeSpacing);
+        Assert.Equal(256, options.GiRaysPerProbe);
+        Assert.Equal(256, options.GiProbesPerFrame);
+        Assert.Equal(16, options.MaxGiLocalLights);
+        Assert.Equal(2f, options.GiMaxRayDistance);
+        Assert.Equal(4f, options.GiIntensity);
+        Assert.Equal(0.99f, options.GiHysteresis);
+        Assert.Equal(0f, options.GiNormalBias);
+        Assert.Equal(2f, options.GiViewBias);
     }
 
     [Fact]
@@ -77,6 +101,7 @@ public sealed class DxrPolicyTests
         Assert.False(options.EnableDxrSunShadows);
         Assert.False(options.EnableDxrLocalShadows);
         Assert.False(options.EnableDxrVolumetricLighting);
+        Assert.False(options.EnableDxrGlobalIllumination);
     }
 
     [Fact]
@@ -178,6 +203,9 @@ public sealed class DxrPolicyTests
         options.EnableDxrLocalShadows = false;
         options.EnableDxrVolumetricLighting = true;
         Assert.True(options.AnyFeatureEnabled);
+        options.EnableDxrVolumetricLighting = false;
+        options.EnableDxrGlobalIllumination = true;
+        Assert.True(options.AnyFeatureEnabled);
     }
 
     [Theory]
@@ -195,6 +223,7 @@ public sealed class DxrPolicyTests
     [InlineData("Volumetric Light Selection", DxrDebugView.VolumetricLightSelection)]
     [InlineData("Godray Visibility", DxrDebugView.GodrayVisibility)]
     [InlineData("HX Fallback Reason", DxrDebugView.HxFallbackReason)]
+    [InlineData("Global Illumination", DxrDebugView.GlobalIllumination)]
     public void DebugViewParsingIsCaseInsensitive(string value, DxrDebugView expected)
     {
         Assert.True(DxrOptions.TryParseDebugView(value, out DxrDebugView actual));
@@ -308,6 +337,53 @@ public sealed class DxrPolicyTests
                 new DxrPoint(0f, 0f, 0f),
                 new DxrPoint(renderedCameraX, 0f, 0f),
                 threshold));
+    }
+
+    [Fact]
+    public void DdgiLayoutAndOriginUseStableCameraCentredGrid()
+    {
+        var options = new DxrOptions
+        {
+            GiProbeCountX = 16,
+            GiProbeCountY = 8,
+            GiProbeCountZ = 16,
+            GiProbeSpacing = 8f,
+            GiRaysPerProbe = 64,
+            GiProbesPerFrame = 256,
+        };
+
+        DxrDdgiLayout layout = DxrDdgiPolicy.Layout(options);
+        DxrPoint first = DxrDdgiPolicy.SnapOrigin(new DxrPoint(1f, 20f, 1f), layout);
+        DxrPoint sameCell = DxrDdgiPolicy.SnapOrigin(new DxrPoint(1.9f, 20f, 1.9f), layout);
+        DxrPoint nextCell = DxrDdgiPolicy.SnapOrigin(new DxrPoint(8.1f, 20f, 1f), layout);
+
+        Assert.Equal(2_048, layout.TotalProbes);
+        Assert.Equal(128, layout.AtlasWidth);
+        Assert.Equal(128, layout.AtlasHeight);
+        Assert.True(DxrDdgiPolicy.SameOrigin(first, sameCell));
+        Assert.False(DxrDdgiPolicy.SameOrigin(first, nextCell));
+    }
+
+    [Fact]
+    public void DdgiSchedulerFinishesContiguousSweepBeforeWrapping()
+    {
+        var scheduler = new DxrDdgiUpdateScheduler();
+
+        DxrDdgiBatch first = scheduler.Next(10, 4);
+        DxrDdgiBatch second = scheduler.Next(10, 4);
+        DxrDdgiBatch final = scheduler.Next(10, 4);
+        DxrDdgiBatch wrapped = scheduler.Next(10, 4);
+
+        Assert.Equal(0, first.StartProbe);
+        Assert.Equal(4, first.ProbeCount);
+        Assert.False(first.CompletesFirstSweep);
+        Assert.Equal(4, second.StartProbe);
+        Assert.Equal(4, second.ProbeCount);
+        Assert.Equal(8, final.StartProbe);
+        Assert.Equal(2, final.ProbeCount);
+        Assert.True(final.CompletesFirstSweep);
+        Assert.Equal(0, wrapped.StartProbe);
+        Assert.False(wrapped.CompletesFirstSweep);
     }
 
     [Fact]

@@ -14,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.zeepkist.performance.dxr-spike";
     public const string PluginName = "Raykist";
-    public const string PluginVersion = "0.3.5";
+    public const string PluginVersion = "0.4.0";
 
     private DxrConfigService? _configService;
     private Harmony? _harmony;

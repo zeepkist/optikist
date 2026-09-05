@@ -22,6 +22,8 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
             sampler2D _DxrVolumeDiagnostics;
             Texture2DArray<float4> _DxrShadowCookieAtlas;
             SamplerState sampler_DxrShadowCookieAtlas;
+            Texture2DArray<float4> _DxrGiIrradiance;
+            Texture2DArray<float4> _DxrGiDistance;
             sampler2D _CameraDepthTexture;
             sampler2D _CameraGBufferTexture0;
             sampler2D _CameraGBufferTexture1;
@@ -86,9 +88,14 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
             int _EnableReflections;
             int _EnableShadows;
             int _EnableVolumetrics;
+            int _EnableGlobalIllumination;
             int _HasShadowSun;
             int _ShadowLightCount;
             int _HxFallbackReason;
+            float4 _DxrGiProbeCounts;
+            float4 _DxrGiVolumeOrigin;
+            float4 _DxrGiSettings;
+            float4 _DxrGiScrollOffset;
 
             struct appdata
             {
@@ -129,6 +136,121 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                 float4 viewPosition = mul(_DxrCameraInvProjection, float4(clipXY, rawDepth, 1.0));
                 viewPosition /= max(abs(viewPosition.w), 0.000001);
                 return mul(_DxrCameraToWorld, float4(viewPosition.xyz, 1.0)).xyz;
+            }
+
+            bool HasValidDepth(float rawDepth)
+            {
+            #if defined(UNITY_REVERSED_Z)
+                return rawDepth > 0.000001;
+            #else
+                return rawDepth < 0.999999;
+            #endif
+            }
+
+            float2 SignNotZero(float2 value)
+            {
+                return float2(value.x >= 0.0 ? 1.0 : -1.0, value.y >= 0.0 ? 1.0 : -1.0);
+            }
+
+            float2 OctahedralEncode(float3 direction)
+            {
+                direction /= max(0.000001, abs(direction.x) + abs(direction.y) + abs(direction.z));
+                float2 encoded = direction.xy;
+                if (direction.z < 0.0)
+                    encoded = (1.0 - abs(encoded.yx)) * SignNotZero(encoded);
+                return encoded * 0.5 + 0.5;
+            }
+
+            float4 SampleGiIrradianceAtlas(int3 probe, float3 direction)
+            {
+                probe += (int3)_DxrGiScrollOffset.xyz;
+                int3 probeCounts = (int3)_DxrGiProbeCounts.xyz;
+                probe.x = probe.x >= probeCounts.x ? probe.x - probeCounts.x : probe.x;
+                probe.y = probe.y >= probeCounts.y ? probe.y - probeCounts.y : probe.y;
+                probe.z = probe.z >= probeCounts.z ? probe.z - probeCounts.z : probe.z;
+                int texels = (int)_DxrGiProbeCounts.w;
+                float2 coordinate = saturate(OctahedralEncode(direction)) * (texels - 1);
+                int2 lower = clamp((int2)floor(coordinate), 0, texels - 1);
+                int2 upper = min(lower + 1, texels - 1);
+                float2 blend = frac(coordinate);
+                int2 tile = int2(probe.x, probe.z) * texels;
+                float4 a = _DxrGiIrradiance.Load(int4(tile + lower, probe.y, 0));
+                float4 b = _DxrGiIrradiance.Load(int4(tile + int2(upper.x, lower.y), probe.y, 0));
+                float4 c = _DxrGiIrradiance.Load(int4(tile + int2(lower.x, upper.y), probe.y, 0));
+                float4 d = _DxrGiIrradiance.Load(int4(tile + upper, probe.y, 0));
+                return lerp(lerp(a, b, blend.x), lerp(c, d, blend.x), blend.y);
+            }
+
+            float2 SampleGiDistanceAtlas(int3 probe, float3 direction)
+            {
+                probe += (int3)_DxrGiScrollOffset.xyz;
+                int3 probeCounts = (int3)_DxrGiProbeCounts.xyz;
+                probe.x = probe.x >= probeCounts.x ? probe.x - probeCounts.x : probe.x;
+                probe.y = probe.y >= probeCounts.y ? probe.y - probeCounts.y : probe.y;
+                probe.z = probe.z >= probeCounts.z ? probe.z - probeCounts.z : probe.z;
+                int texels = (int)_DxrGiProbeCounts.w;
+                float2 coordinate = saturate(OctahedralEncode(direction)) * (texels - 1);
+                int2 lower = clamp((int2)floor(coordinate), 0, texels - 1);
+                int2 upper = min(lower + 1, texels - 1);
+                float2 blend = frac(coordinate);
+                int2 tile = int2(probe.x, probe.z) * texels;
+                float2 a = _DxrGiDistance.Load(int4(tile + lower, probe.y, 0)).xy;
+                float2 b = _DxrGiDistance.Load(int4(tile + int2(upper.x, lower.y), probe.y, 0)).xy;
+                float2 c = _DxrGiDistance.Load(int4(tile + int2(lower.x, upper.y), probe.y, 0)).xy;
+                float2 d = _DxrGiDistance.Load(int4(tile + upper, probe.y, 0)).xy;
+                return lerp(lerp(a, b, blend.x), lerp(c, d, blend.x), blend.y);
+            }
+
+            float3 SampleDdgiIrradiance(float3 worldPosition, float3 normal, float3 viewDirection)
+            {
+                float spacing = max(0.001, _DxrGiVolumeOrigin.w);
+                float3 biasedPosition = worldPosition +
+                    normal * _DxrGiSettings.y + viewDirection * _DxrGiSettings.z;
+                float3 grid = (biasedPosition - _DxrGiVolumeOrigin.xyz) / spacing;
+                float3 maximum = _DxrGiProbeCounts.xyz - 1.0;
+                if (any(grid < 0.0) || any(grid > maximum))
+                    return 0.0;
+
+                int3 baseProbe = min((int3)floor(grid), (int3)_DxrGiProbeCounts.xyz - 2);
+                float3 blend = saturate(grid - baseProbe);
+                float3 irradianceSum = 0.0;
+                float weightSum = 0.0;
+                [unroll]
+                for (int offsetY = 0; offsetY < 2; offsetY++)
+                {
+                    [unroll]
+                    for (int offsetZ = 0; offsetZ < 2; offsetZ++)
+                    {
+                        [unroll]
+                        for (int offsetX = 0; offsetX < 2; offsetX++)
+                        {
+                            int3 offset = int3(offsetX, offsetY, offsetZ);
+                            int3 probe = baseProbe + offset;
+                            float3 probePosition = _DxrGiVolumeOrigin.xyz + (float3)probe * spacing;
+                            float3 probeToPoint = biasedPosition - probePosition;
+                            float distanceToProbe = length(probeToPoint);
+                            float3 direction = probeToPoint / max(0.0001, distanceToProbe);
+                            float4 irradiance = SampleGiIrradianceAtlas(probe, normal);
+                            if (irradiance.a < 0.5)
+                                continue;
+
+                            float2 moments = SampleGiDistanceAtlas(probe, direction);
+                            float delta = max(0.0, distanceToProbe - moments.x);
+                            float variance = max(0.01, moments.y - moments.x * moments.x);
+                            float visibility = delta <= 0.0
+                                ? 1.0
+                                : variance / (variance + delta * delta);
+                            visibility = visibility * visibility * visibility;
+                            float wrap = saturate((dot(-direction, normal) + 1.0) * 0.5);
+                            wrap = wrap * wrap + 0.05;
+                            float3 cornerWeight = lerp(1.0 - blend, blend, (float3)offset);
+                            float weight = cornerWeight.x * cornerWeight.y * cornerWeight.z * visibility * wrap;
+                            irradianceSum += max(0.0, irradiance.rgb) * weight;
+                            weightSum += weight;
+                        }
+                    }
+                }
+                return weightSum > 0.0001 ? irradianceSum / weightSum : 0.0;
             }
 
             float3 EvaluateDirect(
@@ -337,7 +459,16 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                 float smoothness = gbuffer1.a;
                 float3 worldPosition = ReconstructWorldPosition(uv, rawDepth);
                 float3 viewDirection = normalize(_DxrCameraOrigin.xyz - worldPosition);
+                float3 indirectLighting = 0.0;
+                if (_EnableGlobalIllumination != 0 && HasValidDepth(rawDepth))
+                {
+                    float3 irradiance = SampleDdgiIrradiance(worldPosition, normal, viewDirection);
+                    indirectLighting = gbuffer0.rgb * irradiance * (_DxrGiSettings.x / UNITY_PI);
+                }
+                if (_DebugView == 12)
+                    return float4(indirectLighting, 1);
                 float3 result = source.rgb;
+                result += indirectLighting;
 
                 if (_EnableShadows != 0)
                 {

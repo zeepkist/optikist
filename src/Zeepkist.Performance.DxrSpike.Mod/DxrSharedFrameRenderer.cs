@@ -12,6 +12,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private const string ReflectionRayGeneration = "DxrReflectionsRaygen";
     private const string ShadowRayGeneration = "DxrShadowsRaygen";
     private const string VolumetricRayGeneration = "DxrVolumetricsRaygen";
+    private const string DdgiRayGeneration = "DxrDdgiRaygen";
 
     private static readonly int OriginalFrameId = Shader.PropertyToID("_ZeepCentraalDxrOriginalFrame");
 
@@ -20,6 +21,10 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private readonly ComputeShader _volumetricResolveShader;
     private readonly int _volumetricResolveKernel;
     private readonly int _noiseCopyKernel;
+    private readonly ComputeShader _ddgiUpdateShader;
+    private readonly int _ddgiIrradianceKernel;
+    private readonly int _ddgiDistanceKernel;
+    private readonly int _ddgiClearScrolledKernel;
     private readonly Material _compositeMaterial;
     private readonly CommandBuffer _preLighting = new CommandBuffer { name = "ZeepCentraal DXR Pre-Lighting" };
     private readonly CommandBuffer _composite = new CommandBuffer { name = "ZeepCentraal DXR Composite" };
@@ -29,6 +34,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private readonly ComputeBuffer _volumeLightBuffer;
     private readonly ComputeBuffer _atmosphereBuffer;
     private readonly ComputeBuffer _directionalLightBuffer;
+    private readonly ComputeBuffer _giLightBuffer;
     private readonly Texture2DArray _shadowCookieAtlas;
     private readonly Texture2DArray _volumeCookieAtlas;
     private readonly Texture2DArray _volumeFalloffAtlas;
@@ -50,6 +56,15 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     private RenderTexture? _volumeRaw;
     private RenderTexture? _volumeRawDepth;
     private RenderTexture? _volumeDiagnostics;
+    private ComputeBuffer? _giRayBuffer;
+    private readonly RenderTexture?[] _giIrradiance = new RenderTexture?[2];
+    private readonly RenderTexture?[] _giDistance = new RenderTexture?[2];
+    private readonly DxrDdgiUpdateScheduler _giScheduler = new DxrDdgiUpdateScheduler();
+    private DxrDdgiLayout _giLayout;
+    private DxrPoint _giOrigin;
+    private bool _hasGiOrigin;
+    private Vector3Int _giScrollOffset;
+    private Vector3Int _pendingGiScrollDelta;
     private bool _addedDepthMode;
     private bool _shadowHistoryValid;
     private bool _volumeHistoryValid;
@@ -75,6 +90,10 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _volumetricResolveShader = assets.VolumetricResolveShader;
         _volumetricResolveKernel = _volumetricResolveShader.FindKernel("ResolveVolumetrics");
         _noiseCopyKernel = _volumetricResolveShader.FindKernel("CopyNoiseVolume");
+        _ddgiUpdateShader = assets.DdgiUpdateShader;
+        _ddgiIrradianceKernel = _ddgiUpdateShader.FindKernel("UpdateIrradiance");
+        _ddgiDistanceKernel = _ddgiUpdateShader.FindKernel("UpdateDistance");
+        _ddgiClearScrolledKernel = _ddgiUpdateShader.FindKernel("ClearScrolledProbes");
         _compositeMaterial = new Material(assets.CompositeShader)
         {
             name = "[ZeepCentraal DXR] Composite",
@@ -92,6 +111,10 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             ComputeBufferType.Structured);
         _atmosphereBuffer = new ComputeBuffer(1, DxrGpuAtmosphere.Stride, ComputeBufferType.Structured);
         _directionalLightBuffer = new ComputeBuffer(1, DxrGpuDirectionalLight.Stride, ComputeBufferType.Structured);
+        _giLightBuffer = new ComputeBuffer(
+            DxrLightFrame.MaximumGiLights,
+            DxrGpuGiLight.Stride,
+            ComputeBufferType.Structured);
         _shadowCookieAtlas = CreateAtlas("Shadow Cookies", DxrLightFrame.MaximumShadowLights);
         _volumeCookieAtlas = CreateAtlas("Volume Cookies", DxrLightFrame.MaximumVolumetricLights);
         _volumeFalloffAtlas = CreateAtlas("Volume Falloff", DxrLightFrame.MaximumVolumetricLights);
@@ -102,6 +125,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
     public bool ShadowOutputReady { get; private set; }
     public bool VolumeOutputReady { get; private set; }
     public bool VolumeTakeoverReady { get; private set; }
+    public bool GlobalIlluminationOutputReady { get; private set; }
 
     public void Attach(Camera camera)
     {
@@ -146,11 +170,12 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             return;
         }
         EnsureTargets(sourceWidth, sourceHeight, options);
+        EnsureGlobalIlluminationTargets(options, cameraPosition);
         UploadLightBuffers(lights);
         int skyInstanceId = skyCubemap == null ? 0 : skyCubemap.GetInstanceID();
         if (!_hasLightStateHash || _lastLightStateHash != lights.StateHash || _lastSkyInstanceId != skyInstanceId)
         {
-            ResetHistory();
+            ResetTemporalHistory();
             _lastLightStateHash = lights.StateHash;
             _lastSkyInstanceId = skyInstanceId;
             _hasLightStateHash = true;
@@ -179,7 +204,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
                 Quaternion.Angle(camera.transform.rotation, _previousCameraRotation),
                 25f))
         {
-            ResetHistory();
+            ResetTemporalHistory();
         }
         int currentHistory = _frameIndex & 1;
         int previousHistory = 1 - currentHistory;
@@ -191,7 +216,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
         BuildPreLighting(
             camera, cameraPosition, cameraToWorld, cameraInverseProjection, projectionFlip,
-            options, geometry, lights, accelerationStructure,
+            options, geometry, lights, accelerationStructure, skyCubemap,
             sourceWidth, sourceHeight, currentHistory, previousHistory);
         BuildComposite(
             camera, cameraPosition, cameraToWorld, cameraInverseProjection, projectionFlip,
@@ -213,6 +238,12 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
     public void ResetHistory()
     {
+        ResetTemporalHistory();
+        ResetGlobalIllumination();
+    }
+
+    private void ResetTemporalHistory()
+    {
         _shadowHistoryValid = false;
         _volumeHistoryValid = false;
         _hasPreviousCamera = false;
@@ -225,6 +256,8 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         ShadowOutputReady = false;
         VolumeOutputReady = false;
         VolumeTakeoverReady = false;
+        GlobalIlluminationOutputReady = false;
+        _giScheduler.Reset();
     }
 
     public void DisableVolumetrics()
@@ -255,6 +288,9 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _volumeLightBuffer.Release();
         _atmosphereBuffer.Release();
         _directionalLightBuffer.Release();
+        _giLightBuffer.Release();
+        _giRayBuffer?.Release();
+        _giRayBuffer = null;
         UnityEngine.Object.Destroy(_shadowCookieAtlas);
         UnityEngine.Object.Destroy(_volumeCookieAtlas);
         UnityEngine.Object.Destroy(_volumeFalloffAtlas);
@@ -275,6 +311,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         DxrSceneGeometry geometry,
         DxrLightFrame lights,
         RayTracingAccelerationStructure accelerationStructure,
+        Cubemap? skyCubemap,
         int sourceWidth,
         int sourceHeight,
         int currentHistory,
@@ -288,42 +325,85 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
         bool shadows = (options.EnableDxrSunShadows && lights.Sun != null) ||
             (options.EnableDxrLocalShadows && lights.ShadowLightCount != 0);
-        if (!shadows || _shadowSun[currentHistory] == null || _shadowLocal[currentHistory] == null)
-            return;
+        if (shadows && _shadowSun[currentHistory] != null && _shadowLocal[currentHistory] != null)
+        {
+            RenderTexture outputSun = _shadowSun[currentHistory]!;
+            RenderTexture outputLocal = _shadowLocal[currentHistory]!;
+            _preLighting.BeginSample("ZeepCentraal DXR Shadow Dispatch");
+            SetCommonRayParameters(
+                _preLighting, accelerationStructure, cameraPosition, cameraToWorld,
+                cameraInverseProjection, projectionFlip, sourceWidth, sourceHeight);
+            SetLightRayParameters(_preLighting, lights);
+            _preLighting.SetRayTracingTextureParam(_rayTracingShader, "_ShadowSunOutput", outputSun);
+            _preLighting.SetRayTracingTextureParam(_rayTracingShader, "_ShadowLocalOutput", outputLocal);
+            int shadowGroups = Math.Max(1, (lights.ShadowLightCount + 3) / 4);
+            _preLighting.SetRayTracingVectorParam(
+                _rayTracingShader,
+                "_ShadowBaseSize",
+                new Vector4(outputSun.width, outputSun.height, 1f / outputSun.width, 1f / outputSun.height));
+            _preLighting.SetRayTracingIntParam(_rayTracingShader, "_ShadowGroupCount", shadowGroups);
+            _preLighting.SetRayTracingTextureParam(
+                _rayTracingShader,
+                "_PreviousShadowSun",
+                _shadowSun[previousHistory] ?? outputSun);
+            _preLighting.SetRayTracingTextureParam(
+                _rayTracingShader,
+                "_PreviousShadowLocal",
+                _shadowLocal[previousHistory] ?? outputLocal);
+            _preLighting.SetRayTracingIntParam(
+                _rayTracingShader, "_ShadowHistoryValid", _shadowHistoryValid ? 1 : 0);
+            _preLighting.SetRayTracingIntParam(_rayTracingShader, "_FrameIndex", _frameIndex);
+            _preLighting.DispatchRays(
+                _rayTracingShader,
+                ShadowRayGeneration,
+                (uint)(outputSun.width * shadowGroups),
+                (uint)outputSun.height,
+                1,
+                camera);
+            _preLighting.EndSample("ZeepCentraal DXR Shadow Dispatch");
+        }
 
-        RenderTexture outputSun = _shadowSun[currentHistory]!;
-        RenderTexture outputLocal = _shadowLocal[currentHistory]!;
-        _preLighting.BeginSample("ZeepCentraal DXR Shadow Dispatch");
+        RenderTexture? currentIrradiance = _giIrradiance[currentHistory];
+        RenderTexture? previousIrradiance = _giIrradiance[previousHistory];
+        RenderTexture? currentDistance = _giDistance[currentHistory];
+        RenderTexture? previousDistance = _giDistance[previousHistory];
+        if (!options.EnableDxrGlobalIllumination || _giRayBuffer == null ||
+            currentIrradiance == null || previousIrradiance == null ||
+            currentDistance == null || previousDistance == null)
+        {
+            return;
+        }
+
+        ApplyPendingGiScroll();
+        DxrDdgiBatch batch = _giScheduler.Next(_giLayout.TotalProbes, _giLayout.ProbesPerFrame);
+        _preLighting.BeginSample("ZeepCentraal RTXGI DDGI Update");
+        _preLighting.CopyTexture(previousIrradiance, currentIrradiance);
+        _preLighting.CopyTexture(previousDistance, currentDistance);
         SetCommonRayParameters(
             _preLighting, accelerationStructure, cameraPosition, cameraToWorld,
             cameraInverseProjection, projectionFlip, sourceWidth, sourceHeight);
         SetLightRayParameters(_preLighting, lights);
-        _preLighting.SetRayTracingTextureParam(_rayTracingShader, "_ShadowSunOutput", outputSun);
-        _preLighting.SetRayTracingTextureParam(_rayTracingShader, "_ShadowLocalOutput", outputLocal);
-        int shadowGroups = Math.Max(1, (lights.ShadowLightCount + 3) / 4);
-        _preLighting.SetRayTracingVectorParam(
-            _rayTracingShader,
-            "_ShadowBaseSize",
-            new Vector4(outputSun.width, outputSun.height, 1f / outputSun.width, 1f / outputSun.height));
-        _preLighting.SetRayTracingIntParam(_rayTracingShader, "_ShadowGroupCount", shadowGroups);
+        SetDdgiRayParameters(_preLighting, options, batch);
         _preLighting.SetRayTracingTextureParam(
-            _rayTracingShader,
-            "_PreviousShadowSun",
-            _shadowSun[previousHistory] ?? outputSun);
-        _preLighting.SetRayTracingTextureParam(
-            _rayTracingShader,
-            "_PreviousShadowLocal",
-            _shadowLocal[previousHistory] ?? outputLocal);
-        _preLighting.SetRayTracingIntParam(_rayTracingShader, "_ShadowHistoryValid", _shadowHistoryValid ? 1 : 0);
-        _preLighting.SetRayTracingIntParam(_rayTracingShader, "_FrameIndex", _frameIndex);
+            _rayTracingShader, "_SkyCubemap", skyCubemap ?? _fallbackSky);
+        _preLighting.SetRayTracingFloatParam(_rayTracingShader, "_MaxRayDistance", options.GiMaxRayDistance);
+        _preLighting.SetRayTracingBufferParam(_rayTracingShader, "_DxrGiRayBuffer", _giRayBuffer);
         _preLighting.DispatchRays(
             _rayTracingShader,
-            ShadowRayGeneration,
-            (uint)(outputSun.width * shadowGroups),
-            (uint)outputSun.height,
+            DdgiRayGeneration,
+            (uint)_giLayout.RaysPerProbe,
+            (uint)batch.ProbeCount,
             1,
             camera);
-        _preLighting.EndSample("ZeepCentraal DXR Shadow Dispatch");
+
+        SetDdgiComputeParameters(options, batch, currentIrradiance, currentDistance);
+        _preLighting.DispatchCompute(
+            _ddgiUpdateShader, _ddgiIrradianceKernel, batch.ProbeCount, 1, 1);
+        _preLighting.DispatchCompute(
+            _ddgiUpdateShader, _ddgiDistanceKernel, batch.ProbeCount, 1, 1);
+        _preLighting.EndSample("ZeepCentraal RTXGI DDGI Update");
+        if (batch.CompletesFirstSweep)
+            GlobalIlluminationOutputReady = true;
     }
 
     private void BuildComposite(
@@ -508,6 +588,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         command.SetRayTracingBufferParam(_rayTracingShader, "_DxrVolumeLights", _volumeLightBuffer);
         command.SetRayTracingBufferParam(_rayTracingShader, "_DxrAtmosphere", _atmosphereBuffer);
         command.SetRayTracingBufferParam(_rayTracingShader, "_DxrDirectionalLights", _directionalLightBuffer);
+        command.SetRayTracingBufferParam(_rayTracingShader, "_DxrGiLights", _giLightBuffer);
         command.SetRayTracingVectorParam(_rayTracingShader, "_DxrSunDirection", lights.SunDirection);
         command.SetRayTracingVectorParam(_rayTracingShader, "_DxrSunColor", lights.SunColor);
         command.SetRayTracingVectorParam(_rayTracingShader, "_DxrVolumeSunDirection", lights.VolumeSunDirection);
@@ -516,6 +597,10 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         command.SetRayTracingIntParam(_rayTracingShader, "_HasShadowSun", lights.Sun == null ? 0 : 1);
         command.SetRayTracingIntParam(_rayTracingShader, "_ShadowLightCount", lights.ShadowLightCount);
         command.SetRayTracingIntParam(_rayTracingShader, "_VolumeLightCount", lights.VolumeLightCount);
+        command.SetRayTracingIntParam(_rayTracingShader, "_DxrGiHasSun", lights.GiHasSun ? 1 : 0);
+        command.SetRayTracingIntParam(_rayTracingShader, "_DxrGiLightCount", lights.GiLightCount);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_DxrGiSunDirection", lights.GiSunDirection);
+        command.SetRayTracingVectorParam(_rayTracingShader, "_DxrGiSunColor", lights.GiSunColor);
         command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeGlobal", lights.VolumeGlobal);
         command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeHeight", lights.VolumeHeight);
         command.SetRayTracingVectorParam(_rayTracingShader, "_VolumeAmbient", lights.VolumeAmbient);
@@ -543,6 +628,97 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             _rayTracingShader, "_DxrVolumeFalloffAtlas", new RenderTargetIdentifier(_volumeFalloffAtlas));
     }
 
+    private void SetDdgiRayParameters(
+        CommandBuffer command,
+        DxrOptions options,
+        DxrDdgiBatch batch)
+    {
+        command.SetRayTracingVectorParam(
+            _rayTracingShader,
+            "_DxrGiProbeCounts",
+            new Vector4(
+                _giLayout.ProbeCountX,
+                _giLayout.ProbeCountY,
+                _giLayout.ProbeCountZ,
+                _giLayout.TotalProbes));
+        command.SetRayTracingVectorParam(
+            _rayTracingShader,
+            "_DxrGiVolumeOrigin",
+            new Vector4(_giOrigin.X, _giOrigin.Y, _giOrigin.Z, _giLayout.ProbeSpacing));
+        command.SetRayTracingFloatParam(_rayTracingShader, "_DxrGiMaxRayDistance", options.GiMaxRayDistance);
+        command.SetRayTracingIntParam(_rayTracingShader, "_DxrGiBatchStart", batch.StartProbe);
+        command.SetRayTracingIntParam(_rayTracingShader, "_DxrGiRaysPerProbe", _giLayout.RaysPerProbe);
+        command.SetRayTracingIntParam(_rayTracingShader, "_DxrGiFrameIndex", _frameIndex);
+    }
+
+    private void SetDdgiComputeParameters(
+        DxrOptions options,
+        DxrDdgiBatch batch,
+        RenderTexture irradiance,
+        RenderTexture distance)
+    {
+        _preLighting.SetComputeBufferParam(
+            _ddgiUpdateShader, _ddgiIrradianceKernel, "_DxrGiRayBuffer", _giRayBuffer!);
+        _preLighting.SetComputeBufferParam(
+            _ddgiUpdateShader, _ddgiDistanceKernel, "_DxrGiRayBuffer", _giRayBuffer!);
+        _preLighting.SetComputeTextureParam(
+            _ddgiUpdateShader, _ddgiIrradianceKernel, "_DxrGiIrradianceOutput", irradiance);
+        _preLighting.SetComputeTextureParam(
+            _ddgiUpdateShader, _ddgiDistanceKernel, "_DxrGiDistanceOutput", distance);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiBatchStart", batch.StartProbe);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiBatchCount", batch.ProbeCount);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiRaysPerProbe", _giLayout.RaysPerProbe);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiFrameIndex", _frameIndex);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiProbeCountX", _giLayout.ProbeCountX);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiProbeCountY", _giLayout.ProbeCountY);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiProbeCountZ", _giLayout.ProbeCountZ);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiScrollX", _giScrollOffset.x);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiScrollY", _giScrollOffset.y);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiScrollZ", _giScrollOffset.z);
+        _preLighting.SetComputeIntParam(
+            _ddgiUpdateShader, "_DxrGiTexelsPerProbe", DxrDdgiLayout.TexelsPerProbe);
+        _preLighting.SetComputeFloatParam(_ddgiUpdateShader, "_DxrGiHysteresis", options.GiHysteresis);
+        _preLighting.SetComputeFloatParam(
+            _ddgiUpdateShader, "_DxrGiMaxRayDistance", options.GiMaxRayDistance);
+    }
+
+    private void ApplyPendingGiScroll()
+    {
+        if (_pendingGiScrollDelta == Vector3Int.zero)
+            return;
+
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiProbeCountX", _giLayout.ProbeCountX);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiProbeCountY", _giLayout.ProbeCountY);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiProbeCountZ", _giLayout.ProbeCountZ);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiScrollX", _giScrollOffset.x);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiScrollY", _giScrollOffset.y);
+        _preLighting.SetComputeIntParam(_ddgiUpdateShader, "_DxrGiScrollZ", _giScrollOffset.z);
+        _preLighting.SetComputeIntParam(
+            _ddgiUpdateShader, "_DxrGiScrollDeltaX", _pendingGiScrollDelta.x);
+        _preLighting.SetComputeIntParam(
+            _ddgiUpdateShader, "_DxrGiScrollDeltaY", _pendingGiScrollDelta.y);
+        _preLighting.SetComputeIntParam(
+            _ddgiUpdateShader, "_DxrGiScrollDeltaZ", _pendingGiScrollDelta.z);
+        _preLighting.SetComputeIntParam(
+            _ddgiUpdateShader, "_DxrGiTexelsPerProbe", DxrDdgiLayout.TexelsPerProbe);
+        for (int history = 0; history < 2; history++)
+        {
+            _preLighting.SetComputeTextureParam(
+                _ddgiUpdateShader,
+                _ddgiClearScrolledKernel,
+                "_DxrGiIrradianceOutput",
+                _giIrradiance[history]!);
+            _preLighting.SetComputeTextureParam(
+                _ddgiUpdateShader,
+                _ddgiClearScrolledKernel,
+                "_DxrGiDistanceOutput",
+                _giDistance[history]!);
+            _preLighting.DispatchCompute(
+                _ddgiUpdateShader, _ddgiClearScrolledKernel, _giLayout.TotalProbes, 1, 1);
+        }
+        _pendingGiScrollDelta = Vector3Int.zero;
+    }
+
     private void ConfigureCompositeMaterial(
         DxrOptions options,
         DxrLightFrame lights,
@@ -557,6 +733,9 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _compositeMaterial.SetInt("_EnableReflections", options.EnableReflections ? 1 : 0);
         _compositeMaterial.SetInt("_EnableShadows", ShadowOutputReady ? 1 : 0);
         _compositeMaterial.SetInt("_EnableVolumetrics", VolumeTakeoverReady ? 1 : 0);
+        _compositeMaterial.SetInt(
+            "_EnableGlobalIllumination",
+            options.EnableDxrGlobalIllumination && GlobalIlluminationOutputReady ? 1 : 0);
         _compositeMaterial.SetInt("_DebugView", (int)options.DebugView);
         _compositeMaterial.SetFloat("_SmoothnessThreshold", options.SmoothnessThreshold);
         _compositeMaterial.SetVector("_DxrSunDirection", lights.SunDirection);
@@ -581,6 +760,33 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _compositeMaterial.SetTexture("_DxrVolumeTexture", TextureOrFallback(_volume[currentHistory], Texture2D.blackTexture));
         _compositeMaterial.SetTexture("_DxrVolumeDepth", TextureOrFallback(_volumeDepth[currentHistory], Texture2D.blackTexture));
         _compositeMaterial.SetTexture("_DxrVolumeDiagnostics", TextureOrFallback(_volumeDiagnostics, Texture2D.blackTexture));
+        RenderTexture? giIrradiance = _giIrradiance[currentHistory];
+        RenderTexture? giDistance = _giDistance[currentHistory];
+        if (giIrradiance != null && giDistance != null)
+        {
+            _compositeMaterial.SetTexture("_DxrGiIrradiance", giIrradiance);
+            _compositeMaterial.SetTexture("_DxrGiDistance", giDistance);
+        }
+        _compositeMaterial.SetVector(
+            "_DxrGiProbeCounts",
+            new Vector4(
+                _giLayout.ProbeCountX,
+                _giLayout.ProbeCountY,
+                _giLayout.ProbeCountZ,
+                DxrDdgiLayout.TexelsPerProbe));
+        _compositeMaterial.SetVector(
+            "_DxrGiVolumeOrigin",
+            new Vector4(_giOrigin.X, _giOrigin.Y, _giOrigin.Z, _giLayout.ProbeSpacing));
+        _compositeMaterial.SetVector(
+            "_DxrGiScrollOffset",
+            new Vector4(_giScrollOffset.x, _giScrollOffset.y, _giScrollOffset.z, 0f));
+        _compositeMaterial.SetVector(
+            "_DxrGiSettings",
+            new Vector4(
+                options.GiIntensity,
+                options.GiNormalBias,
+                options.GiViewBias,
+                options.GiMaxRayDistance));
         _compositeMaterial.SetVector(
             "_DxrTextureSize",
             _reflection == null
@@ -648,6 +854,117 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         }
     }
 
+    private void EnsureGlobalIlluminationTargets(DxrOptions options, Vector3 cameraPosition)
+    {
+        if (!options.EnableDxrGlobalIllumination)
+        {
+            ReleaseGlobalIlluminationTargets();
+            return;
+        }
+
+        DxrDdgiLayout layout = DxrDdgiPolicy.Layout(options);
+        DxrPoint origin = DxrDdgiPolicy.SnapOrigin(
+            new DxrPoint(cameraPosition.x, cameraPosition.y, cameraPosition.z),
+            layout);
+        bool layoutChanged = layout != _giLayout || _giRayBuffer == null ||
+            _giIrradiance[0] == null || _giIrradiance[1] == null ||
+            _giDistance[0] == null || _giDistance[1] == null;
+        if (layoutChanged)
+        {
+            ReleaseGlobalIlluminationTargets();
+            _giLayout = layout;
+            _giOrigin = origin;
+            _hasGiOrigin = true;
+            _giRayBuffer = new ComputeBuffer(
+                layout.ProbesPerFrame * layout.RaysPerProbe,
+                4 * sizeof(float),
+                ComputeBufferType.Structured);
+            _giIrradiance[0] = CreateArrayTarget(
+                "[ZeepCentraal RTXGI] Irradiance A",
+                layout.AtlasWidth,
+                layout.AtlasHeight,
+                layout.ProbeCountY,
+                RenderTextureFormat.ARGBHalf);
+            _giIrradiance[1] = CreateArrayTarget(
+                "[ZeepCentraal RTXGI] Irradiance B",
+                layout.AtlasWidth,
+                layout.AtlasHeight,
+                layout.ProbeCountY,
+                RenderTextureFormat.ARGBHalf);
+            _giDistance[0] = CreateArrayTarget(
+                "[ZeepCentraal RTXGI] Distance A",
+                layout.AtlasWidth,
+                layout.AtlasHeight,
+                layout.ProbeCountY,
+                RenderTextureFormat.ARGBFloat);
+            _giDistance[1] = CreateArrayTarget(
+                "[ZeepCentraal RTXGI] Distance B",
+                layout.AtlasWidth,
+                layout.AtlasHeight,
+                layout.ProbeCountY,
+                RenderTextureFormat.ARGBFloat);
+            ResetGlobalIllumination();
+            if (options.DiagnosticLogging)
+            {
+                _logger.LogInfo(
+                    $"RTXGI DDGI volume created: {layout.ProbeCountX}x{layout.ProbeCountY}x" +
+                    $"{layout.ProbeCountZ}, spacing {layout.ProbeSpacing:F1} m, " +
+                    $"{layout.RaysPerProbe} rays/probe, {layout.ProbesPerFrame} probes/frame.");
+            }
+            return;
+        }
+
+        if (!_hasGiOrigin || !DxrDdgiPolicy.SameOrigin(origin, _giOrigin))
+        {
+            Vector3Int delta = new Vector3Int(
+                Mathf.RoundToInt((origin.X - _giOrigin.X) / layout.ProbeSpacing),
+                Mathf.RoundToInt((origin.Y - _giOrigin.Y) / layout.ProbeSpacing),
+                Mathf.RoundToInt((origin.Z - _giOrigin.Z) / layout.ProbeSpacing));
+            _giOrigin = origin;
+            _hasGiOrigin = true;
+            _pendingGiScrollDelta += delta;
+            if (Math.Abs(_pendingGiScrollDelta.x) >= layout.ProbeCountX ||
+                Math.Abs(_pendingGiScrollDelta.y) >= layout.ProbeCountY ||
+                Math.Abs(_pendingGiScrollDelta.z) >= layout.ProbeCountZ)
+            {
+                ResetGlobalIllumination();
+                return;
+            }
+            _giScrollOffset = new Vector3Int(
+                PositiveModulo(_giScrollOffset.x + delta.x, layout.ProbeCountX),
+                PositiveModulo(_giScrollOffset.y + delta.y, layout.ProbeCountY),
+                PositiveModulo(_giScrollOffset.z + delta.z, layout.ProbeCountZ));
+        }
+    }
+
+    private void ResetGlobalIllumination()
+    {
+        _giScheduler.Reset();
+        GlobalIlluminationOutputReady = false;
+        _giScrollOffset = Vector3Int.zero;
+        _pendingGiScrollDelta = Vector3Int.zero;
+        ClearArrayTarget(_giIrradiance[0]);
+        ClearArrayTarget(_giIrradiance[1]);
+        ClearArrayTarget(_giDistance[0]);
+        ClearArrayTarget(_giDistance[1]);
+    }
+
+    private void ReleaseGlobalIlluminationTargets()
+    {
+        _giRayBuffer?.Release();
+        _giRayBuffer = null;
+        ReleaseTarget(ref _giIrradiance[0]);
+        ReleaseTarget(ref _giIrradiance[1]);
+        ReleaseTarget(ref _giDistance[0]);
+        ReleaseTarget(ref _giDistance[1]);
+        _giLayout = default;
+        _hasGiOrigin = false;
+        _giScheduler.Reset();
+        GlobalIlluminationOutputReady = false;
+        _giScrollOffset = Vector3Int.zero;
+        _pendingGiScrollDelta = Vector3Int.zero;
+    }
+
     private void EnsurePair(ref RenderTexture? first, ref RenderTexture? second, int width, int height,
         string label, RenderTextureFormat firstFormat, RenderTextureFormat secondFormat, bool diagnostics)
     {
@@ -657,7 +974,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         ReleaseTarget(ref second);
         first = CreateTarget($"[ZeepCentraal DXR] {label}", width, height, firstFormat);
         second = CreateTarget($"[ZeepCentraal DXR] {label} Metadata", width, height, secondFormat);
-        ResetHistory();
+        ResetTemporalHistory();
         if (diagnostics)
             _logger.LogInfo($"DXR {label} targets created: {width}x{height}.");
     }
@@ -671,7 +988,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         ReleaseTarget(ref targets[1]);
         targets[0] = CreateTarget($"[ZeepCentraal DXR] {label} A", width, height, format);
         targets[1] = CreateTarget($"[ZeepCentraal DXR] {label} B", width, height, format);
-        ResetHistory();
+        ResetTemporalHistory();
         if (diagnostics)
             _logger.LogInfo($"DXR {label} history created: {width}x{height}.");
     }
@@ -687,7 +1004,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
             return;
         ReleaseTarget(ref target);
         target = CreateTarget($"[ZeepCentraal DXR] {label}", width, height, format);
-        ResetHistory();
+        ResetTemporalHistory();
     }
 
     private void DetachCamera()
@@ -719,6 +1036,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         ReleaseTarget(ref _volumeRaw);
         ReleaseTarget(ref _volumeRawDepth);
         ReleaseTarget(ref _volumeDiagnostics);
+        ReleaseGlobalIlluminationTargets();
         ResetHistory();
     }
 
@@ -728,6 +1046,7 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         _volumeLightBuffer.SetData(lights.VolumeData);
         _atmosphereBuffer.SetData(lights.AtmosphereData);
         _directionalLightBuffer.SetData(lights.DirectionalData);
+        _giLightBuffer.SetData(lights.GiData);
         UpdateAtlas(lights.ShadowCookies, lights.ShadowLightCount, _shadowCookieIds, _shadowCookieAtlas);
         UpdateAtlas(lights.VolumeCookies, lights.VolumeLightCount, _volumeCookieIds, _volumeCookieAtlas);
         UpdateAtlas(lights.VolumeFalloffs, lights.VolumeLightCount, _volumeFalloffIds, _volumeFalloffAtlas);
@@ -782,6 +1101,12 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
 
     private static int Scaled(int source, float scale) => Math.Max(1, Mathf.CeilToInt(source * scale));
 
+    private static int PositiveModulo(int value, int divisor)
+    {
+        int result = value % divisor;
+        return result < 0 ? result + divisor : result;
+    }
+
     private static Texture TextureOrFallback(RenderTexture? texture, Texture fallback)
         => texture == null ? fallback : texture;
 
@@ -799,6 +1124,42 @@ internal sealed class DxrSharedFrameRenderer : IDisposable
         };
         texture.Create();
         return texture;
+    }
+
+    private static RenderTexture CreateArrayTarget(
+        string name,
+        int width,
+        int height,
+        int layers,
+        RenderTextureFormat format)
+    {
+        var texture = new RenderTexture(width, height, 0, format, RenderTextureReadWrite.Linear)
+        {
+            name = name,
+            dimension = TextureDimension.Tex2DArray,
+            volumeDepth = layers,
+            enableRandomWrite = true,
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+            useMipMap = false,
+            autoGenerateMips = false,
+            hideFlags = HideFlags.HideAndDontSave,
+        };
+        texture.Create();
+        return texture;
+    }
+
+    private static void ClearArrayTarget(RenderTexture? texture)
+    {
+        if (texture == null)
+            return;
+        RenderTexture? previous = RenderTexture.active;
+        for (int layer = 0; layer < texture.volumeDepth; layer++)
+        {
+            Graphics.SetRenderTarget(texture, 0, CubemapFace.Unknown, layer);
+            GL.Clear(false, true, Color.clear);
+        }
+        RenderTexture.active = previous;
     }
 
     private static void ReleaseTarget(ref RenderTexture? texture)

@@ -11,6 +11,7 @@ Texture2D<float4> _PreviousShadowLocal;
 RWTexture2D<float4> _VolumeOutput;
 RWTexture2D<float> _VolumeDepthOutput;
 RWTexture2D<float4> _VolumeDiagnosticsOutput;
+RWStructuredBuffer<float4> _DxrGiRayBuffer;
 Texture2D<float4> _PreviousVolume;
 Texture2D<float> _PreviousVolumeDepth;
 Texture2D<float> _CameraDepthTexture;
@@ -35,6 +36,14 @@ struct DxrGpuShadowLight
     float4 Color;
     float4 Parameters;
     float4 Cookie;
+};
+
+struct DxrGpuGiLight
+{
+    float4 PositionRange;
+    float4 DirectionCone;
+    float4 Color;
+    float4 Parameters;
 };
 
 struct DxrGpuVolumeLight
@@ -90,6 +99,7 @@ struct DxrGpuDirectionalLight
 };
 
 StructuredBuffer<DxrGpuShadowLight> _DxrShadowLights;
+StructuredBuffer<DxrGpuGiLight> _DxrGiLights;
 StructuredBuffer<DxrGpuVolumeLight> _DxrVolumeLights;
 StructuredBuffer<DxrGpuAtmosphere> _DxrAtmosphere;
 StructuredBuffer<DxrGpuDirectionalLight> _DxrDirectionalLights;
@@ -112,6 +122,16 @@ float4 _ShadowBaseSize;
 float _ShadowMaxDistance;
 int _VolumeLightCount;
 int _VolumeHistoryValid;
+float4 _DxrGiProbeCounts;
+float4 _DxrGiVolumeOrigin;
+float4 _DxrGiSunDirection;
+float4 _DxrGiSunColor;
+float _DxrGiMaxRayDistance;
+int _DxrGiBatchStart;
+int _DxrGiRaysPerProbe;
+int _DxrGiFrameIndex;
+int _DxrGiHasSun;
+int _DxrGiLightCount;
 
 #define _DxrSunDirection (_DxrDirectionalLights[0].SurfaceDirection)
 #define _DxrSunColor (_DxrDirectionalLights[0].SurfaceColor)
@@ -138,6 +158,10 @@ struct ReflectionPayload
     float3 color;
     float hitDistance;
     float hitKind;
+    float3 worldPosition;
+    float3 worldNormal;
+    float3 albedo;
+    float3 emission;
 };
 
 struct AttributeData
@@ -229,10 +253,8 @@ float TraceVisibility(float3 origin, float3 direction, float maximumDistance)
     ray.Direction = direction;
     ray.TMin = 0.02;
     ray.TMax = max(0.021, maximumDistance);
-    ReflectionPayload payload;
-    payload.color = 0;
+    ReflectionPayload payload = (ReflectionPayload)0;
     payload.hitDistance = maximumDistance;
-    payload.hitKind = 0;
     TraceRay(
         _AccelerationStructure,
         RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH,
@@ -301,10 +323,8 @@ void DxrReflectionsRaygen()
     ray.TMin = 0.02;
     ray.TMax = _MaxRayDistance;
 
-    ReflectionPayload payload;
-    payload.color = 0;
+    ReflectionPayload payload = (ReflectionPayload)0;
     payload.hitDistance = _MaxRayDistance;
-    payload.hitKind = 0;
     TraceRay(
         _AccelerationStructure,
         RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
@@ -317,6 +337,120 @@ void DxrReflectionsRaygen()
 
     _Output[outputIndex] = float4(payload.color, 1.0);
     _OutputMetadata[outputIndex] = float2(rawDepth, payload.hitKind);
+}
+
+float GiLocalLightAttenuation(
+    DxrGpuGiLight light,
+    float3 samplePosition,
+    out float3 directionToLight,
+    out float distanceToLight)
+{
+    float3 offset = light.PositionRange.xyz - samplePosition;
+    distanceToLight = length(offset);
+    directionToLight = offset / max(0.0001, distanceToLight);
+    float range = max(0.001, light.PositionRange.w);
+    float attenuation = saturate(1.0 - distanceToLight / range);
+    attenuation *= attenuation;
+    if (light.Parameters.y > 0.5)
+    {
+        float cone = dot(-directionToLight, normalize(light.DirectionCone.xyz));
+        float outerCos = light.DirectionCone.w;
+        float innerCos = max(outerCos + 0.0001, light.Parameters.x);
+        attenuation *= saturate((cone - outerCos) / max(0.001, innerCos - outerCos));
+    }
+    return attenuation;
+}
+
+float3 GiProbeWorldPosition(uint probeIndex)
+{
+    uint countX = (uint)_DxrGiProbeCounts.x;
+    uint countZ = (uint)_DxrGiProbeCounts.z;
+    uint probeX = probeIndex % countX;
+    uint flattened = probeIndex / countX;
+    uint probeZ = flattened % countZ;
+    uint probeY = flattened / countZ;
+    return _DxrGiVolumeOrigin.xyz + float3(probeX, probeY, probeZ) * _DxrGiVolumeOrigin.w;
+}
+
+float GiHash11(float value)
+{
+    value = frac(value * 0.1031);
+    value *= value + 33.33;
+    value *= value + value;
+    return frac(value);
+}
+
+float3 GiProbeRayDirection(uint probeIndex, uint rayIndex)
+{
+    float rayCount = max(1.0, (float)_DxrGiRaysPerProbe);
+    float z = 1.0 - (2.0 * ((rayIndex + 0.5) / rayCount));
+    float radius = sqrt(saturate(1.0 - z * z));
+    float phase = GiHash11((float)probeIndex * 0.754877666 + (float)_DxrGiFrameIndex * 0.569840296);
+    float angle = 6.28318530718 * frac((float)rayIndex * 0.61803398875 + phase);
+    return float3(cos(angle) * radius, sin(angle) * radius, z);
+}
+
+[shader("raygeneration")]
+void DxrDdgiRaygen()
+{
+    uint localProbeIndex = DispatchRaysIndex().y;
+    uint rayIndex = DispatchRaysIndex().x;
+    uint probeIndex = (uint)_DxrGiBatchStart + localProbeIndex;
+    float3 rayDirection = GiProbeRayDirection(probeIndex, rayIndex);
+
+    RayDesc ray;
+    ray.Origin = GiProbeWorldPosition(probeIndex);
+    ray.Direction = rayDirection;
+    ray.TMin = 0.05;
+    ray.TMax = _DxrGiMaxRayDistance;
+
+    ReflectionPayload payload = (ReflectionPayload)0;
+    payload.hitDistance = _DxrGiMaxRayDistance;
+    TraceRay(
+        _AccelerationStructure,
+        RAY_FLAG_NONE,
+        0xff,
+        0,
+        0,
+        0,
+        ray,
+        payload);
+
+    float3 radiance = payload.color;
+    if (payload.hitKind > 0.75)
+    {
+        float3 normal = normalize(payload.worldNormal);
+        float3 hitOrigin = payload.worldPosition + normal * 0.03;
+        radiance = max(0.0, payload.emission);
+        if (_DxrGiHasSun != 0)
+        {
+            float3 lightDirection = normalize(_DxrGiSunDirection.xyz);
+            float nDotL = saturate(dot(normal, lightDirection));
+            if (nDotL > 0.0)
+            {
+                float visibility = TraceVisibility(hitOrigin, lightDirection, _DxrGiMaxRayDistance);
+                radiance += payload.albedo * (_DxrGiSunColor.rgb * visibility * nDotL / 3.14159265359);
+            }
+        }
+
+        [loop]
+        for (int lightIndex = 0; lightIndex < _DxrGiLightCount; lightIndex++)
+        {
+            float3 lightDirection;
+            float distanceToLight;
+            float attenuation = GiLocalLightAttenuation(
+                _DxrGiLights[lightIndex], payload.worldPosition, lightDirection, distanceToLight);
+            float nDotL = saturate(dot(normal, lightDirection));
+            if (attenuation <= 0.0001 || nDotL <= 0.0)
+                continue;
+            float visibility = TraceVisibility(hitOrigin, lightDirection, distanceToLight - 0.04);
+            radiance += payload.albedo *
+                (_DxrGiLights[lightIndex].Color.rgb * attenuation * visibility * nDotL / 3.14159265359);
+        }
+    }
+
+    uint outputIndex = localProbeIndex * (uint)_DxrGiRaysPerProbe + rayIndex;
+    _DxrGiRayBuffer[outputIndex] = float4(max(0.0, radiance), payload.hitDistance);
 }
 
 [shader("raygeneration")]
