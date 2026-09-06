@@ -15,7 +15,7 @@ public sealed class CoreTests
 
         Assert.True(options.EnableFastGameLoad);
         Assert.True(options.EnableLevelLoadBatching);
-        Assert.Equal(8, options.LevelLoadBudgetMs);
+        Assert.Equal(50, options.LevelLoadBudgetMs);
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class CoreTests
         options.Normalize();
 
         Assert.Equal(1, options.LevelLoadBudgetMs);
-        Assert.Equal(16, options.DistantWheelRaycastInterval);
+        Assert.Equal(30, options.DistantWheelRaycastInterval);
         Assert.Equal(1, options.RealtimeProbeUpdatesPerSecond);
         Assert.Equal(100f, options.RealtimeProbeMovementThreshold);
         Assert.Equal(2048, options.ReflectedSkyCubemapResolution);

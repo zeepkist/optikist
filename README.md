@@ -34,7 +34,7 @@ construction. Settings-panel failures are logged without blocking runtime patche
   fingerprints and game assembly MVID. Schema-v1 level entries migrate after next successful load.
 - Workshop detail requests use batches of at most 50 with no more than two requests in flight and a
   15-second soft timeout. Valid cached metadata remains usable when Steam is slow or offline.
-- v14/v15 block loading batched to an 8 ms main-thread budget.
+- v14/v15 block loading batched to an internal 50 ms main-thread budget.
 - Allocation-reduced legacy CSV parsing with vanilla fallback for unsupported or malformed rows.
 - Per-ghost network transform pooling, bounded to 64 retained objects.
 - Cached faded material arrays and transition-only renderer assignments.
@@ -58,7 +58,7 @@ or enabled gameplay physics behavior is changed.
 Custom-light budgets apply in gameplay, split-screen, `LevelEditor2`, and `WorkshopEditor`. Lights
 are ranked by visible influence across active cameras with retention hysteresis to reduce popping.
 Photo mode and other scenes bypass budgets. Lamp mesh emission remains visible when its direct light,
-volumetrics, or shadows exceed budget. Disable **Custom-light visibility budget** for vanilla light
+volumetrics, or shadows exceed budget. Disable **Limit Lights** for vanilla light
 counts.
 
 ## Experimental options
@@ -78,7 +78,7 @@ Experimental options default off:
   from player/photo cameras and prevents recursive reflection sampling.
 - Static level mesh combining replaces compatible repeated renderers with spatially chunked combined
   meshes after level construction and before gameplay starts. Default 64 m chunks, four-renderer
-  minimum, 60,000-vertex outputs, and a 4 ms loading-frame budget reduce draw submissions while
+  minimum, 60,000-vertex outputs, and an internal 50 ms loading-frame budget reduce draw submissions while
   preserving source colliders and scripts. Original renderers restore on disable, failure, unload,
   or plugin shutdown.
 - Dynamic occlusion culling builds a per-gameplay-camera 256/512/1024 Hi-Z depth pyramid and tests
@@ -105,7 +105,27 @@ whether a level benefits.
 
 ## Settings and local data
 
-Open ZeepSDK's in-game mod settings panel and select **ZeepCentraal Zeepkist Performance**.
+Open ZeepSDK's in-game mod settings panel and select **Optikist**.
+
+Five tabs keep navigation usable at lower resolutions:
+
+- **General:** Enable Mod; Game Launch; Levels; Dynamic Occlusion.
+- **Online:** Remote Player Soapboxes; Distant Wheel Suspension.
+- **Lights:** Light Updates; Custom Light Limits; Distant Light Updates.
+- **Reflections:** Skip Re-render; Cleanup Cubemaps; Sky Quality; Accurate Reflections.
+- **Experimental:** reflection throttling/time slicing (off by default), plus Diagnostics.
+
+Wheel distance presets are Performance (16 m), Balanced (32 m, default), High (64 m),
+Very High (80 m), and Extreme (128 m). Wheel update intervals are Performance (30 frames),
+Balanced (15), High (4, default), and Very High (2). Shadow-face presets are Performance (6),
+Balanced (12, default), High (18), and Extreme (32).
+Individual config entries now use the short on-screen titles, without numeric prefixes.
+Old keys migrate to the renamed sections and entries; an already-saved new value takes precedence.
+Custom numeric values display as **Custom** until a preset or Reset is chosen.
+Moving an option does not enable it.
+Old per-level and mesh-build budget entries are no longer bound and do not affect runtime.
+Mesh merging groups compatible render materials and preserves physics; inactive volumetric
+lights are excluded from rendering, not deleted from the level.
 Settings persist in:
 
 ```text
@@ -121,11 +141,11 @@ BepInEx\config\ZeepCentraalPerformance\level-metadata-cache.json
 Deleting that file forces a cold metadata scan. Corrupt, stale, incompatible, failed, and blank-UID
 entries are treated as misses. **Fast Game Load** defaults on and is latched when launch loading
 starts; changing it applies on next game launch. Disabling it restores vanilla startup/catalog
-loading. **Level-Load Batching** and **Level-Load Budget (ms)** remain separate because they control
-block construction when entering an individual level. Legacy CSV acceleration is automatic while
+loading. **Fast Level Load** controls block construction when entering an individual level.
+Its 50 ms frame budget and the 50 ms mesh-building budget are internal, not user settings. Legacy CSV acceleration is automatic while
 plugin is enabled and falls back to vanilla parsing for unsupported rows.
 
-**Skip Intro** (Loading) requires Fast Game Load and applies next launch.
+**Skip Intro** (General / Game Launch) requires Fast Game Load and applies next launch.
 With the optional validated loading UI bundle present, the vanilla-style loading panel is
 available before IntroScene2 is requested and stays through the entire staged load. IntroScene2
 still creates the required managers/assets/input. Loading then runs there, rather than waiting

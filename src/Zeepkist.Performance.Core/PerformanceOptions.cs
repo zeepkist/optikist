@@ -5,12 +5,14 @@ namespace ZeepCentraal.ZeepkistPerformance;
 [Serializable]
 public sealed class PerformanceOptions
 {
+    public const int InternalLevelLoadBudgetMs = 50;
+    public const int InternalMeshBuildBudgetMs = 50;
     public bool Enabled = true;
 
     public bool EnableFastGameLoad = true;
     public bool SkipIntro = true;
     public bool EnableLevelLoadBatching = true;
-    public int LevelLoadBudgetMs = 8;
+    public int LevelLoadBudgetMs = InternalLevelLoadBudgetMs;
 
     public bool EnableInterpolationPooling = true;
     public bool EnableFadeMaterialCaching = true;
@@ -31,7 +33,7 @@ public sealed class PerformanceOptions
     public int ReflectedSkyCubemapResolution = 2048;
 
     public bool EnableDistantWheelPhysicsLod;
-    public float WheelPhysicsLodStartDistance = 40f;
+    public float WheelPhysicsLodStartDistance = 32f;
     public int DistantWheelRaycastInterval = 4;
     public bool EnableRealtimeProbeThrottling;
     public int RealtimeProbeUpdatesPerSecond = 10;
@@ -40,7 +42,7 @@ public sealed class PerformanceOptions
     public bool EnableCameraOriginRacerReflections;
     public bool EnableStaticLevelMeshCombining;
     public int StaticMeshCombineChunkSize = 64;
-    public int StaticMeshCombineBuildBudgetMs = 4;
+    public int StaticMeshCombineBuildBudgetMs = InternalMeshBuildBudgetMs;
     public int StaticMeshCombineMinRenderers = 4;
     public bool EnableDynamicOcclusionCulling;
     public int DynamicOcclusionDepthResolution = 512;
@@ -56,11 +58,11 @@ public sealed class PerformanceOptions
     {
         LevelLoadBudgetMs = Clamp(LevelLoadBudgetMs, 1, 50);
         WheelPhysicsLodStartDistance = Clamp(WheelPhysicsLodStartDistance, 5f, 500f);
-        DistantWheelRaycastInterval = Clamp(DistantWheelRaycastInterval, 2, 16);
+        DistantWheelRaycastInterval = Clamp(DistantWheelRaycastInterval, 2, 30);
         RealtimeProbeUpdatesPerSecond = Clamp(RealtimeProbeUpdatesPerSecond, 1, 60);
         RealtimeProbeMovementThreshold = Clamp(RealtimeProbeMovementThreshold, 0.05f, 100f);
         StaticMeshCombineChunkSize = StaticMeshChunkPolicy.NormalizeChunkSize(StaticMeshCombineChunkSize);
-        StaticMeshCombineBuildBudgetMs = Clamp(StaticMeshCombineBuildBudgetMs, 1, 20);
+        StaticMeshCombineBuildBudgetMs = Clamp(StaticMeshCombineBuildBudgetMs, 1, 50);
         StaticMeshCombineMinRenderers = Clamp(StaticMeshCombineMinRenderers, 2, 64);
         DynamicOcclusionDepthResolution = NormalizeOcclusionResolution(DynamicOcclusionDepthResolution);
         DynamicOcclusionQueriesPerCamera = Clamp(DynamicOcclusionQueriesPerCamera, 128, 8192);

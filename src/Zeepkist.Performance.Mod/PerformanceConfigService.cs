@@ -1,20 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BepInEx.Configuration;
 using ZeepSDK.Settings;
+using ZeepSDK.Settings.Drawers;
 
 namespace ZeepCentraal.ZeepkistPerformance;
 
 internal sealed class PerformanceConfigService : IDisposable
 {
-    private const string GeneralSection = "1. General";
-    private const string LoadingSection = "2. Loading";
-    private const string OnlineGhostsSection = "3. Online Ghosts";
-    private const string LightingSection = "4. Lighting";
-    private const string ReflectionsSection = "5. Reflections";
-    private const string ExperimentalSection = "6. Experimental";
-    private const string DiagnosticsSection = "7. Diagnostics";
 
+    private readonly HashSet<string> _existingKeys;
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
@@ -22,7 +18,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _enableFastGameLoad;
     private readonly ConfigEntry<bool> _skipIntro;
     private readonly ConfigEntry<bool> _enableLevelLoadBatching;
-    private readonly ConfigEntry<int> _levelLoadBudgetMs;
 
     private readonly ConfigEntry<bool> _enableInterpolationPooling;
     private readonly ConfigEntry<bool> _enableFadeMaterialCaching;
@@ -52,7 +47,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _enableCameraOriginRacerReflections;
     private readonly ConfigEntry<bool> _enableStaticLevelMeshCombining;
     private readonly ConfigEntry<int> _staticMeshCombineChunkSize;
-    private readonly ConfigEntry<int> _staticMeshCombineBuildBudgetMs;
     private readonly ConfigEntry<int> _staticMeshCombineMinRenderers;
     private readonly ConfigEntry<bool> _enableDynamicOcclusionCulling;
     private readonly ConfigEntry<int> _dynamicOcclusionDepthResolution;
@@ -67,100 +61,107 @@ internal sealed class PerformanceConfigService : IDisposable
 
     public PerformanceConfigService(ConfigFile config)
     {
-        _enabled = Bind(config, GeneralSection, "1. Enabled", true,
-            "Enable all performance patches.");
+        _existingKeys = PerformanceSettingTitles.ReadKeys(config.ConfigFilePath);
+        bool saveOnSet = config.SaveOnConfigSet;
+        config.SaveOnConfigSet = false;
+        try
+        {
+            _enabled = Bind(config, "General", "Enable Mod", true,
+                "Enable all optimisations.");
 
-        _enableFastGameLoad = Bind(config, LoadingSection, "1. Fast Game Load", true,
-            "Use staged startup loading, bounded background parsing, and accurate progress reporting. Changes apply next launch.");
-        _enableLevelLoadBatching = Bind(config, LoadingSection, "2. Level-Load Batching", true,
-            "Load blocks until frame budget expires.");
-        _levelLoadBudgetMs = Bind(config, LoadingSection, "3. Level-Load Budget (ms)", 8,
-            Range("Main-thread block construction budget per loading frame.", 1, 50));
-        _skipIntro = Bind(config, LoadingSection, "4. Skip Intro", true,
-            "Requires Fast Game Load. Changes apply next launch.");
+            _enableFastGameLoad = Bind(config, "Game Launch", "Fast Game Load", true,
+                "Speed up game launch time.\nChanges apply next launch.");
+            _enableLevelLoadBatching = Bind(config, "Levels", "Fast Level Load", true,
+                "Speed up level load time.");
+            _skipIntro = Bind(config, "Game Launch", "Skip Intro", true,
+                "Go straight to Main Menu once loaded.\nRequires Fast Game Load; applies next launch.");
 
-        _enableInterpolationPooling = Bind(config, OnlineGhostsSection, "1. Interpolation Pooling", true,
-            "Reuse received transform state objects.");
-        _enableFadeMaterialCaching = Bind(config, OnlineGhostsSection, "2. Fade Material Caching", true,
-            "Reuse renderer material arrays while ghosts fade.");
-        _enableDisabledParticleSuspension = Bind(config, OnlineGhostsSection, "3. Suspend Disabled Particles", true,
-            "Do not retain remote particle pools while vanilla remote particles are disabled.");
-        _enableDisabledRagdollSuspension = Bind(config, OnlineGhostsSection, "4. Suspend Disabled Ragdolls", true,
-            "Make remote ragdoll bodies kinematic while vanilla online physics is disabled.");
+            _enableInterpolationPooling = Bind(config, "Remote Player Soapboxes", "Pool Transforms", true,
+                "Reuse player movement data to reduce\nmemory allocations.");
+            _enableFadeMaterialCaching = Bind(config, "Remote Player Soapboxes", "Cache Materials", true,
+                "Cache soapbox materials for close players.");
+            _enableDisabledParticleSuspension = Bind(config, "Remote Player Soapboxes", "Suspend Particles", true,
+                "Optimise online particles when particles\nare disabled in vanilla settings.");
+            _enableDisabledRagdollSuspension = Bind(config, "Remote Player Soapboxes", "Kinematic Ragdolls", true,
+                "Also disable ragdoll physics calculations\nwhen vanilla online physics is disabled.");
 
-        _enableVolumetricStateSync = Bind(config, LightingSection, "1. Volumetric State Sync", true,
-            "Apply global, category, light, and shadow state together.");
-        _enableInactiveVolumetricLightSuspension = Bind(config, LightingSection, "2. Suspend Inactive Volumetric Lights", true,
-            "Remove inactive Hx lights from global sets and octrees.");
-        _enableIdleLampWatcherSuspension = Bind(config, LightingSection, "3. Suspend Idle Lamp Watchers", true,
-            "Disable scale polling on lamps that do not scale.");
-        _enableLogicLightChangeDetection = Bind(config, LightingSection, "4. Logic-Light Change Detection", true,
-            "Skip unchanged logic-lamp native property writes.");
-        _enableCustomLightBudget = Bind(config, LightingSection, "5. Custom-Light Visibility Budget", true,
-            "Limit visible custom point and spot light rendering. Photo mode bypasses this budget.");
-        _maxCustomDirectLights = Bind(config, LightingSection, "6. Max Direct Custom Lights", 48,
-            Range("Maximum custom Unity lights affecting gameplay and editor cameras. Zero keeps only emissive meshes.", 0, 256));
-        _maxCustomVolumetricLights = Bind(config, LightingSection, "7. Max Volumetric Custom Lights", 12,
-            Range("Maximum selected custom lights registered with Hx volumetric rendering.", 0, 128));
-        _customLightShadowFaceBudget = Bind(config, LightingSection, "8. Custom-Light Shadow Faces", 12,
-            Range("Shadow-map budget: spot lights cost one face; point lights cost six.", 0, 384));
+            _enableVolumetricStateSync = Bind(config, "Light Updates", "Sync Settings", true,
+                "Apply graphics settings consistently\nto all light types.");
+            _enableInactiveVolumetricLightSuspension = Bind(config, "Light Updates", "Remove Inactive Lights", true,
+                "Exclude inactive lights from\nvolumetric rendering.");
+            _enableIdleLampWatcherSuspension = Bind(config, "Light Updates", "Skip Idle Checks", true,
+                "Skip scale checks on lamps\nthat do not change size.");
+            _enableLogicLightChangeDetection = Bind(config, "Light Updates", "Light Logic", true,
+                "Skip writing unchanged logic light values.");
+            _enableCustomLightBudget = Bind(config, "Custom Light Limits", "Limit Lights", true,
+                "Limit custom point and spot light rendering.\nBypassed in Photo Mode.");
+            _maxCustomDirectLights = Bind(config, "Custom Light Limits", "Max Direct Lights", 48,
+                Range("Max custom lights rendered.", 0, 256));
+            _maxCustomVolumetricLights = Bind(config, "Custom Light Limits", "Max Volumetric Lights", 12,
+                Range("Max custom lights with volumetric rendering.", 0, 128));
+            _customLightShadowFaceBudget = Bind(config, "Custom Light Limits", "Max Shadow Faces", 12,
+                Range("Spot lights cost 1 face; point lights cost 6.", 0, 384));
 
-        _enableReflectionStateGuards = Bind(config, ReflectionsSection, "1. Reflection State Guards", true,
-            "Skip duplicate position and unfinished render requests.");
-        _enableOwnedCubemapCleanup = Bind(config, ReflectionsSection, "2. Owned Cubemap Cleanup", true,
-            "Destroy runtime sky cubemaps after owning scene unloads.");
-        _reflectedSkyCubemapResolution = Bind(config, ReflectionsSection, "3. Reflected Sky Resolution", 2048,
-            new ConfigDescription(
-                "Cubemap resolution. 2048 preserves vanilla quality.",
-                new AcceptableValueList<int>(256, 512, 1024, 2048)));
+            _enableReflectionStateGuards = Bind(config, "Reflections", "Skip Re-render", true,
+                "Skip duplicate updates and render requests\nwhile the previous capture is unfinished.");
+            _enableOwnedCubemapCleanup = Bind(config, "Reflections", "Cleanup Cubemaps", true,
+                "Destroy owned sky cubemaps after unloading.");
+            _reflectedSkyCubemapResolution = Bind(config, "Reflections", "Sky Quality", 2048,
+                new ConfigDescription(
+                    "Cubemap resolution. 2048 preserves vanilla quality.",
+                    new AcceptableValueList<int>(256, 512, 1024, 2048)));
 
-        _enableDistantWheelPhysicsLod = Bind(config, ExperimentalSection, "1. Distant Wheel Physics LOD", false,
-            "Throttle only distant remote suspension raycasts.");
-        _wheelPhysicsLodStartDistance = Bind(config, ExperimentalSection, "2. Wheel LOD Start Distance", 40f,
-            Range("Distance where remote suspension raycasts begin throttling.", 5f, 500f));
-        _distantWheelRaycastInterval = Bind(config, ExperimentalSection, "3. Distant Wheel Raycast Interval", 4,
-            Range("Frames between distant suspension raycasts.", 2, 16));
-        _enableRealtimeProbeThrottling = Bind(config, ExperimentalSection, "4. Realtime Probe Throttling", false,
-            "Switch realtime probe to script-driven updates.");
-        _realtimeProbeUpdatesPerSecond = Bind(config, ExperimentalSection, "5. Realtime Probe Updates Per Second", 10,
-            Range("Maximum scripted realtime reflection updates per second.", 1, 60));
-        _realtimeProbeMovementThreshold = Bind(config, ExperimentalSection, "6. Probe Movement Threshold", 1f,
-            Range("Movement that requests an immediate probe render.", 0.05f, 100f));
-        _enableScriptedProbeTimeSlicing = Bind(config, ExperimentalSection, "7. Scripted Probe Time Slicing", false,
-            "Render one cubemap face per frame for scripted probes.");
-        _enableCameraOriginRacerReflections = Bind(config, ExperimentalSection, "7.1 Camera-Origin Racer Reflections", false,
-            "Capture realtime reflections from the active camera and include only the local soapbox and character.");
-        _enableStaticLevelMeshCombining = Bind(config, ExperimentalSection, "7.2 Static Level Mesh Combining", false,
-            "Combine conservative groups of static gameplay meshes on the next level load.");
-        _staticMeshCombineChunkSize = Bind(config, ExperimentalSection, "7.3 Static Mesh Chunk Size", 64,
-            new ConfigDescription(
-                "Horizontal spatial chunk size in metres. Smaller chunks preserve finer culling.",
-                new AcceptableValueList<int>(32, 64, 128, 256)));
-        _staticMeshCombineBuildBudgetMs = Bind(config, ExperimentalSection, "7.4 Static Mesh Build Budget (ms)", 4,
-            Range("Main-thread discovery and mesh-construction budget per loading frame.", 1, 20));
-        _staticMeshCombineMinRenderers = Bind(config, ExperimentalSection, "7.5 Static Mesh Minimum Renderers", 4,
-            Range("Minimum compatible renderers required for each combined output.", 2, 64));
-        _enableDynamicOcclusionCulling = Bind(config, ExperimentalSection, "7.6 Dynamic Occlusion Culling", false,
-            "Cull opaque level meshes confirmed hidden by every active gameplay camera.");
-        _dynamicOcclusionDepthResolution = Bind(config, ExperimentalSection, "7.7 Dynamic Occlusion Depth Resolution", 512,
-            new ConfigDescription(
-                "Square Hi-Z depth-buffer resolution. Higher values improve precision at additional GPU cost.",
-                new AcceptableValueList<int>(256, 512, 1024)));
-        _dynamicOcclusionQueriesPerCamera = Bind(config, ExperimentalSection, "7.8 Dynamic Occlusion Queries Per Camera", 2048,
-            Range("Maximum renderer bounds tested by each active gameplay camera per query frame.", 128, 8192));
-        _dynamicOcclusionQueryIntervalFrames = Bind(config, ExperimentalSection, "7.9 Dynamic Occlusion Query Interval", 2,
-            Range("Frames between GPU occlusion queries for each camera.", 1, 8));
-        _dynamicOcclusionMinimumDistance = Bind(config, ExperimentalSection, "7.10 Dynamic Occlusion Minimum Distance", 15f,
-            Range("Renderers nearer than this distance are never occlusion-suppressed.", 0f, 100f));
-        _enableLightLodScheduler = Bind(config, ExperimentalSection, "8. Deterministic Light LOD", false,
-            "Replace random far-light polling with fixed phases.");
-        _lightLodIntervalFrames = Bind(config, ExperimentalSection, "9. Light LOD Interval", 4,
-            Range("Frames between far-light distance checks.", 2, 16));
+            _enableDistantWheelPhysicsLod = Bind(config, "Distant Wheel Suspension", "Enable", false,
+                "Throttle suspension raycasts for distant\nremote player wheels.");
+            _wheelPhysicsLodStartDistance = Bind(config, "Distant Wheel Suspension", "Enabled Distance", 32f,
+                Range("Distance where wheel suspension updates\nare throttled (metres).", 5f, 500f));
+            _distantWheelRaycastInterval = Bind(config, "Distant Wheel Suspension", "Update Frequency", 4,
+                Range("Frames between suspension raycasts.", 2, 30));
+            _enableRealtimeProbeThrottling = Bind(config, "Reflection Updates", "Throttle Reflections", false,
+                "Switch realtime probe to script-driven updates.");
+            _realtimeProbeUpdatesPerSecond = Bind(config, "Reflection Updates", "Updates per Second", 10,
+                Range("Maximum scripted realtime reflection updates per second.", 1, 60));
+            _realtimeProbeMovementThreshold = Bind(config, "Reflection Updates", "Movement Threshold", 1f,
+                Range("Movement that requests an immediate probe render.", 0.05f, 100f));
+            _enableScriptedProbeTimeSlicing = Bind(config, "Reflection Updates", "Spread Probe Updates", false,
+                "Render one cubemap face per frame for scripted probes.");
+            _enableCameraOriginRacerReflections = Bind(config, "Reflections", "Accurate Reflections", false,
+                "Use camera position for reflection probe origin.\nIncludes the active racer; no split-screen.");
+            _enableStaticLevelMeshCombining = Bind(config, "Levels", "Merge Meshes", false,
+                "Combine compatible static block meshes\nwith matching materials. Applies next level.");
+            _staticMeshCombineChunkSize = Bind(config, "Levels", "Chunk Size", 64,
+                new ConfigDescription(
+                    "Max horizontal size of merged mesh chunks (metres).",
+                    new AcceptableValueList<int>(32, 64, 128, 256)));
+            _staticMeshCombineMinRenderers = Bind(config, "Levels", "Min Blocks", 4,
+                Range("Minimum compatible block meshes to merge.", 2, 64));
+            _enableDynamicOcclusionCulling = Bind(config, "Dynamic Occlusion", "Dynamic Occlusion", false,
+                "Cull opaque meshes hidden from every player camera.");
+            _dynamicOcclusionDepthResolution = Bind(config, "Dynamic Occlusion", "Depth Buffer", 512,
+                new ConfigDescription(
+                    "Hi-Z depth-buffer resolution. Higher values improve\nprecision with increased GPU load.",
+                    new AcceptableValueList<int>(256, 512, 1024)));
+            _dynamicOcclusionQueriesPerCamera = Bind(config, "Dynamic Occlusion", "Meshes per Update", 2048,
+                Range("Max meshes checked per camera update.\nHigher values cost more GPU time.", 128, 8192));
+            _dynamicOcclusionQueryIntervalFrames = Bind(config, "Dynamic Occlusion", "Update Frequency", 2,
+                Range("Frames between GPU occlusion queries.", 1, 8));
+            _dynamicOcclusionMinimumDistance = Bind(config, "Dynamic Occlusion", "Min Distance", 15f,
+                Range("Blocks closer than this distance are never\nocclusion-suppressed (metres).", 0f, 100f));
+            _enableLightLodScheduler = Bind(config, "Distant Light Updates", "Deterministic Lights", false,
+                "Replace random far-light polling with fixed phases.");
+            _lightLodIntervalFrames = Bind(config, "Distant Light Updates", "Update Frequency", 4,
+                Range("Frames between far-light distance checks.", 2, 16));
 
-        _logStartupSummary = Bind(config, DiagnosticsSection, "1. Startup Summary", true,
-            "Log enabled modules and normalized budgets at startup.");
+            _logStartupSummary = Bind(config, "Diagnostics", "Startup Summary", true,
+                "Log enabled modules and normalized budgets at startup.");
 
-        RefreshOptions();
+            RefreshOptions();
+        }
+        finally
+        {
+            config.SaveOnConfigSet = saveOnSet;
+        }
+        if (saveOnSet) config.Save();
     }
 
     public void RegisterSettingsUi(Plugin plugin)
@@ -170,19 +171,78 @@ internal sealed class PerformanceConfigService : IDisposable
 
         SettingsApi.ConfigureModSettingsTabs(plugin, builder =>
         {
-            builder.Tab("General", GeneralSection, LoadingSection);
-            builder.Tab("Online Ghosts", OnlineGhostsSection);
-            builder.Tab("Lighting", LightingSection);
-            builder.Tab("Reflections", ReflectionsSection);
-            builder.Tab("Experimental", ExperimentalSection);
-            builder.Tab("Diagnostics", DiagnosticsSection);
+            builder.Tab("General")
+                .Entry(_enabled, "Enable Mod")
+                .Drawer(new ZeepSettingsHeaderDrawer("Game Launch"))
+                .Entry(_enableFastGameLoad, "Fast Game Load")
+                .Entry(_skipIntro, "Skip Intro")
+                .Drawer(new ZeepSettingsHeaderDrawer("Levels"))
+                .Entry(_enableLevelLoadBatching, "Fast Level Load")
+                .Entry(_enableStaticLevelMeshCombining, "Merge Meshes")
+                .Entry(_staticMeshCombineChunkSize, "Chunk Size")
+                .Entry(_staticMeshCombineMinRenderers, "Min Blocks")
+                .Drawer(new ZeepSettingsHeaderDrawer("Dynamic Occlusion"))
+                .Entry(_enableDynamicOcclusionCulling, "Dynamic Occlusion")
+                .Entry(_dynamicOcclusionDepthResolution, "Depth Buffer")
+                .Entry(_dynamicOcclusionQueriesPerCamera, "Meshes per Update")
+                .Entry(_dynamicOcclusionQueryIntervalFrames, "Update Frequency")
+                .Entry(_dynamicOcclusionMinimumDistance, "Min Distance");
+
+            builder.Tab("Online")
+                .Drawer(new ZeepSettingsHeaderDrawer("Remote Player Soapboxes"))
+                .Entry(_enableInterpolationPooling, "Pool Transforms")
+                .Entry(_enableFadeMaterialCaching, "Cache Materials")
+                .Entry(_enableDisabledParticleSuspension, "Suspend Particles")
+                .Entry(_enableDisabledRagdollSuspension, "Kinematic Ragdolls")
+                .Drawer(new ZeepSettingsHeaderDrawer("Distant Wheel Suspension"))
+                .Entry(_enableDistantWheelPhysicsLod, "Enable")
+                .Drawer(new PerformancePresetDrawer<float>(_wheelPhysicsLodStartDistance, "Enabled Distance",
+                    PerformanceSettingPresets.WheelDistances, PerformanceSettingPresets.WheelDistanceLabels))
+                .Drawer(new PerformancePresetDrawer<int>(_distantWheelRaycastInterval, "Update Frequency",
+                    PerformanceSettingPresets.WheelIntervals, PerformanceSettingPresets.WheelIntervalLabels));
+
+            builder.Tab("Lights")
+                .Drawer(new ZeepSettingsHeaderDrawer("Light Updates"))
+                .Entry(_enableVolumetricStateSync, "Sync Settings")
+                .Entry(_enableInactiveVolumetricLightSuspension, "Remove Inactive Lights")
+                .Entry(_enableIdleLampWatcherSuspension, "Skip Idle Checks")
+                .Entry(_enableLogicLightChangeDetection, "Light Logic")
+                .Drawer(new ZeepSettingsHeaderDrawer("Custom Light Limits"))
+                .Entry(_enableCustomLightBudget, "Limit Lights")
+                .Entry(_maxCustomDirectLights, "Max Direct Lights")
+                .Entry(_maxCustomVolumetricLights, "Max Volumetric Lights")
+                .Drawer(new PerformancePresetDrawer<int>(_customLightShadowFaceBudget, "Max Shadow Faces",
+                    PerformanceSettingPresets.ShadowFaces, PerformanceSettingPresets.ShadowFaceLabels))
+                .Drawer(new ZeepSettingsHeaderDrawer("Distant Light Updates"))
+                .Entry(_enableLightLodScheduler, "Deterministic Lights")
+                .Entry(_lightLodIntervalFrames, "Update Frequency");
+
+            builder.Tab("Reflections")
+                .Entry(_enableReflectionStateGuards, "Skip Re-render")
+                .Entry(_enableOwnedCubemapCleanup, "Cleanup Cubemaps")
+                .Entry(_reflectedSkyCubemapResolution, "Sky Quality")
+                .Entry(_enableCameraOriginRacerReflections, "Accurate Reflections");
+
+            builder.Tab("Experimental")
+                .Drawer(new ZeepSettingsHeaderDrawer("Reflection Updates"))
+                .Entry(_enableRealtimeProbeThrottling, "Throttle Reflections")
+                .Entry(_realtimeProbeUpdatesPerSecond, "Updates per Second")
+                .Entry(_realtimeProbeMovementThreshold, "Movement Threshold")
+                .Entry(_enableScriptedProbeTimeSlicing, "Spread Probe Updates")
+                .Drawer(new ZeepSettingsHeaderDrawer("Diagnostics"))
+                .Entry(_logStartupSummary, "Startup Summary");
         });
+        // Entry-level layouts do not mark legacy storage sections as assigned in ZeepSDK.
+        // Only show the configured tabs, not a second copy of those sections underneath.
+        SettingsApi.RegisterModSettingsDrawers(plugin,
+            context => context.CreateDefaultDrawers().OfType<ZeepSettingsTabbedSectionsDrawer>());
         _settingsUiRegistered = true;
     }
 
     public void ClearSettingsUi()
     {
         SettingsApi.ClearModSettingsTabs(Plugin.PluginGuid);
+        SettingsApi.RegisterModSettingsDrawers(Plugin.PluginGuid, context => context.CreateDefaultDrawers());
         _settingsUiRegistered = false;
     }
 
@@ -200,7 +260,19 @@ internal sealed class PerformanceConfigService : IDisposable
 
     private ConfigEntry<T> Bind<T>(ConfigFile config, string section, string key, T defaultValue, ConfigDescription description)
     {
+        T previousValue = defaultValue;
+        bool migrate = false;
+        string? legacySection, legacyKey;
+        if (PerformanceSettingTitles.TryGetLegacy(section, key, out legacySection, out legacyKey) &&
+            _existingKeys.Contains(PerformanceSettingTitles.Key(legacySection!, legacyKey!)))
+        {
+            ConfigEntry<T> legacy = config.Bind(legacySection!, legacyKey!, defaultValue, description);
+            previousValue = legacy.Value;
+            config.Remove(legacy.Definition);
+            migrate = !_existingKeys.Contains(PerformanceSettingTitles.Key(section, key));
+        }
         ConfigEntry<T> entry = config.Bind(section, key, defaultValue, description);
+        if (migrate) entry.Value = previousValue;
         entry.SettingChanged += OnSettingChanged;
         _unsubscribeActions.Add(() => entry.SettingChanged -= OnSettingChanged);
         return entry;
@@ -223,7 +295,7 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.EnableFastGameLoad = _enableFastGameLoad.Value;
         Options.SkipIntro = _skipIntro.Value;
         Options.EnableLevelLoadBatching = _enableLevelLoadBatching.Value;
-        Options.LevelLoadBudgetMs = _levelLoadBudgetMs.Value;
+        Options.LevelLoadBudgetMs = PerformanceOptions.InternalLevelLoadBudgetMs;
 
         Options.EnableInterpolationPooling = _enableInterpolationPooling.Value;
         Options.EnableFadeMaterialCaching = _enableFadeMaterialCaching.Value;
@@ -253,7 +325,7 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.EnableCameraOriginRacerReflections = _enableCameraOriginRacerReflections.Value;
         Options.EnableStaticLevelMeshCombining = _enableStaticLevelMeshCombining.Value;
         Options.StaticMeshCombineChunkSize = _staticMeshCombineChunkSize.Value;
-        Options.StaticMeshCombineBuildBudgetMs = _staticMeshCombineBuildBudgetMs.Value;
+        Options.StaticMeshCombineBuildBudgetMs = PerformanceOptions.InternalMeshBuildBudgetMs;
         Options.StaticMeshCombineMinRenderers = _staticMeshCombineMinRenderers.Value;
         Options.EnableDynamicOcclusionCulling = _enableDynamicOcclusionCulling.Value;
         Options.DynamicOcclusionDepthResolution = _dynamicOcclusionDepthResolution.Value;

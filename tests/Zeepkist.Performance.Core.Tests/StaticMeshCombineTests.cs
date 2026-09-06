@@ -13,7 +13,7 @@ public sealed class StaticMeshCombineTests
 
         Assert.False(options.EnableStaticLevelMeshCombining);
         Assert.Equal(64, options.StaticMeshCombineChunkSize);
-        Assert.Equal(4, options.StaticMeshCombineBuildBudgetMs);
+        Assert.Equal(50, options.StaticMeshCombineBuildBudgetMs);
         Assert.Equal(4, options.StaticMeshCombineMinRenderers);
     }
 
@@ -47,7 +47,7 @@ public sealed class StaticMeshCombineTests
         options.Normalize();
 
         Assert.Equal(128, options.StaticMeshCombineChunkSize);
-        Assert.Equal(20, options.StaticMeshCombineBuildBudgetMs);
+        Assert.Equal(50, options.StaticMeshCombineBuildBudgetMs);
         Assert.Equal(2, options.StaticMeshCombineMinRenderers);
 
         options.StaticMeshCombineBuildBudgetMs = -10;
