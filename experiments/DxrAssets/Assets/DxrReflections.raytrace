@@ -3,7 +3,11 @@
 
 RaytracingAccelerationStructure _AccelerationStructure;
 RWTexture2D<float4> _Output;
-RWTexture2D<float2> _OutputMetadata;
+RWTexture2D<float4> _OutputMetadata;
+RWTexture2D<float4> _OutputNormalRoughness;
+float _DxrCameraNear;
+float4 _ReflectionSunDirection, _ReflectionSunColor, _ReflectionAmbient;
+int _ReflectionLightCount;
 RWTexture2D<float2> _ShadowSunOutput;
 RWTexture2D<float4> _ShadowLocalOutput;
 Texture2D<float2> _PreviousShadowSun;
@@ -162,6 +166,9 @@ struct ReflectionPayload
     float3 worldNormal;
     float3 albedo;
     float3 emission;
+    float3 specular;
+    float smoothness;
+    float occlusion;
 };
 
 struct AttributeData
@@ -294,6 +301,43 @@ float LocalLightAttenuation(float3 samplePosition, int index, out float3 directi
     return attenuation;
 }
 
+
+float3 ReflectionFresnel(float3 f0, float cosine) { return f0 + (1 - f0) * pow(1 - saturate(cosine), 5); }
+float ReflectionG1(float cosine, float alpha)
+{
+    return 2 * cosine / max(.00001, cosine + sqrt(alpha * alpha + (1 - alpha * alpha) * cosine * cosine));
+}
+float3 SampleVisibleGgx(float3 normal, float3 view, float alpha, float2 xi)
+{
+    float3 t = normalize(cross(abs(normal.z) < .999 ? float3(0,0,1) : float3(0,1,0), normal));
+    float3 b = cross(normal, t);
+    float3 v = normalize(float3(dot(view,t) * alpha, dot(view,b) * alpha, dot(view,normal)));
+    float lensq = dot(v.xy,v.xy);
+    float3 t1 = lensq > 0 ? float3(-v.y,v.x,0) * rsqrt(lensq) : float3(1,0,0);
+    float3 t2 = cross(v,t1);
+    float radius = sqrt(xi.x);
+    float p1 = radius * cos(6.2831853 * xi.y);
+    float p2 = radius * sin(6.2831853 * xi.y);
+    float blend = .5 * (1 + v.z);
+    p2 = (1 - blend) * sqrt(max(0,1-p1*p1)) + blend * p2;
+    float3 h = p1*t1 + p2*t2 + sqrt(max(0,1-p1*p1-p2*p2))*v;
+    h = normalize(float3(alpha*h.xy,max(0,h.z)));
+    return normalize(t*h.x + b*h.y + normal*h.z);
+}
+float GiLocalLightAttenuation(DxrGpuGiLight light, float3 samplePosition, out float3 directionToLight, out float distanceToLight);
+float3 ReflectionDirect(ReflectionPayload hit, float3 view, float3 direction, float3 color)
+{
+    float nl = saturate(dot(hit.worldNormal, direction));
+    float nv = max(.001, saturate(dot(hit.worldNormal, view)));
+    float3 h = normalize(view + direction);
+    float nh = saturate(dot(hit.worldNormal,h));
+    float alpha = max(.002, (1-hit.smoothness)*(1-hit.smoothness));
+    float a2 = alpha*alpha;
+    float d = a2 / max(.000001, 3.14159265 * pow(nh*nh*(a2-1)+1,2));
+    float3 f = ReflectionFresnel(hit.specular, dot(view,h));
+    float3 brdf = hit.albedo/3.14159265 + f*d*ReflectionG1(nv,alpha)*ReflectionG1(nl,alpha)/max(.001,4*nv*nl);
+    return brdf * color * nl;
+}
 [shader("raygeneration")]
 void DxrReflectionsRaygen()
 {
@@ -310,7 +354,8 @@ void DxrReflectionsRaygen()
     if (!validDepth || gbuffer1.a < _SmoothnessThreshold || dot(normal, normal) < 0.5)
     {
         _Output[outputIndex] = 0;
-        _OutputMetadata[outputIndex] = float2(rawDepth, 0);
+        _OutputMetadata[outputIndex] = float4(rawDepth, 0, 0, 0);
+        _OutputNormalRoughness[outputIndex] = float4(normal, gbuffer1.a);
         return;
     }
 
@@ -319,7 +364,18 @@ void DxrReflectionsRaygen()
 
     RayDesc ray;
     ray.Origin = worldPosition + (normal * 0.02);
-    ray.Direction = normalize(reflect(incident, normal));
+    float alpha = max(.001, (1-gbuffer1.a)*(1-gbuffer1.a));
+    float2 xi = float2(Hash12(float2(outputIndex) + _FrameIndex * 13.37),
+                       Hash12(float2(outputIndex.yx) + _FrameIndex * 37.13 + 17));
+    float3 halfVector = gbuffer1.a > .999 ? normal : SampleVisibleGgx(normal, -incident, alpha, xi);
+    ray.Direction = normalize(reflect(incident, halfVector));
+    if (dot(ray.Direction, normal) <= 0)
+    {
+        _Output[outputIndex] = 0;
+        _OutputMetadata[outputIndex] = float4(rawDepth, 0, 0, 0);
+        _OutputNormalRoughness[outputIndex] = float4(normal, gbuffer1.a);
+        return;
+    }
     ray.TMin = 0.02;
     ray.TMax = _MaxRayDistance;
 
@@ -335,8 +391,30 @@ void DxrReflectionsRaygen()
         ray,
         payload);
 
-    _Output[outputIndex] = float4(payload.color, 1.0);
-    _OutputMetadata[outputIndex] = float2(rawDepth, payload.hitKind);
+    float3 radiance = payload.color;
+    if (payload.hitKind > .75)
+    {
+        radiance = payload.emission + payload.albedo * _ReflectionAmbient.rgb * payload.occlusion;
+        float3 direction = normalize(_ReflectionSunDirection.xyz);
+        float visibility = _ReflectionSunColor.a > .5
+            ? TraceVisibility(payload.worldPosition + payload.worldNormal*.025, direction, _MaxRayDistance) : 1;
+        radiance += ReflectionDirect(payload, -ray.Direction, direction, _ReflectionSunColor.rgb) * visibility;
+        [loop] for (int lightIndex=0; lightIndex<_ReflectionLightCount; lightIndex++)
+        {
+            float3 localDirection;
+            float localDistance;
+            float attenuation = GiLocalLightAttenuation(_DxrGiLights[lightIndex], payload.worldPosition, localDirection, localDistance);
+            radiance += ReflectionDirect(payload, -ray.Direction, localDirection, _DxrGiLights[lightIndex].Color.rgb) * attenuation;
+        }
+    }
+    float3 viewFresnel = ReflectionFresnel(saturate(gbuffer1.rgb), dot(normal,-incident));
+    float3 sampleFresnel = ReflectionFresnel(saturate(gbuffer1.rgb), dot(halfVector,-incident));
+    // VNDF BRDF*cos/pdf = Fresnel * G2/G1(view). Composite applies view Fresnel.
+    float3 throughput = sampleFresnel / max(.0001.xxx, viewFresnel) *
+        ReflectionG1(saturate(dot(normal,ray.Direction)),alpha);
+    _Output[outputIndex] = float4(max(0,radiance * throughput), 1);
+    _OutputMetadata[outputIndex] = float4(rawDepth, payload.hitKind, payload.hitDistance, 1);
+    _OutputNormalRoughness[outputIndex] = float4(normal, gbuffer1.a);
 }
 
 float GiLocalLightAttenuation(
@@ -673,7 +751,8 @@ void DxrVolumetricsRaygen()
     float rayLength = min(length(viewRay), max(1.0, _VolumeGlobal.w));
     float3 rayDirection = viewRay / max(0.001, length(viewRay));
     int sampleCount = clamp((int)_VolumeExtinction.w, 2, 64);
-    float stepLength = rayLength / sampleCount;
+    float nearDistance = min(rayLength, max(0, _DxrCameraNear));
+    float stepLength = (rayLength - nearDistance) / sampleCount;
     float ditherFrame = floor(_FrameIndex * max(0.01, _VolumeTemporal.x));
     float frameJitter = Hash12(float2(outputIndex) + float2(ditherFrame * 11, ditherFrame * 23));
     float transmittance = 1.0;
@@ -690,7 +769,7 @@ void DxrVolumetricsRaygen()
     [loop]
     for (int sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
     {
-        float distanceAlongRay = (sampleIndex + frameJitter) * stepLength;
+        float distanceAlongRay = nearDistance + (sampleIndex + frameJitter) * stepLength;
         float3 samplePosition = _DxrCameraOrigin.xyz + rayDirection * distanceAlongRay;
         float density = max(0.0, _VolumeGlobal.x) * HeightDensity(_VolumeHeight, samplePosition.y);
         density *= NoiseDensity(
@@ -728,9 +807,9 @@ void DxrVolumetricsRaygen()
                     sunVisibility = lerp(sunVisibility, 1.0, godrayHotspot * 0.15);
             }
             float sunPhase = PhaseHenyeyGreenstein(
-                dot(-rayDirection, sunDirection), directional.Scattering.y);
-            float directionalTransmission = exp(
-                -max(0.0001, directional.Scattering.z) * directionalDensity * stepLength);
+                dot(rayDirection, sunDirection), directional.Scattering.y);
+            // View extinction is integrated once below, not once again per sun sample.
+            float directionalTransmission = 1.0;
             float3 sunColor = ApplyTint(
                 _DxrVolumeSunColor.rgb,
                 directional.Tint.rgb,
@@ -773,7 +852,7 @@ void DxrVolumetricsRaygen()
                 localVisibility = TraceVisibility(samplePosition, traceDirection, distanceToLight - 0.02);
             }
             float localTransmittance = exp(-max(0.0001, light.Scattering.z) * localDensity * distanceToLight);
-            float localPhase = PhaseHenyeyGreenstein(dot(-rayDirection, directionToLight), light.Scattering.y);
+            float localPhase = PhaseHenyeyGreenstein(dot(rayDirection, directionToLight), light.Scattering.y);
             float3 localColor = ApplyTint(
                 light.ColorStrength.rgb,
                 light.Tint.rgb,
@@ -786,16 +865,12 @@ void DxrVolumetricsRaygen()
             selectionTotal += (selected + 1.0) / max(1.0, (float)_VolumeLightCount);
         }
 
-        inScattering = ApplyTint(
-            inScattering,
-            _VolumeTint.rgb,
-            _VolumeTintEdge.rgb,
-            _VolumeTintParameters.x,
-            _VolumeTintParameters.y,
-            distanceAlongRay / max(0.001, rayLength));
+        // Directional/local tint is already resolved from camera defaults and overrides.
         float stepOpticalDepth = max(0.0, density * stepLength);
-        float stepTransmittance = exp(-max(0.0001, _VolumeGlobal.z) * stepOpticalDepth);
-        scattering += transmittance * inScattering * stepLength;
+        float stepTransmittance = exp(-max(0.0, _VolumeGlobal.z) * stepOpticalDepth);
+        float sigmaT = max(0.0, _VolumeGlobal.z) * density;
+        float integratedStep = sigmaT > .000001 ? (1-stepTransmittance)/sigmaT : stepLength;
+        scattering += transmittance * inScattering * integratedStep;
         transmittance *= stepTransmittance;
     }
 

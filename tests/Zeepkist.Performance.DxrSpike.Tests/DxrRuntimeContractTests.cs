@@ -22,6 +22,16 @@ public sealed class DxrRuntimeContractTests
         Assert.DoesNotContain(".GetSize(", ReadRuntimeSource("DxrSceneGeometry.cs"));
     }
 
+    [Fact]
+    public void DisablingShadowsDoesNotResetReflectionHistory()
+    {
+        string source = ReadRuntimeSource("DxrSharedFrameRenderer.cs");
+        int start = source.IndexOf("private void EnsureTargets", StringComparison.Ordinal);
+        int shadows = source.IndexOf("if (options.EnableDxrSunShadows", start, StringComparison.Ordinal);
+        int volumes = source.IndexOf("if (options.EnableDxrVolumetricLighting)", shadows, StringComparison.Ordinal);
+        Assert.DoesNotContain("_reflectionHistoryValid", source.Substring(shadows, volumes-shadows));
+    }
+
     private static string ReadRuntimeSource(string file)
     {
         DirectoryInfo? root = new DirectoryInfo(AppContext.BaseDirectory);

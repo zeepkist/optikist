@@ -279,7 +279,21 @@ remote racers have their own cap. Double-buffered proxy construction is batched 
 budget, so active DXR output remains available while next structure builds. Structure transform and
 skinned-geometry updates occur before each dispatch. No CPU `BakeMesh` fallback is used.
 
-Reflections remain perfect-specular, single-bounce rays with approximate albedo and emission. Static
+Reflections use one GGX visible-normal single-bounce ray per eligible pixel, with depth/normal/
+roughness-aware temporal and spatial resolve. Mirror-smooth pixels retain sharp rays. RGB Fresnel
+weights additive indirect specular; DXR no longer replaces the textured surface-lighting result.
+Capture materials sample base/detail normals, metallic/specular smoothness, albedo, vertex colour,
+AO and emission, including an approximate UVFree triplanar path. Hit lighting includes sunlight,
+ambient and up to eight ranked local lights. This is not arbitrary source-shader execution:
+custom shader effects, parallax and exact UVFree projection parity still require separate work.
+Material edits invalidate reflection history; dynamic hits do not reuse static history.
+
+Fog starts at the camera near plane, uses analytic step extinction and applies inherited tint once.
+The compositor no longer tone-maps the entire scene merely because Hx MapToLDR is enabled.
+These corrections need live mud/metal and Hx reference captures; build success does not establish
+pixel parity, stable denoising or GPU cost. Install the DLL and matching rebuilt bundle together.
+
+Static
 `Camera.onPreCull`, `onPreRender`, and `onPostRender` callbacks make the gameplay camera currently
 rendering authoritative. Active flying/photo/freecam camera wins before `PlayerManager.cameraPlayer1`
 catches up. Ray-generation, resolve, and composite shaders consume Unity camera variables supplied

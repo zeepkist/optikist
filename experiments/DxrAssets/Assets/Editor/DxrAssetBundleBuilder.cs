@@ -72,7 +72,7 @@ public static class DxrAssetBundleBuilder
                 if (shader == null || (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && !shader.isSupported))
                     throw new InvalidOperationException($"DXR shader failed validation: {name}");
             }
-            ValidateCompute(bundle, "DxrVolumetricResolve", new[] { "ResolveVolumetrics", "CopyNoiseVolume" });
+            ValidateCompute(bundle, "DxrVolumetricResolve", new[] { "ResolveVolumetrics", "CopyNoiseVolume", "ResolveReflections" });
             ValidateCompute(bundle, "DxrDdgiUpdate", new[] { "UpdateIrradiance", "UpdateDistance", "ClearScrolledProbes" });
             Debug.Log($"DXR AssetBundle validated: {path}; Unity={Application.unityVersion}; GPU={SystemInfo.graphicsDeviceType}");
         }

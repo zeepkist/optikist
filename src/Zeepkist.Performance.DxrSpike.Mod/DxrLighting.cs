@@ -252,7 +252,7 @@ internal sealed class DxrLightCollector
 
     private void CollectGlobalIllumination(Camera camera, DxrOptions options)
     {
-        if (!options.EnableDxrGlobalIllumination)
+        if (!options.EnableDxrGlobalIllumination && !options.EnableReflections)
         {
             _previousGiWinners.Clear();
             return;
@@ -269,7 +269,8 @@ internal sealed class DxrLightCollector
         }
 
         _giCandidates.Clear();
-        if (options.MaxGiLocalLights == 0)
+        int sharedLightLimit = Math.Max(options.EnableDxrGlobalIllumination ? options.MaxGiLocalLights : 0, options.EnableReflections ? 8 : 0);
+        if (sharedLightLimit == 0)
         {
             _previousGiWinners.Clear();
             return;
@@ -278,7 +279,10 @@ internal sealed class DxrLightCollector
         float halfX = (options.GiProbeCountX - 1) * options.GiProbeSpacing * 0.5f;
         float halfY = (options.GiProbeCountY - 1) * options.GiProbeSpacing * 0.5f;
         float halfZ = (options.GiProbeCountZ - 1) * options.GiProbeSpacing * 0.5f;
-        float volumeRadiusSquared = (halfX * halfX) + (halfY * halfY) + (halfZ * halfZ);
+        float volumeRadiusSquared = options.EnableDxrGlobalIllumination
+            ? (halfX * halfX) + (halfY * halfY) + (halfZ * halfZ) : 0f;
+        if (options.EnableReflections)
+            volumeRadiusSquared = Math.Max(volumeRadiusSquared, options.GeometryRadius * options.GeometryRadius);
         Vector3 cameraPosition = camera.transform.position;
         for (int index = 0; index < _sceneLights.Length; index++)
         {
@@ -296,7 +300,7 @@ internal sealed class DxrLightCollector
 
         _giCandidates.Sort(CompareLights);
         _previousGiWinners.Clear();
-        int count = Math.Min(options.MaxGiLocalLights, _giCandidates.Count);
+        int count = Math.Min(sharedLightLimit, _giCandidates.Count);
         for (int index = 0; index < count; index++)
         {
             Light light = _giCandidates[index].Light;
@@ -339,7 +343,7 @@ internal sealed class DxrLightCollector
         {
             _frame.Sun = sun;
             _frame.SunDirection = new Vector4(-sun.transform.forward.x, -sun.transform.forward.y, -sun.transform.forward.z, sun.shadows == LightShadows.Soft ? 0.25f : 0f);
-            Color color = sun.color.linear * sun.intensity;
+            Color color = Linear(sun.color) * sun.intensity;
             _frame.SunColor = new Vector4(color.r, color.g, color.b, sun.shadowStrength);
         }
 
@@ -375,7 +379,7 @@ internal sealed class DxrLightCollector
             float spotCos = light.type == LightType.Spot
                 ? Mathf.Cos(light.spotAngle * 0.5f * Mathf.Deg2Rad)
                 : -1f;
-            Color color = light.color.linear * light.intensity;
+            Color color = Linear(light.color) * light.intensity;
             Vector4 positionRange = new Vector4(
                 light.transform.position.x,
                 light.transform.position.y,

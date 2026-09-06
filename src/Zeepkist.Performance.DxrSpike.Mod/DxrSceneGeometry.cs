@@ -118,6 +118,8 @@ internal sealed class DxrSceneGeometry : IDisposable
         }
     }
 
+    public bool RefreshMaterials() => _materialMapper?.Refresh() == true;
+
     public void SynchronizeDynamicInstances()
     {
         if (!IsReady || _accelerationStructure == null)
@@ -152,13 +154,25 @@ internal sealed class DxrSceneGeometry : IDisposable
                 entry.LastMask = mask;
             }
 
-            if (entry.Kind == DxrGeometryKind.Static)
-                continue;
-            SynchronizeWorldTransform(entry.Source.transform, entry.Proxy.transform);
             entry.PropertyBlock.Clear();
             entry.Source.GetPropertyBlock(entry.PropertyBlock);
             entry.PropertyBlock.SetFloat(GeometryKindId, (float)entry.Kind / 2f);
             entry.Proxy.SetPropertyBlock(entry.PropertyBlock);
+            for (int submesh = 0; submesh < entry.SurfaceKinds.Length; submesh++)
+            {
+                entry.PropertyBlock.Clear();
+                entry.Source.GetPropertyBlock(entry.PropertyBlock, submesh);
+                if (entry.PropertyBlock.isEmpty)
+                    entry.Proxy.SetPropertyBlock(null, submesh);
+                else
+                {
+                    entry.PropertyBlock.SetFloat(GeometryKindId, (float)entry.Kind / 2f);
+                    entry.Proxy.SetPropertyBlock(entry.PropertyBlock, submesh);
+                }
+            }
+            if (entry.Kind == DxrGeometryKind.Static)
+                continue;
+            SynchronizeWorldTransform(entry.Source.transform, entry.Proxy.transform);
 
             if (entry.SourceMeshFilter != null && entry.ProxyMeshFilter != null &&
                 entry.SourceMeshFilter.sharedMesh != entry.ProxyMeshFilter.sharedMesh)

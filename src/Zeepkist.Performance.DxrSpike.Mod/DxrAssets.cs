@@ -46,6 +46,8 @@ internal sealed class DxrAssets : IDisposable
                 DdgiUpdateShader = LoadSingle<ComputeShader>(
                     bundle, "DXR DDGI update compute shader", objectName: "DxrDdgiUpdate"),
             };
+            if (!assets.VolumetricResolveShader.HasKernel("ResolveReflections"))
+                throw new InvalidOperationException("DXR bundle lacks material-fidelity reflection resolve; rebuild the matching AssetBundle.");
             return assets;
         }
         catch

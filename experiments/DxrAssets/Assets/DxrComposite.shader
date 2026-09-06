@@ -493,16 +493,14 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                 }
 
                 float nDotV = saturate(dot(normal, viewDirection));
-                float f0 = max(gbuffer1.r, max(gbuffer1.g, gbuffer1.b));
-                float fresnel = f0 + ((1.0 - f0) * pow(1.0 - nDotV, 5.0));
+                float3 f0 = saturate(gbuffer1.rgb);
+                float3 fresnel = f0 + ((1.0 - f0) * pow(1.0 - nDotV, 5.0));
                 float smoothWeight = saturate((smoothness - _SmoothnessThreshold) / max(0.001, 1.0 - _SmoothnessThreshold));
-                float weight = smoothWeight * fresnel * saturate(hitKind * 2.0);
+                float3 weight = smoothWeight * fresnel * saturate(hitKind * 2.0) * saturate(gbuffer0.a);
                 if (_EnableReflections != 0)
-                    result = lerp(result, reflection, weight);
+                    result += reflection * weight;
                 if (_EnableVolumetrics != 0)
                     result = result * saturate(volume.a) + volume.rgb;
-                if (_EnableVolumetrics != 0 && _VolumeBlur.z > 0.5)
-                    result = result / (1.0 + max(0.0, result));
                 if (_EnableVolumetrics != 0 && _VolumeBlur.w > 0.5)
                     result += Dither(uv * _DxrSourceSize.xy) / 1024.0;
                 return float4(result, source.a);

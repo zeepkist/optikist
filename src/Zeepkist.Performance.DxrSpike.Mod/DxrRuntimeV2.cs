@@ -200,8 +200,10 @@ internal static class DxrRuntimeV2
         {
             EnsureAssets();
             EnsureCamera(camera);
+            if (_activeGeometry?.RefreshMaterials() == true) _frameRenderer?.ResetHistory();
             CaptureRenderedCameraState(camera);
             UpdateProbeOwnership();
+            if (_frameRenderer != null) _frameRenderer.ReflectionAmbient = RenderSettings.ambientLight;
             if (_options?.EnableReflections == true)
                 ReflectionEnvironment.Begin(camera);
             if (_options?.EnableDxrGlobalIllumination == true &&

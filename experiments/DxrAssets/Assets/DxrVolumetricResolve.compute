@@ -5,7 +5,11 @@
 Texture2D<float4> _DxrVolumeRaw;
 Texture2D<float> _DxrVolumeRawDepth;
 Texture2D<float4> _DxrPreviousVolume;
-Texture2D<float> _DxrPreviousVolumeDepth;
+Texture2D<float4> _DxrPreviousVolumeSurface;
+Texture2D<float4> _DxrPreviousVolumeNormal;
+Texture2D<float4> _DxrVolumeNormals;
+RWTexture2D<float4> _DxrResolvedVolumeSurface;
+RWTexture2D<float4> _DxrResolvedVolumeNormal;
 RWTexture2D<float4> _DxrResolvedVolume;
 RWTexture2D<float> _DxrResolvedVolumeDepth;
 
@@ -48,7 +52,7 @@ float SpatialWeight(float centerDepth, float sampleDepth, int2 offset)
 {
     float depthWeight = exp2(
         -abs(centerDepth - sampleDepth) * max(0.001, _DxrVolumeBlur.x) /
-        max(0.00001, _DxrVolumeResolve.z));
+        max(0.05, _DxrVolumeResolve.z));
     float gaussian = _DxrVolumeResolve.w > 0.5
         ? exp2(-dot(float2(offset), float2(offset)))
         : 1.0;
@@ -64,6 +68,12 @@ void ResolveVolumetrics(uint3 dispatchId : SV_DispatchThreadID)
 
     uint2 pixel = dispatchId.xy;
     float centerDepth = _DxrVolumeRawDepth.Load(int3(pixel, 0));
+    float2 centerUv = (float2(pixel) + .5) * _DxrVolumeSize.zw;
+    float3 centerWorld = ReconstructWorldPosition(centerUv, centerDepth);
+    float3 origin = _DxrCameraToWorld._m03_m13_m23;
+    int2 normalPixel = min(int2(centerUv * _DxrSourceSize.xy), int2(_DxrSourceSize.xy) - 1);
+    float3 centerNormal = normalize(_DxrVolumeNormals.Load(int3(normalPixel,0)).xyz * 2 - 1);
+    float centerDistance = length(centerWorld - origin);
     float4 filtered = 0;
     float totalWeight = 0;
     int radius = min(2, (int)max(_DxrVolumeResolve.x, _DxrVolumeResolve.y));
@@ -75,7 +85,12 @@ void ResolveVolumetrics(uint3 dispatchId : SV_DispatchThreadID)
         {
             int2 samplePixel = clamp(int2(pixel) + int2(x, y), int2(0, 0), int2(dimensions) - 1);
             float sampleDepth = _DxrVolumeRawDepth.Load(int3(samplePixel, 0));
-            float weight = SpatialWeight(centerDepth, sampleDepth, int2(x, y));
+            float2 sampleUv = (float2(samplePixel) + .5) * _DxrVolumeSize.zw;
+            float sampleDistance = length(ReconstructWorldPosition(sampleUv, sampleDepth) - origin);
+            int2 nPixel = min(int2(sampleUv * _DxrSourceSize.xy), int2(_DxrSourceSize.xy)-1);
+            float3 sampleNormal = normalize(_DxrVolumeNormals.Load(int3(nPixel,0)).xyz * 2 - 1);
+            float weight = SpatialWeight(centerDistance, sampleDistance, int2(x, y)) *
+                pow(saturate(dot(centerNormal,sampleNormal)), 16);
             filtered += _DxrVolumeRaw.Load(int3(samplePixel, 0)) * weight;
             totalWeight += weight;
         }
@@ -94,8 +109,10 @@ void ResolveVolumetrics(uint3 dispatchId : SV_DispatchThreadID)
             if (all(previousUv >= 0.0) && all(previousUv <= 1.0))
             {
                 uint2 previousPixel = min(uint2(previousUv * dimensions), dimensions - 1);
-                float previousDepth = _DxrPreviousVolumeDepth.Load(int3(previousPixel, 0));
-                if (abs(previousDepth - centerDepth) <= max(0.0001, _DxrVolumeResolve.z))
+                float4 previousSurface = _DxrPreviousVolumeSurface.Load(int3(previousPixel, 0));
+                float3 previousNormal = _DxrPreviousVolumeNormal.Load(int3(previousPixel,0)).xyz;
+                if (previousSurface.w > .5 && length(previousSurface.xyz-centerWorld) < max(.05,centerDistance*.002) &&
+                    dot(previousNormal,centerNormal) > .97)
                 {
                     float4 history = _DxrPreviousVolume.Load(int3(previousPixel, 0));
                     float currentLuma = dot(filtered.rgb, float3(0.2126, 0.7152, 0.0722));
@@ -110,6 +127,8 @@ void ResolveVolumetrics(uint3 dispatchId : SV_DispatchThreadID)
 
     _DxrResolvedVolume[pixel] = filtered;
     _DxrResolvedVolumeDepth[pixel] = centerDepth;
+    _DxrResolvedVolumeSurface[pixel] = float4(centerWorld,HasValidDepth(centerDepth) ? 1 : 0);
+    _DxrResolvedVolumeNormal[pixel] = float4(centerNormal,0);
 }
 
 [numthreads(4, 4, 4)]
@@ -120,4 +139,68 @@ void CopyNoiseVolume(uint3 dispatchId : SV_DispatchThreadID)
     float3 uvw = (float3(dispatchId) + 0.5) / 32.0;
     uint3 destination = uint3(dispatchId.xy, dispatchId.z + (uint)_DxrNoiseSlice * 32);
     _DxrNoiseAtlas[destination] = _DxrNoiseSource.SampleLevel(sampler_DxrNoiseSource, uvw, 0);
+}
+
+
+// Reflection radiance is separate from material Fresnel and surface lighting.
+#pragma kernel ResolveReflections
+Texture2D<float4> _DxrReflectionRaw, _DxrReflectionRawMeta, _DxrReflectionRawNormal;
+Texture2D<float4> _DxrReflectionPrevious, _DxrReflectionPreviousMeta, _DxrReflectionPreviousNormal;
+RWTexture2D<float4> _DxrReflectionResolved, _DxrReflectionResolvedMeta, _DxrReflectionResolvedNormal;
+float4 _DxrReflectionSize;
+int _DxrReflectionHistoryValid;
+
+[numthreads(8,8,1)]
+void ResolveReflections(uint3 id : SV_DispatchThreadID)
+{
+    uint2 size = uint2(_DxrReflectionSize.xy);
+    if (any(id.xy >= size)) return;
+    int2 pixel = int2(id.xy);
+    float2 uv = (float2(pixel)+.5)/size;
+    float4 meta = _DxrReflectionRawMeta.Load(int3(pixel,0));
+    float4 surface = _DxrReflectionRawNormal.Load(int3(pixel,0));
+    float3 world = ReconstructWorldPosition(uv,meta.x);
+    float4 current = _DxrReflectionRaw.Load(int3(pixel,0));
+    float3 mean = 0, squareMean = 0;
+    float total = 0;
+    int radius = surface.w < .98 ? 1 : 0;
+    [loop] for(int y=-radius;y<=radius;y++)
+    [loop] for(int x=-radius;x<=radius;x++)
+    {
+        int2 p=clamp(pixel+int2(x,y),int2(0,0),int2(size)-1);
+        float4 m=_DxrReflectionRawMeta.Load(int3(p,0));
+        float4 n=_DxrReflectionRawNormal.Load(int3(p,0));
+        float3 w=ReconstructWorldPosition((float2(p)+.5)/size,m.x);
+        float weight = pow(saturate(dot(n.xyz,surface.xyz)),64) *
+            exp(-abs(n.w-surface.w)*100) * exp(-length(w-world)*2);
+        if(m.y==0 || meta.y==0) weight=0;
+        float3 c=_DxrReflectionRaw.Load(int3(p,0)).rgb;
+        mean+=c*weight; squareMean+=c*c*weight; total+=weight;
+    }
+    if(total>0) { mean/=total; squareMean/=total; current.rgb=mean; }
+    else { mean=current.rgb; squareMean=mean*mean; }
+    float4 clip=mul(_DxrPreviousViewProjection,float4(world,1));
+    float2 previousUv=clip.xy/max(.00001,clip.w)*_DxrPreviousClipToUv.xy+_DxrPreviousClipToUv.zw;
+    bool valid=_DxrReflectionHistoryValid!=0 && clip.w>0 && all(previousUv>=0) && all(previousUv<1)
+        && HasValidDepth(meta.x) && meta.y>0 && meta.y<=1.001;
+    if(valid)
+    {
+        int2 oldPixel=min(int2(previousUv*size),int2(size)-1);
+        float4 oldMeta=_DxrReflectionPreviousMeta.Load(int3(oldPixel,0));
+        float4 oldNormal=_DxrReflectionPreviousNormal.Load(int3(oldPixel,0));
+        float4 oldColor=_DxrReflectionPrevious.Load(int3(oldPixel,0));
+        float threshold=max(.03,length(world-_DxrCameraToWorld._m03_m13_m23)*.002);
+        valid=length(oldMeta.xyz-world)<threshold && abs(oldMeta.w-meta.y)<.01 &&
+            dot(oldNormal.xyz,surface.xyz)>.97 && abs(oldNormal.w-surface.w)<.02 &&
+            abs(oldColor.a-meta.z)<max(.1,meta.z*.05);
+        if(valid)
+        {
+            float3 deviation=sqrt(max(0,squareMean-mean*mean));
+            float3 history=clamp(oldColor.rgb,mean-2*deviation-.02,mean+2*deviation+.02);
+            current.rgb=lerp(current.rgb,history,surface.w>.999 ? .5 : .875);
+        }
+    }
+    _DxrReflectionResolved[pixel]=float4(current.rgb,meta.z);
+    _DxrReflectionResolvedMeta[pixel]=float4(world,meta.y);
+    _DxrReflectionResolvedNormal[pixel]=surface;
 }
