@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 public static class UnityAssetBundleHeader
 {

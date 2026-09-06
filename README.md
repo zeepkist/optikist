@@ -129,7 +129,7 @@ lights are excluded from rendering, not deleted from the level.
 Settings persist in:
 
 ```text
-BepInEx\config\zeepcentraal.zeepkist.performance.cfg
+BepInEx\config\zeepcentraal.optikist.cfg
 ```
 
 Level metadata cache:
@@ -200,9 +200,9 @@ are excluded. Game/catalog translations are unchanged. For an editor-rendered UI
 Without `-ZeepkistPath`, artifacts are written to `artifacts\performance-mod`:
 
 ```text
-ZeepCentraal.ZeepkistPerformance.dll
-zeepkist.performance.occlusion
-zeepkist.performance.loading  (when built; required for consolidated loading)
+ZeepCentraal.Optikist.dll
+ZeepCentraal.Optikist.occlusion
+ZeepCentraal.Optikist.loading  (when built; required for consolidated loading)
 ```
 
 Manual installation: copy the DLL and available bundles into:
@@ -221,7 +221,7 @@ until settings change, preventing per-frame native error stacks and frame-rate c
 
 ## Experimental DXR spike
 
-`Zeepkist.Performance.DxrSpike` is an isolated feasibility plugin. It does not ship in the normal
+`Raykist` is an isolated feasibility plugin. It does not ship in the normal
 Performance Mod build and defaults disabled. Version 0.4.0 defers ZeepSDK settings registration until
 BepInEx plugin construction completes, then binds explicit per-frame render-camera state and uses its
 origin for one camera-centred acceleration structure. Independent effects provide hardware-raytraced
@@ -262,8 +262,8 @@ relaunching; native D3D12 launch crashes require separate isolation from bundle 
 Artifacts are written to `artifacts\dxr-spike`:
 
 ```text
-ZeepCentraal.ZeepkistPerformance.DxrSpike.dll
-zeepkist.performance.dxr
+ZeepCentraal.Raykist.dll
+ZeepCentraal.Raykist.dxr
 ```
 
 Copy both files into the same BepInEx plugin directory, or pass `-ZeepkistPath` to the build script.
@@ -374,15 +374,15 @@ levels/scenes.
 Delete:
 
 ```text
-<Zeepkist>\BepInEx\plugins\ZeepCentraal.ZeepkistPerformance.dll
-<Zeepkist>\BepInEx\plugins\zeepkist.performance.occlusion
+<Zeepkist>\BepInEx\plugins\ZeepCentraal.Optikist.dll
+<Zeepkist>\BepInEx\plugins\ZeepCentraal.Optikist.occlusion
 ```
 
 If installed, remove experimental spike files separately:
 
 ```text
-<Zeepkist>\BepInEx\plugins\ZeepCentraal.ZeepkistPerformance.DxrSpike.dll
-<Zeepkist>\BepInEx\plugins\zeepkist.performance.dxr
+<Zeepkist>\BepInEx\plugins\ZeepCentraal.Raykist.dll
+<Zeepkist>\BepInEx\plugins\ZeepCentraal.Raykist.dxr
 ```
 
 Optionally delete BepInEx config and metadata cache files. No game files are modified.

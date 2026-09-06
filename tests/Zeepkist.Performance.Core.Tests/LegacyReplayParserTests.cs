@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using Xunit;
 
-namespace ZeepCentraal.ZeepkistPerformance.Tests;
+namespace ZeepCentraal.Optikist.Tests;
 
 public sealed class LegacyReplayParserTests : IDisposable
 {

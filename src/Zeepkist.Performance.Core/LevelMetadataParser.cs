@@ -3,7 +3,7 @@ using System.Globalization;
 using System.IO;
 using Newtonsoft.Json;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 public static class LevelMetadataParser
 {

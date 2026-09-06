@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
+namespace ZeepCentraal.Raykist;
 
 internal sealed class DxrMaterialMapper : IDisposable
 {

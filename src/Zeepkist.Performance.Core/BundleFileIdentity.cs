@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 internal static class BundleFileIdentity
 {

@@ -1,4 +1,4 @@
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
+namespace ZeepCentraal.Raykist;
 
 public enum DxrCapabilityFailure
 {

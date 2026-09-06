@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 public static class PerformanceSettingPresets
 {

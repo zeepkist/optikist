@@ -7,7 +7,7 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 internal static class ReflectionRuntime
 {

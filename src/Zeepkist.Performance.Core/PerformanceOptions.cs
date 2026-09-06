@@ -1,6 +1,6 @@
 using System;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 [Serializable]
 public sealed class PerformanceOptions

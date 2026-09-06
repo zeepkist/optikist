@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
-    <AssemblyName>ZeepCentraal.ZeepkistPerformance.DxrSpike</AssemblyName>
-    <RootNamespace>ZeepCentraal.ZeepkistPerformance.DxrSpike</RootNamespace>
+    <AssemblyName>ZeepCentraal.Raykist</AssemblyName>
+    <RootNamespace>ZeepCentraal.Raykist</RootNamespace>
     <Version>0.4.0</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>

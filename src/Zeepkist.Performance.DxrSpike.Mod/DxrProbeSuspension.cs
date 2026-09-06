@@ -6,7 +6,7 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
+namespace ZeepCentraal.Raykist;
 
 internal sealed class DxrProbeTakeover
 {
@@ -360,9 +360,9 @@ internal sealed class DxrAmbientEnvironmentTakeover
 internal static class DxrPerformanceReflectionBridge
 {
     private const string ApiTypeName =
-        "ZeepCentraal.ZeepkistPerformance.ReflectionSuppressionApi, ZeepCentraal.ZeepkistPerformance";
+        "ZeepCentraal.Optikist.ReflectionSuppressionApi, ZeepCentraal.Optikist";
     private const string RuntimeTypeName =
-        "ZeepCentraal.ZeepkistPerformance.ReflectionRuntime, ZeepCentraal.ZeepkistPerformance";
+        "ZeepCentraal.Optikist.ReflectionRuntime, ZeepCentraal.Optikist";
 
     private static bool _resolved;
     private static MethodInfo? _acquire;
@@ -415,7 +415,7 @@ internal static class DxrPerformanceReflectionBridge
 }
 
 [HarmonyPatch(typeof(SkyboxManager), nameof(SkyboxManager.SetToSkybox))]
-[HarmonyAfter("zeepcentraal.zeepkist.performance")]
+[HarmonyAfter("zeepcentraal.optikist")]
 internal static class DxrReflectionProbePatches
 {
     [HarmonyPostfix]
@@ -431,7 +431,7 @@ internal static class DxrReflectionProbePatches
             typeof(ReflectionProbe),
             nameof(ReflectionProbe.RenderProbe),
             Type.EmptyTypes);
-        Type? performanceRuntime = AccessTools.TypeByName("ZeepCentraal.ZeepkistPerformance.ReflectionRuntime");
+        Type? performanceRuntime = AccessTools.TypeByName("ZeepCentraal.Optikist.ReflectionRuntime");
         MethodInfo? guardedRender = performanceRuntime == null
             ? null
             : AccessTools.Method(performanceRuntime, "RenderScriptedProbe");

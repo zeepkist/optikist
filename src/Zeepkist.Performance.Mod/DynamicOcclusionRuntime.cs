@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 internal static class DynamicOcclusionRuntime
 {
@@ -1163,7 +1163,7 @@ internal static class DynamicOcclusionRuntime
 
 internal sealed class DynamicOcclusionAssets : IDisposable
 {
-    public const string BundleFileName = "zeepkist.performance.occlusion";
+    public const string BundleFileName = "ZeepCentraal.Optikist.occlusion";
     private AssetBundle? _bundle;
 
     public ComputeShader Shader { get; private set; } = null!;

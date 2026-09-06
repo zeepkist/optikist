@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 // Presentation is independent of weighted progress. Hidden rows retain their weight.
 public sealed class FastLoadRows

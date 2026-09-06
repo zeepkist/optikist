@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using BepInEx.Configuration;
 using ZeepSDK.Settings;
 
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
+namespace ZeepCentraal.Raykist;
 
 internal sealed class DxrConfigService : IDisposable
 {

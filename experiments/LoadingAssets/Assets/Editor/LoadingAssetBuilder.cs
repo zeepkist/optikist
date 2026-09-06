@@ -119,10 +119,10 @@ public static class LoadingAssetBuilder
         UnityEngine.Object.DestroyImmediate(root);
         Directory.CreateDirectory(target);
         var manifest = BuildPipeline.BuildAssetBundles(target, new[] { new AssetBundleBuild {
-            assetBundleName = "zeepkist.performance.loading", assetNames = new[] { prefabPath }
+            assetBundleName = "ZeepCentraal.Optikist.loading", assetNames = new[] { prefabPath }
         } }, BuildAssetBundleOptions.StrictMode | BuildAssetBundleOptions.ForceRebuildAssetBundle, BuildTarget.StandaloneWindows64);
         if (manifest == null) throw new Exception("Loading bundle build failed.");
-        var bundle = AssetBundle.LoadFromFile(Path.Combine(target, "zeepkist.performance.loading"));
+        var bundle = AssetBundle.LoadFromFile(Path.Combine(target, "ZeepCentraal.Optikist.loading"));
         var prefab = bundle.LoadAsset<GameObject>(prefabPath);
         if (prefab == null) throw new Exception("Loading prefab missing from bundle: " + string.Join(",", bundle.GetAllAssetNames()));
         if (!prefab.GetComponentInChildren<Slider>().handleRect.GetComponentsInChildren<Image>().Any(i => i.sprite != null && i.sprite.name == "GameIcon"))

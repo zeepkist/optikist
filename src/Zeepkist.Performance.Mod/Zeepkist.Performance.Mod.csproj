@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
-    <AssemblyName>ZeepCentraal.ZeepkistPerformance</AssemblyName>
-    <RootNamespace>ZeepCentraal.ZeepkistPerformance</RootNamespace>
+    <AssemblyName>ZeepCentraal.Optikist</AssemblyName>
+    <RootNamespace>ZeepCentraal.Optikist</RootNamespace>
     <Version>1.5.1</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>

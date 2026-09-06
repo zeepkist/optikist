@@ -3,7 +3,7 @@ using System.IO;
 using System.Text.Json;
 using Xunit;
 
-namespace ZeepCentraal.ZeepkistPerformance.Tests;
+namespace ZeepCentraal.Optikist.Tests;
 
 public sealed class BundleProjectTests
 {

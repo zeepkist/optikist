@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
+namespace ZeepCentraal.Raykist;
 
 internal readonly struct DxrRacerSubject
 {

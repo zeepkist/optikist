@@ -1,4 +1,4 @@
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 public static class SkipIntroPolicy
 {

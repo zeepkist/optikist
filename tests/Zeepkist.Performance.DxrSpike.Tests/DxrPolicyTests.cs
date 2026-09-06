@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Xunit;
 
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike.Tests;
+namespace ZeepCentraal.Raykist.Tests;
 
 public sealed class DxrPolicyTests
 {

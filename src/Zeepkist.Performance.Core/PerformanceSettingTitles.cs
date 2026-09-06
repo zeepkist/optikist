@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 // Legacy names exist only here for migration. Config entries use the displayed titles.
 public static class PerformanceSettingTitles

@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 using ZeepkistNetworking;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 internal static class FastCosmeticLoader
 {

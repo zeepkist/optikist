@@ -3,7 +3,7 @@ using System.IO;
 using Newtonsoft.Json.Linq;
 using Xunit;
 
-namespace ZeepCentraal.ZeepkistPerformance.Tests;
+namespace ZeepCentraal.Optikist.Tests;
 
 public sealed class LevelMetadataParserTests : IDisposable
 {

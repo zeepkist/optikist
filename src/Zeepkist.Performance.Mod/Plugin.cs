@@ -4,13 +4,13 @@ using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine.SceneManagement;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 [BepInDependency("ZeepSDK", "2.6.1")]
 public sealed class Plugin : BaseUnityPlugin
 {
-    public const string PluginGuid = "zeepcentraal.zeepkist.performance";
+    public const string PluginGuid = "zeepcentraal.optikist";
     public const string PluginName = "Optikist";
     public const string PluginVersion = "1.5.1";
 

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using Xunit;
 
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike.Tests;
+namespace ZeepCentraal.Raykist.Tests;
 
 public sealed class DxrRuntimeContractTests
 {

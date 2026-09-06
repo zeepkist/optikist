@@ -2,7 +2,7 @@
 
 ## Scope
 
-`ZeepCentraal.ZeepkistPerformance.DxrSpike` is an experimental Unity 2021 Built-in Render Pipeline DXR renderer. Main Performance Mod remains a soft dependency. ZeepSDK 2.6.1 supplies its only settings UI/store.
+`ZeepCentraal.Raykist` is an experimental Unity 2021 Built-in Render Pipeline DXR renderer. Main Performance Mod remains a soft dependency. ZeepSDK 2.6.1 supplies its only settings UI/store.
 
 ZeepSDK tab registration runs during plugin `Start`, after BepInEx assigns `PluginInfo.Instance`; settings UI failures remain isolated from runtime startup.
 

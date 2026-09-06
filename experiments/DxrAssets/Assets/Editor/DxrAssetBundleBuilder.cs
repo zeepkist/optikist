@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 
 public static class DxrAssetBundleBuilder
 {
-    private const string BundleName = "zeepkist.performance.dxr";
+    private const string BundleName = "ZeepCentraal.Raykist.dxr";
 
     public static void BuildFromCommandLine()
     {

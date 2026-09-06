@@ -4,7 +4,7 @@ using FMODUnity;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 internal static class BootSceneLoadRuntime
 {

@@ -9,7 +9,7 @@ using BepInEx;
 using HarmonyLib;
 using UnityEngine;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 internal static class LoadingRuntime
 {

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Xunit;
 
-namespace ZeepCentraal.ZeepkistPerformance.Tests;
+namespace ZeepCentraal.Optikist.Tests;
 
 public sealed class FastLoadRowsTests
 {

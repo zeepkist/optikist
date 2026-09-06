@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 public enum ReflectionCaptureSubjectKind
 {

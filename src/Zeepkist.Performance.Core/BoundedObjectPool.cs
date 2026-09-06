@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 public sealed class BoundedObjectPool<T>
     where T : class

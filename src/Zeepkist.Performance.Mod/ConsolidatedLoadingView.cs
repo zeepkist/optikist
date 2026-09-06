@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 internal static class ConsolidatedLoadingView
 {
@@ -32,7 +32,7 @@ internal static class ConsolidatedLoadingView
         {
             if (_bundleRequest == null)
             {
-                string path = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location)!, "zeepkist.performance.loading");
+                string path = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location)!, "ZeepCentraal.Optikist.loading");
                 if (!File.Exists(path)) throw new FileNotFoundException("Loading UI bundle missing; retaining vanilla scenes.");
                 _bundleRequest = AssetBundle.LoadFromFileAsync(path);
                 return 0;

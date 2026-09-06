@@ -3,7 +3,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using Xunit;
 
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike.Tests;
+namespace ZeepCentraal.Raykist.Tests;
 
 // Source contracts complement Unity shader compilation, not native image tests.
 public sealed class DxrShaderContractTests

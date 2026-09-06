@@ -3,12 +3,13 @@ using System.IO;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
+using ZeepCentraal.Optikist;
 
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
+namespace ZeepCentraal.Raykist;
 
 internal sealed class DxrAssets : IDisposable
 {
-    public const string BundleFileName = "zeepkist.performance.dxr";
+    public const string BundleFileName = "ZeepCentraal.Raykist.dxr";
     private AssetBundle? _bundle;
 
     public RayTracingShader RayTracingShader { get; private set; } = null!;

@@ -4,7 +4,7 @@ using System.Linq;
 using Newtonsoft.Json;
 using Xunit;
 
-namespace ZeepCentraal.ZeepkistPerformance.Tests;
+namespace ZeepCentraal.Optikist.Tests;
 
 public sealed class MetadataCacheTests : IDisposable
 {

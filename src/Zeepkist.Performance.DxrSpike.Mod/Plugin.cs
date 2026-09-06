@@ -5,14 +5,14 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace ZeepCentraal.ZeepkistPerformance.DxrSpike;
+namespace ZeepCentraal.Raykist;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 [BepInDependency("ZeepSDK", "2.6.1")]
-[BepInDependency("zeepcentraal.zeepkist.performance", BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency("zeepcentraal.optikist", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
-    public const string PluginGuid = "zeepcentraal.zeepkist.performance.dxr-spike";
+    public const string PluginGuid = "zeepcentraal.raykist.dxr";
     public const string PluginName = "Raykist";
     public const string PluginVersion = "0.4.0";
 
@@ -241,7 +241,7 @@ internal static class DxrPerformanceBudgetPatches
 {
     private static IEnumerable<MethodBase> TargetMethods()
     {
-        System.Type? runtime = AccessTools.TypeByName("ZeepCentraal.ZeepkistPerformance.LightingRuntime");
+        System.Type? runtime = AccessTools.TypeByName("ZeepCentraal.Optikist.LightingRuntime");
         MethodBase? target = runtime == null
             ? null
             : AccessTools.Method(runtime, "SetCustomBudgetState");

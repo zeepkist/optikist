@@ -13,7 +13,7 @@ $unityProject = Join-Path $root 'experiments\DxrAssets'
 $bundleOutput = Join-Path $unityProject 'Build\DxrSpike'
 $unityLog = Join-Path $unityProject 'Build\unity-build.log'
 $artifactOutput = Join-Path $root 'artifacts\dxr-spike'
-$bundleName = 'zeepkist.performance.dxr'
+$bundleName = 'ZeepCentraal.Raykist.dxr'
 $bundle = Join-Path $bundleOutput $bundleName
 $requiredUnityVersion = '2021.3.10f1'
 $graphicsArguments = if ($ValidateGpu) { '-force-d3d12' } else { '-nographics' }
@@ -86,7 +86,7 @@ if (-not (Select-String -Path $unityLog -SimpleMatch 'DXR AssetBundle validated:
 Invoke-ModDotNet $dotnet @('build', $project, '--configuration', 'Release', '--no-restore')
 
 New-Item -ItemType Directory -Force -Path $artifactOutput | Out-Null
-$plugin = Join-Path $root 'src\Zeepkist.Performance.DxrSpike.Mod\bin\Release\net472\ZeepCentraal.ZeepkistPerformance.DxrSpike.dll'
+$plugin = Join-Path $root 'src\Zeepkist.Performance.DxrSpike.Mod\bin\Release\net472\ZeepCentraal.Raykist.dll'
 Copy-Item -Force $plugin $artifactOutput
 Copy-Item -Force $bundle $artifactOutput
 Write-Host "Built DXR spike artifacts in $artifactOutput"

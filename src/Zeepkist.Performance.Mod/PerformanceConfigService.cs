@@ -5,7 +5,7 @@ using BepInEx.Configuration;
 using ZeepSDK.Settings;
 using ZeepSDK.Settings.Drawers;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 internal sealed class PerformanceConfigService : IDisposable
 {

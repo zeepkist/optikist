@@ -5,7 +5,7 @@ using Imui.Rendering;
 using ZeepSDK.Settings.Drawers;
 using ZeepSDK.UI;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 // Keeps numeric config keys compatible while presenting named quality presets.
 internal sealed class PerformancePresetDrawer<T> : IZeepSettingsDrawer

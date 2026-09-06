@@ -1,6 +1,6 @@
 using System;
 
-namespace ZeepCentraal.ZeepkistPerformance;
+namespace ZeepCentraal.Optikist;
 
 [Flags]
 public enum LogicLightChange

@@ -2,6 +2,6 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <AssemblyName>Zeepkist.Performance.DxrSpike.Core</AssemblyName>
-    <RootNamespace>ZeepCentraal.ZeepkistPerformance.DxrSpike</RootNamespace>
+    <RootNamespace>ZeepCentraal.Raykist</RootNamespace>
   </PropertyGroup>
 </Project>

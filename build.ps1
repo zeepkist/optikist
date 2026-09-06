@@ -14,7 +14,7 @@ $unityProject = Join-Path $root 'experiments\OcclusionAssets'
 $bundleOutput = Join-Path $unityProject 'Build\Occlusion'
 $unityLog = Join-Path $unityProject 'Build\unity-build.log'
 $artifactOutput = Join-Path $root 'artifacts\performance-mod'
-$bundleName = 'zeepkist.performance.occlusion'
+$bundleName = 'ZeepCentraal.Optikist.occlusion'
 $bundle = Join-Path $bundleOutput $bundleName
 $requiredUnityVersion = '2021.3.10f1'
 $graphicsArguments = if ($ValidateGpu) { '-force-d3d12' } else { '-nographics' }
@@ -79,7 +79,7 @@ if (-not (Select-String -Path $unityLog -SimpleMatch 'Occlusion AssetBundle vali
 }
 Invoke-ModDotNet $dotnet @('build', $plugin, '--configuration', 'Release', '--no-restore')
 
-$artifact = Join-Path $root 'src\Zeepkist.Performance.Mod\bin\Release\net472\ZeepCentraal.ZeepkistPerformance.dll'
+$artifact = Join-Path $root 'src\Zeepkist.Performance.Mod\bin\Release\net472\ZeepCentraal.Optikist.dll'
 if (-not (Test-Path $bundle)) {
     throw "Occlusion AssetBundle was not produced: $bundle"
 }
@@ -91,7 +91,7 @@ if (-not $bundleHeader.Contains($requiredUnityVersion)) {
 New-Item -ItemType Directory -Force -Path $artifactOutput | Out-Null
 Copy-Item -Force $artifact $artifactOutput
 Copy-Item -Force $bundle $artifactOutput
-$loadingBundle = Join-Path $root 'experiments\LoadingAssets\Build\zeepkist.performance.loading'
+$loadingBundle = Join-Path $root 'experiments\LoadingAssets\Build\ZeepCentraal.Optikist.loading'
 $installFiles = @($artifact, $bundle)
 if (Test-Path $loadingBundle) {
     $loadingLog = Join-Path $root 'experiments\LoadingAssets\Build\unity-loading-build.log'

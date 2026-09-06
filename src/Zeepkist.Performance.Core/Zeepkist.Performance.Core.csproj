@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <AssemblyName>Zeepkist.Performance.Core</AssemblyName>
-    <RootNamespace>ZeepCentraal.ZeepkistPerformance</RootNamespace>
+    <RootNamespace>ZeepCentraal.Optikist</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>

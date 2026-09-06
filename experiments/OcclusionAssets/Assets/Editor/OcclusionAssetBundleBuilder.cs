@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 
 public static class OcclusionAssetBundleBuilder
 {
-    private const string BundleName = "zeepkist.performance.occlusion";
+    private const string BundleName = "ZeepCentraal.Optikist.occlusion";
     private const string RequiredUnityVersion = "2021.3.10f1";
 
     public static void BuildFromCommandLine()
