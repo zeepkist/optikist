@@ -71,6 +71,24 @@ public sealed class DxrShaderContractTests
         Assert.DoesNotContain("abs(previousDepth - centerDepth)", source);
     }
 
+    [Fact]
+    public void FogResolveAlwaysRetainsCenterTransmittance()
+    {
+        string source = Read("DxrVolumetricResolve.compute");
+        Assert.Contains("float4 filtered = center;", source);
+        Assert.Contains("float totalWeight = 1;", source);
+        Assert.Contains("if ((x == 0 && y == 0) || !centerValid) continue;", source);
+        Assert.DoesNotContain("filtered /= max(0.0001, totalWeight)", source);
+    }
+
+    [Fact]
+    public void InvalidFogFailsOpenAtDispatchAndComposition()
+    {
+        Assert.Contains("? result : float4(0,0,0,1)", Read("DxrReflections.raytrace"));
+        Assert.Contains("!all(isfinite(sampleValue))", Read("DxrComposite.shader"));
+        Assert.Contains("all(isfinite(filtered)) ? filtered : center", Read("DxrVolumetricResolve.compute"));
+    }
+
     private static string Read(string file)
     {
         DirectoryInfo? root = new DirectoryInfo(AppContext.BaseDirectory);

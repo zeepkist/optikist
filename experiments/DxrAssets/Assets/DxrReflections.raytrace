@@ -876,7 +876,9 @@ void DxrVolumetricsRaygen()
 
     float appliedTransmittance = lerp(1.0, transmittance, saturate(_VolumeExtinction.x));
     float4 result = float4(scattering, appliedTransmittance);
-    _VolumeOutput[outputIndex] = result;
+    // Fail open for invalid atmosphere/noise/light inputs; alpha zero is opaque black.
+    _VolumeOutput[outputIndex] = all(isfinite(result)) && result.a >= 0 && result.a <= 1
+        ? result : float4(0,0,0,1);
     _VolumeDepthOutput[outputIndex] = rawDepth;
     _VolumeDiagnosticsOutput[outputIndex] = float4(
         densityTotal / max(1.0, sampleCount),

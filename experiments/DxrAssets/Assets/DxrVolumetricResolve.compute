@@ -72,10 +72,18 @@ void ResolveVolumetrics(uint3 dispatchId : SV_DispatchThreadID)
     float3 centerWorld = ReconstructWorldPosition(centerUv, centerDepth);
     float3 origin = _DxrCameraToWorld._m03_m13_m23;
     int2 normalPixel = min(int2(centerUv * _DxrSourceSize.xy), int2(_DxrSourceSize.xy) - 1);
-    float3 centerNormal = normalize(_DxrVolumeNormals.Load(int3(normalPixel,0)).xyz * 2 - 1);
+    float3 centerNormal = _DxrVolumeNormals.Load(int3(normalPixel,0)).xyz * 2 - 1;
+    bool centerValid = HasValidDepth(centerDepth) && all(isfinite(centerWorld)) &&
+        all(isfinite(centerNormal)) && dot(centerNormal,centerNormal) > .0001;
+    centerNormal = centerValid ? normalize(centerNormal) : float3(0,0,0);
+    float4 center = _DxrVolumeRaw.Load(int3(pixel,0));
+    // An invalid fog result must preserve raster lighting, not turn it black.
+    if (!all(isfinite(center)) || center.a < 0 || center.a > 1)
+        center = float4(0,0,0,1);
     float centerDistance = length(centerWorld - origin);
-    float4 filtered = 0;
-    float totalWeight = 0;
+    // The centre has unit weight independent of missing depth/normals (e.g. sky).
+    float4 filtered = center;
+    float totalWeight = 1;
     int radius = min(2, (int)max(_DxrVolumeResolve.x, _DxrVolumeResolve.y));
     [loop]
     for (int y = -radius; y <= radius; y++)
@@ -83,21 +91,28 @@ void ResolveVolumetrics(uint3 dispatchId : SV_DispatchThreadID)
         [loop]
         for (int x = -radius; x <= radius; x++)
         {
+            if ((x == 0 && y == 0) || !centerValid) continue;
             int2 samplePixel = clamp(int2(pixel) + int2(x, y), int2(0, 0), int2(dimensions) - 1);
             float sampleDepth = _DxrVolumeRawDepth.Load(int3(samplePixel, 0));
             float2 sampleUv = (float2(samplePixel) + .5) * _DxrVolumeSize.zw;
             float sampleDistance = length(ReconstructWorldPosition(sampleUv, sampleDepth) - origin);
             int2 nPixel = min(int2(sampleUv * _DxrSourceSize.xy), int2(_DxrSourceSize.xy)-1);
-            float3 sampleNormal = normalize(_DxrVolumeNormals.Load(int3(nPixel,0)).xyz * 2 - 1);
+            float3 sampleNormal = _DxrVolumeNormals.Load(int3(nPixel,0)).xyz * 2 - 1;
+            float4 sampleValue = _DxrVolumeRaw.Load(int3(samplePixel,0));
+            if (!HasValidDepth(sampleDepth) || !isfinite(sampleDistance) ||
+                !all(isfinite(sampleNormal)) || dot(sampleNormal,sampleNormal) < .0001 ||
+                !all(isfinite(sampleValue)) || sampleValue.a < 0 || sampleValue.a > 1) continue;
+            sampleNormal = normalize(sampleNormal);
             float weight = SpatialWeight(centerDistance, sampleDistance, int2(x, y)) *
                 pow(saturate(dot(centerNormal,sampleNormal)), 16);
-            filtered += _DxrVolumeRaw.Load(int3(samplePixel, 0)) * weight;
+            if (!isfinite(weight) || weight <= 0) continue;
+            filtered += sampleValue * weight;
             totalWeight += weight;
         }
     }
-    filtered /= max(0.0001, totalWeight);
+    filtered /= totalWeight;
 
-    if (_DxrVolumeHistoryValid != 0 && _DxrVolumeTemporal.w > 0.5 && HasValidDepth(centerDepth))
+    if (_DxrVolumeHistoryValid != 0 && _DxrVolumeTemporal.w > 0.5 && centerValid)
     {
         float2 uv = (float2(pixel) + 0.5) * _DxrVolumeSize.zw;
         float3 worldPosition = ReconstructWorldPosition(uv, centerDepth);
@@ -119,15 +134,16 @@ void ResolveVolumetrics(uint3 dispatchId : SV_DispatchThreadID)
                     float historyLuma = dot(history.rgb, float3(0.2126, 0.7152, 0.0722));
                     float luminanceAgreement = saturate(1.0 - abs(currentLuma - historyLuma));
                     float historyWeight = min(_DxrVolumeTemporal.z, _DxrVolumeTemporal.y * luminanceAgreement);
-                    filtered = lerp(filtered, history, saturate(historyWeight));
+                    if (all(isfinite(history)) && history.a >= 0 && history.a <= 1 && isfinite(historyWeight))
+                        filtered = lerp(filtered, history, saturate(historyWeight));
                 }
             }
         }
     }
 
-    _DxrResolvedVolume[pixel] = filtered;
+    _DxrResolvedVolume[pixel] = all(isfinite(filtered)) ? filtered : center;
     _DxrResolvedVolumeDepth[pixel] = centerDepth;
-    _DxrResolvedVolumeSurface[pixel] = float4(centerWorld,HasValidDepth(centerDepth) ? 1 : 0);
+    _DxrResolvedVolumeSurface[pixel] = centerValid ? float4(centerWorld,1) : float4(0,0,0,0);
     _DxrResolvedVolumeNormal[pixel] = float4(centerNormal,0);
 }
 

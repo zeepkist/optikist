@@ -289,6 +289,12 @@ custom shader effects, parallax and exact UVFree projection parity still require
 Material edits invalidate reflection history; dynamic hits do not reuse static history.
 
 Fog starts at the camera near plane, uses analytic step extinction and applies inherited tint once.
+The resolve retains a unit-weight centre sample when depth/normals are absent and rejects non-finite
+samples/history. Invalid fog fails open to zero scattering and full transmittance, preserving raster
+colour instead of blacking out the frame. The editor entry point
+`DxrVolumeResolveRegression.Run` exercises five synthetic cases on a real graphics device;
+run with Unity 2021.3.10f1, `-batchmode -force-d3d12 -quit -executeMethod DxrVolumeResolveRegression.Run`
+and the DXR asset project's `-projectPath`. This is a compute regression test, not live-game validation.
 The compositor no longer tone-maps the entire scene merely because Hx MapToLDR is enabled.
 These corrections need live mud/metal and Hx reference captures; build success does not establish
 pixel parity, stable denoising or GPU cost. Install the DLL and matching rebuilt bundle together.

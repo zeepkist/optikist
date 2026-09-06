@@ -339,8 +339,11 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                 inout float totalWeight)
             {
                 float sampleDepth = tex2D(_DxrVolumeDepth, sampleUv).r;
+                float4 sampleValue = tex2D(_DxrVolumeTexture, sampleUv);
+                if (!isfinite(sampleDepth) || !isfinite(rawDepth) || !all(isfinite(sampleValue)) ||
+                    sampleValue.a < 0 || sampleValue.a > 1) return;
                 float weight = exp2(-abs(sampleDepth - rawDepth) * 1024.0);
-                volume += tex2D(_DxrVolumeTexture, sampleUv) * weight;
+                volume += sampleValue * weight;
                 totalWeight += weight;
             }
 
@@ -354,7 +357,7 @@ Shader "Hidden/ZeepCentraal/DXR/Composite"
                 AccumulateVolumeSample((basePixel + float2(1.5, 0.5)) * _DxrVolumeSize.zw, rawDepth, volume, totalWeight);
                 AccumulateVolumeSample((basePixel + float2(0.5, 1.5)) * _DxrVolumeSize.zw, rawDepth, volume, totalWeight);
                 AccumulateVolumeSample((basePixel + float2(1.5, 1.5)) * _DxrVolumeSize.zw, rawDepth, volume, totalWeight);
-                return totalWeight > 0.0001 ? volume / totalWeight : float4(0, 0, 0, 1);
+                return totalWeight > 0.0001 && all(isfinite(volume)) ? volume / totalWeight : float4(0, 0, 0, 1);
             }
 
             void AccumulateSample(
