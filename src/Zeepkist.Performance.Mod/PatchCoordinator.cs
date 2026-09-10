@@ -37,10 +37,7 @@ internal static class PatchCoordinator
             Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.GhostUpdatePrefix)), postfix: Method(typeof(GhostPatches), nameof(GhostPatches.GhostUpdatePostfix)));
         Patch(harmony, logger, "ghost interpolation reset", typeof(NetworkedZeepkistGhost), nameof(NetworkedZeepkistGhost.Reset),
             new[] { typeof(Vector3), typeof(Quaternion) }, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.GhostResetPrefix)));
-        Patch(harmony, logger, "ghost fade setup", typeof(FadeGhostModel), nameof(FadeGhostModel.DoSetup),
-            Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.FadeSetupPrefix)), postfix: Method(typeof(GhostPatches), nameof(GhostPatches.FadeSetupPostfix)));
-        Patch(harmony, logger, "ghost fade update", typeof(FadeGhostModel), "Update",
-            Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.FadeUpdatePrefix)));
+        PatchFadeModule(harmony, logger);
         Patch(harmony, logger, "remote particle initialization", typeof(GeneralParticles), "Awake",
             Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.ParticleAwakePrefix)));
         Patch(harmony, logger, "remote particle suspension", typeof(GeneralParticles), "Update",
@@ -255,6 +252,47 @@ internal static class PatchCoordinator
             StaticMeshCombineRuntime.ConfigureModule(null, false);
             logger.LogWarning(
                 $"Performance module 'static mesh combining' disabled: {exception.GetBaseException().Message}");
+        }
+    }
+
+    private static void PatchFadeModule(Harmony harmony, ManualLogSource logger)
+    {
+        var installed = new System.Collections.Generic.List<(MethodInfo Target, MethodInfo Patch)>();
+        try
+        {
+            MethodInfo Require(Type type, string name)
+            {
+                MethodInfo method = AccessTools.Method(type, name, Type.EmptyTypes);
+                if (method == null || method.IsStatic || method.ReturnType != typeof(void))
+                    throw new MissingMethodException(type.FullName, name);
+                return method;
+            }
+
+            MethodInfo cosmetics = Require(typeof(NetworkedZeepkistGhost), "UpdateGhostModel");
+            MethodInfo setup = Require(typeof(FadeGhostModel), "DoSetup");
+            MethodInfo update = Require(typeof(FadeGhostModel), "Update");
+            if (AccessTools.Field(typeof(FadeGhostModel), "localMaterial")?.FieldType != typeof(Material) ||
+                AccessTools.Field(typeof(NetworkedZeepkistGhost), "ghostFader")?.FieldType != typeof(FadeGhostModel))
+                throw new MissingFieldException("Ghost fade material contract changed.");
+
+            void Install(MethodInfo target, string name, bool postfix = false)
+            {
+                MethodInfo patch = Method(typeof(GhostPatches), name);
+                installed.Add((target, patch));
+                harmony.Patch(target, prefix: postfix ? null : new HarmonyMethod(patch),
+                    postfix: postfix ? new HarmonyMethod(patch) : null);
+            }
+
+            Install(cosmetics, nameof(GhostPatches.GhostModelSetupPrefix));
+            Install(setup, nameof(GhostPatches.FadeSetupPrefix));
+            Install(setup, nameof(GhostPatches.FadeSetupPostfix), true);
+            Install(update, nameof(GhostPatches.FadeUpdatePrefix));
+        }
+        catch (Exception exception)
+        {
+            foreach (var patch in installed)
+                harmony.Unpatch(patch.Target, patch.Patch);
+            logger.LogWarning($"Performance module 'ghost fade caching' disabled: {exception.GetBaseException().Message}");
         }
     }
 

@@ -117,18 +117,18 @@ internal sealed class PerformanceConfigService : IDisposable
                 Range("Distance where wheel suspension updates\nare throttled (metres).", 5f, 500f));
             _distantWheelRaycastInterval = Bind(config, "Distant Wheel Suspension", "Update Frequency", 4,
                 Range("Frames between suspension raycasts.", 2, 30));
-            _enableRealtimeProbeThrottling = Bind(config, "Reflection Updates", "Throttle Reflections", false,
+            _enableRealtimeProbeThrottling = Bind(config, "Reflection Updates", "Throttle Reflections", true,
                 "Switch realtime probe to script-driven updates.");
-            _realtimeProbeUpdatesPerSecond = Bind(config, "Reflection Updates", "Updates per Second", 10,
+            _realtimeProbeUpdatesPerSecond = Bind(config, "Reflection Updates", "Updates per Second", 60,
                 Range("Maximum scripted realtime reflection updates per second.", 1, 60));
             _realtimeProbeMovementThreshold = Bind(config, "Reflection Updates", "Movement Threshold", 1f,
                 Range("Movement that requests an immediate probe render.", 0.05f, 100f));
-            _enableScriptedProbeTimeSlicing = Bind(config, "Reflection Updates", "Spread Probe Updates", false,
+            _enableScriptedProbeTimeSlicing = Bind(config, "Reflection Updates", "Spread Probe Updates", true,
                 "Render one cubemap face per frame for scripted probes.");
-            _enableCameraOriginRacerReflections = Bind(config, "Reflections", "Accurate Reflections", false,
+            _enableCameraOriginRacerReflections = Bind(config, "Reflections", "True Reflections", true,
                 "Use camera position for reflection probe origin.\nIncludes the active racer; no split-screen.");
             _enableStaticLevelMeshCombining = Bind(config, "Levels", "Merge Meshes", false,
-                "Combine compatible static block meshes\nwith matching materials. Applies next level.");
+                "[EXPERIMENTAL - May cause game crashes]\nCombine compatible static block meshes\nwith matching materials. Applies next level.");
             _staticMeshCombineChunkSize = Bind(config, "Levels", "Chunk Size", 64,
                 new ConfigDescription(
                     "Max horizontal size of merged mesh chunks (metres).",
@@ -136,7 +136,7 @@ internal sealed class PerformanceConfigService : IDisposable
             _staticMeshCombineMinRenderers = Bind(config, "Levels", "Min Blocks", 4,
                 Range("Minimum compatible block meshes to merge.", 2, 64));
             _enableDynamicOcclusionCulling = Bind(config, "Dynamic Occlusion", "Dynamic Occlusion", false,
-                "Cull opaque meshes hidden from every player camera.");
+                "[EXPERIMENTAL - May cause game crashes]\nCull opaque meshes hidden from every player camera.");
             _dynamicOcclusionDepthResolution = Bind(config, "Dynamic Occlusion", "Depth Buffer", 512,
                 new ConfigDescription(
                     "Hi-Z depth-buffer resolution. Higher values improve\nprecision with increased GPU load.",
@@ -147,12 +147,12 @@ internal sealed class PerformanceConfigService : IDisposable
                 Range("Frames between GPU occlusion queries.", 1, 8));
             _dynamicOcclusionMinimumDistance = Bind(config, "Dynamic Occlusion", "Min Distance", 15f,
                 Range("Blocks closer than this distance are never\nocclusion-suppressed (metres).", 0f, 100f));
-            _enableLightLodScheduler = Bind(config, "Distant Light Updates", "Deterministic Lights", false,
+            _enableLightLodScheduler = Bind(config, "Distant Light Updates", "Deterministic Lights", true,
                 "Replace random far-light polling with fixed phases.");
             _lightLodIntervalFrames = Bind(config, "Distant Light Updates", "Update Frequency", 4,
                 Range("Frames between far-light distance checks.", 2, 16));
 
-            _logStartupSummary = Bind(config, "Diagnostics", "Startup Summary", true,
+            _logStartupSummary = Bind(config, "Diagnostics", "Startup Summary", false,
                 "Log enabled modules and normalized budgets at startup.");
 
             RefreshOptions();

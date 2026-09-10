@@ -35,11 +35,11 @@ public sealed class PerformanceOptions
     public bool EnableDistantWheelPhysicsLod;
     public float WheelPhysicsLodStartDistance = 32f;
     public int DistantWheelRaycastInterval = 4;
-    public bool EnableRealtimeProbeThrottling;
+    public bool EnableRealtimeProbeThrottling = true;
     public int RealtimeProbeUpdatesPerSecond = 10;
     public float RealtimeProbeMovementThreshold = 1f;
-    public bool EnableScriptedProbeTimeSlicing;
-    public bool EnableCameraOriginRacerReflections;
+    public bool EnableScriptedProbeTimeSlicing = true;
+    public bool EnableCameraOriginRacerReflections = true;
     public bool EnableStaticLevelMeshCombining;
     public int StaticMeshCombineChunkSize = 64;
     public int StaticMeshCombineBuildBudgetMs = InternalMeshBuildBudgetMs;
@@ -49,10 +49,10 @@ public sealed class PerformanceOptions
     public int DynamicOcclusionQueriesPerCamera = 2048;
     public int DynamicOcclusionQueryIntervalFrames = 2;
     public float DynamicOcclusionMinimumDistance = 15f;
-    public bool EnableLightLodScheduler;
+    public bool EnableLightLodScheduler = true;
     public int LightLodIntervalFrames = 4;
 
-    public bool LogStartupSummary = true;
+    public bool LogStartupSummary;
 
     public void Normalize()
     {

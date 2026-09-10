@@ -45,14 +45,19 @@ public sealed class PerformanceSettingPresetsTests
     }
 
     [Fact]
-    public void InternalBudgetsAndOptInDefaultsSurviveNormalization()
+    public void InternalBudgetsAndCurrentBooleanDefaultsSurviveNormalization()
     {
         var options = new PerformanceOptions();
         options.Normalize();
         Assert.Equal(50, options.LevelLoadBudgetMs);
         Assert.Equal(50, options.StaticMeshCombineBuildBudgetMs);
-        Assert.False(options.EnableRealtimeProbeThrottling);
-        Assert.False(options.EnableScriptedProbeTimeSlicing);
+        Assert.True(options.EnableRealtimeProbeThrottling);
+        Assert.True(options.EnableScriptedProbeTimeSlicing);
+        Assert.True(options.EnableCameraOriginRacerReflections);
+        Assert.True(options.EnableLightLodScheduler);
+        Assert.False(options.LogStartupSummary);
+        Assert.False(options.EnableStaticLevelMeshCombining);
+        Assert.False(options.EnableDynamicOcclusionCulling);
         Assert.False(options.EnableDistantWheelPhysicsLod);
     }
 }

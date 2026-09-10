@@ -109,8 +109,8 @@ public sealed class CoreTests
     }
 
     [Fact]
-    public void CameraOriginRacerReflectionsDefaultOff()
-        => Assert.False(new PerformanceOptions().EnableCameraOriginRacerReflections);
+    public void CameraOriginRacerReflectionsDefaultOn()
+        => Assert.True(new PerformanceOptions().EnableCameraOriginRacerReflections);
 
     [Theory]
     [InlineData(true, true, true, false, true, true, true)]

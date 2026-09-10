@@ -25,6 +25,8 @@ internal static class GhostRuntime
     {
         public Material? Material;
         public readonly List<Material[]> FadedMaterials = new List<Material[]>();
+        public readonly List<Material> ScratchMaterials = new List<Material>();
+        public readonly Dictionary<int, Material[]> RestoreBuffers = new Dictionary<int, Material[]>();
         public bool AllShadowsOn = true;
         public bool? Faded;
         public bool? Hidden;
@@ -171,15 +173,30 @@ internal static class GhostRuntime
         state.PreviousBeforeUpdate = null;
     }
 
-    public static void BeforeFadeSetup(FadeGhostModel fade, Material? material)
+    public static void BeforeGhostModelSetup(NetworkedZeepkistGhost ghost)
+    {
+        if (ghost.ghostFader != null && FadeStates.TryGetValue(ghost.ghostFader, out FadeState state))
+        {
+            RestoreFadeRenderers(ghost.ghostFader, state);
+            state.Faded = null;
+            state.Hidden = null;
+        }
+    }
+
+    public static void BeforeFadeSetup(FadeGhostModel fade)
     {
         if (!FadeStates.TryGetValue(fade, out FadeState state))
             return;
 
         RestoreFadeRenderers(fade, state);
-        DestroyMaterial(material ?? state.Material);
+        // Cosmetics have already been applied. Never restore unowned slots here.
+        DestroyMaterial(state.Material);
+        FadeMaterialOwner owner = fade.GetComponent<FadeMaterialOwner>();
+        if (owner != null)
+            owner.ClearOwner();
         state.Material = null;
         state.FadedMaterials.Clear();
+        state.RestoreBuffers.Clear();
     }
 
     public static void AfterFadeSetup(FadeGhostModel fade, Material material)
@@ -510,6 +527,10 @@ internal static class GhostRuntime
         for (int index = 0; index < fade.modelMaterials.Count; index++)
         {
             var materials = new Material[fade.modelMaterials[index].Length];
+            if (!state.RestoreBuffers.ContainsKey(materials.Length))
+                state.RestoreBuffers.Add(materials.Length, new Material[materials.Length]);
+            if (state.ScratchMaterials.Capacity < materials.Length)
+                state.ScratchMaterials.Capacity = materials.Length;
             for (int materialIndex = 0; materialIndex < materials.Length; materialIndex++)
                 materials[materialIndex] = state.Material!;
             state.FadedMaterials.Add(materials);
@@ -527,7 +548,12 @@ internal static class GhostRuntime
         {
             Renderer renderer = fade.modelRenderers[index];
             if (renderer != null)
-                renderer.sharedMaterials = faded ? state.FadedMaterials[index] : fade.modelMaterials[index];
+            {
+                if (faded)
+                    renderer.sharedMaterials = state.FadedMaterials[index];
+                else
+                    RestoreOwnedMaterials(renderer, fade.modelMaterials[index], state);
+            }
         }
     }
 
@@ -565,10 +591,32 @@ internal static class GhostRuntime
             Renderer renderer = fade.modelRenderers[index];
             if (renderer != null)
             {
-                renderer.sharedMaterials = fade.modelMaterials[index];
-                renderer.enabled = true;
+                RestoreOwnedMaterials(renderer, fade.modelMaterials[index], state);
+                if (state.Hidden == true)
+                    renderer.enabled = true;
             }
         }
+    }
+
+    private static void RestoreOwnedMaterials(Renderer renderer, Material[] original, FadeState state)
+    {
+        if (state.Material == null)
+            return;
+        renderer.GetSharedMaterials(state.ScratchMaterials);
+        if (FadeMaterialOwnership.Restore(state.ScratchMaterials, original, state.Material))
+        {
+            int count = state.ScratchMaterials.Count;
+            if (!state.RestoreBuffers.TryGetValue(count, out Material[] buffer))
+            {
+                // Material-slot membership changed outside the normal setup path.
+                buffer = new Material[count];
+                state.RestoreBuffers.Add(count, buffer);
+            }
+            state.ScratchMaterials.CopyTo(buffer);
+            renderer.sharedMaterials = buffer;
+            Array.Clear(buffer, 0, buffer.Length);
+        }
+        state.ScratchMaterials.Clear();
     }
 
     private static void SuspendParticles(GeneralParticles particles, ParticleState state)
@@ -858,8 +906,11 @@ internal static class GhostPatches
             GhostRuntime.ClearTrackedPositions(__instance, ___TrackedPositions, ___PreviousPosition);
     }
 
-    public static void FadeSetupPrefix(FadeGhostModel __instance, Material ___localMaterial)
-        => GhostRuntime.BeforeFadeSetup(__instance, ___localMaterial);
+    public static void GhostModelSetupPrefix(NetworkedZeepkistGhost __instance)
+        => GhostRuntime.BeforeGhostModelSetup(__instance);
+
+    public static void FadeSetupPrefix(FadeGhostModel __instance)
+        => GhostRuntime.BeforeFadeSetup(__instance);
 
     public static void FadeSetupPostfix(FadeGhostModel __instance, Material ___localMaterial)
     {
