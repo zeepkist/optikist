@@ -68,7 +68,7 @@ public static class FastLoadLabel
 
 public sealed class FastLoadFrameBudget
 {
-    public const double BudgetMilliseconds = 25;
+    public const double BudgetMilliseconds = 50;
     private int _frame = -1;
     private double _started;
     public double Elapsed { get; private set; }

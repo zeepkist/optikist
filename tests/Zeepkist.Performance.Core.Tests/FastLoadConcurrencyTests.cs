@@ -58,9 +58,10 @@ public sealed class FastLoadConcurrencyTests
         var budget = new FastLoadFrameBudget();
         Assert.False(budget.IsExpired(1, 100));
         Assert.False(budget.IsExpired(1, 102));
-        Assert.False(budget.IsExpired(1, 124));
-        Assert.True(budget.IsExpired(1, 125));
-        Assert.True(budget.IsExpired(1, 130));
+        Assert.False(budget.IsExpired(1, 125));
+        Assert.False(budget.IsExpired(1, 149));
+        Assert.True(budget.IsExpired(1, 150));
+        Assert.True(budget.IsExpired(1, 160));
         Assert.False(budget.IsExpired(2, 200));
     }
 

@@ -34,11 +34,11 @@ public sealed class BetaStartupTests
     public void ThroughputBudgetIsSharedAndResetsOnlyOnNextFrame()
     {
         var budget = new FastLoadFrameBudget();
-        Assert.Equal(25, FastLoadFrameBudget.BudgetMilliseconds);
+        Assert.Equal(50, FastLoadFrameBudget.BudgetMilliseconds);
         Assert.False(budget.IsExpired(0, 100));
-        Assert.False(budget.IsExpired(0, 124.99));
-        Assert.True(budget.IsExpired(0, 125));
-        Assert.True(budget.IsExpired(0, 126));
-        Assert.False(budget.IsExpired(1, 130));
+        Assert.False(budget.IsExpired(0, 149.99));
+        Assert.True(budget.IsExpired(0, 150));
+        Assert.True(budget.IsExpired(0, 151));
+        Assert.False(budget.IsExpired(1, 160));
     }
 }
