@@ -58,6 +58,7 @@ internal static class FastGameLoadRuntime
     private static bool _running;
     private static bool _forceVanillaGameLoader;
     private static double _maximumMainThreadSliceMs;
+    private static readonly Dictionary<string, LaunchWorkTotals> MeasuredWork = new Dictionary<string, LaunchWorkTotals>();
     private static int _launchSceneHandle = -1;
 
     public static bool ModuleAvailable { get; private set; }
@@ -110,6 +111,7 @@ internal static class FastGameLoadRuntime
         _label = "Preparing game load";
         _lastUiFrame = -1;
         _maximumMainThreadSliceMs = 0;
+        MeasuredWork.Clear();
         _running = true;
         FastProgressionLoader.PrepareForLaunch();
         _launchCancellation?.Cancel();
@@ -182,14 +184,23 @@ internal static class FastGameLoadRuntime
 
     public static void ObserveMainThreadSlice(double milliseconds)
     {
+        if (!_running || _launchSceneHandle == -1) return;
         _ = SliceExpired;
         milliseconds = FrameBudget.Elapsed;
         if (milliseconds > _maximumMainThreadSliceMs)
         {
             _maximumMainThreadSliceMs = milliseconds;
             if (milliseconds > 8)
-                PerformanceRuntime.Logger.LogInfo($"Fast load peak slice: {milliseconds:F2} ms; active work: {_label}.");
+                PerformanceRuntime.Logger.LogInfo($"Fast load peak elapsed frame-budget span: {milliseconds:F2} ms (not exclusive mod CPU); active work: {_label}.");
         }
+    }
+
+    internal static void ObserveSynchronousWork(string name, long started)
+    {
+        if (!_running || _launchSceneHandle == -1) return;
+        if (!MeasuredWork.TryGetValue(name, out LaunchWorkTotals totals))
+            MeasuredWork.Add(name, totals = new LaunchWorkTotals());
+        totals.Observe(true, (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency);
     }
 
     public static void OnOptionsChanged()
@@ -305,6 +316,9 @@ internal static class FastGameLoadRuntime
             SetUi(loader, 1f, _label);
             // All writes/commits are complete. The expected destination unload must not cancel handoff.
             _launchSceneHandle = -1;
+            LaunchDiagnostics.Mark("Staged work complete; destination handoff");
+            foreach (var work in MeasuredWork)
+                PerformanceRuntime.Logger.LogInfo($"Measured synchronous work {work.Key}: calls={work.Value.Count}; total={work.Value.TotalMilliseconds:F2} ms; max={work.Value.MaximumMilliseconds:F2} ms. Wall-clock call time, excludes coroutine waits.");
             if (SkipIntroPolicy.BypassPresentation(SkipIntroForLaunch, true))
                 EnterMenuWithoutIntro(loader == null);
             else if (loader == null)
@@ -316,7 +330,7 @@ internal static class FastGameLoadRuntime
                 loader.AnimateTheWhite(true, 0.2f, 0f);
             PerformanceRuntime.Logger.LogInfo(
                 $"Fast game load finished in {timer.Elapsed.TotalSeconds:F2} s; " +
-                $"maximum scheduled main-thread slice {_maximumMainThreadSliceMs:F2} ms.");
+                $"maximum elapsed frame-budget span {_maximumMainThreadSliceMs:F2} ms (not exclusive mod CPU).");
         }
         catch (OperationCanceledException)
         {

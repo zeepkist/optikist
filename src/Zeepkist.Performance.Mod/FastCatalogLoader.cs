@@ -182,7 +182,7 @@ internal static class FastCatalogLoader
             if (scanned.MetadataAuthors.TryGetValue(item.Id, out string author) && !string.IsNullOrWhiteSpace(author))
                 metadata.Author = author;
             metadataById[item.Id] = metadata;
-            cache.CaptureWorkshop(item.Directory, metadata);
+            if (item.Fingerprint != null) cache.CaptureWorkshop(item.Fingerprint, metadata);
             if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(reconcileSlice.Elapsed.TotalMilliseconds);
@@ -303,7 +303,9 @@ internal static class FastCatalogLoader
         {
             token.ThrowIfCancellationRequested();
             ulong id = ids[index].Value;
+            long itemStarted = Stopwatch.GetTimestamp();
             string directory = new Item(ids[index]).Directory;
+            FastGameLoadRuntime.ObserveSynchronousWork("Steam installed directory", itemStarted);
             if (string.IsNullOrWhiteSpace(directory))
                 continue;
 
@@ -335,34 +337,58 @@ internal static class FastCatalogLoader
     {
         var result = new ScanResult();
         long discoveryStarted = Stopwatch.GetTimestamp();
-        string[] localFiles = Directory.Exists(localRoot)
-            ? Directory.GetFiles(localRoot, "*.zeeplevel", SearchOption.AllDirectories)
-            : Array.Empty<string>();
-        var workshopFiles = new List<KeyValuePair<InstalledWorkshopItem, string[]>>(workshopItems.Count);
+        long enumerationTicks = 0, workshopAttributeTicks = 0, authorReadTicks = 0;
+        int enumerationRoots = 0, reusedAuthors = 0;
+        FileInfo[] Discover(string directory)
+        {
+            long started = Stopwatch.GetTimestamp();
+            try { return new DirectoryInfo(directory).GetFiles("*.zeeplevel", SearchOption.AllDirectories); }
+            finally { enumerationRoots++; enumerationTicks += Stopwatch.GetTimestamp() - started; }
+        }
+        FileInfo[] localFiles = Directory.Exists(localRoot)
+            ? Discover(localRoot)
+            : Array.Empty<FileInfo>();
+        var observations = new LaunchFileObservations();
+        var workshopFiles = new List<KeyValuePair<InstalledWorkshopItem, FileInfo[]>>(workshopItems.Count);
         int total = localFiles.Length;
         try
         {
             foreach (InstalledWorkshopItem item in workshopItems)
             {
                 token.ThrowIfCancellationRequested();
-                if (cache.TryGetWorkshop(item.Id, item.Directory, out WorkshopMetadata cachedMetadata))
+                WorkshopItemFingerprint workshopFingerprint;
+                long attributesStarted = Stopwatch.GetTimestamp();
+                try { workshopFingerprint = MetadataCache.CreateWorkshopFingerprint(item.Directory); }
+                catch { continue; }
+                finally { workshopAttributeTicks += Stopwatch.GetTimestamp() - attributesStarted; }
+                item.Fingerprint = workshopFingerprint;
+                if (cache.TryGetWorkshop(item.Id, workshopFingerprint, out WorkshopMetadata cachedMetadata))
                     item.CachedMetadata = cachedMetadata;
-                string[] files;
+                FileInfo[] files;
                 try
                 {
-                    files = Directory.GetFiles(item.Directory, "*.zeeplevel", SearchOption.AllDirectories);
+                    files = Discover(item.Directory);
                 }
                 catch (Exception)
                 {
-                    files = Array.Empty<string>();
+                    files = Array.Empty<FileInfo>();
                 }
-                workshopFiles.Add(new KeyValuePair<InstalledWorkshopItem, string[]>(item, files));
+                workshopFiles.Add(new KeyValuePair<InstalledWorkshopItem, FileInfo[]>(item, files));
                 total += files.Length;
 
+                // Cached Author already includes metadata.json's override. Its fingerprint was
+                // validated above; post-menu refresh preserves this effective author as well.
+                if (item.CachedMetadata != null)
+                {
+                    result.MetadataAuthors[item.Id] = item.CachedMetadata.Author;
+                    reusedAuthors++;
+                    continue;
+                }
+                long authorStarted = Stopwatch.GetTimestamp();
                 try
                 {
                     string metadataPath = Path.Combine(item.Directory, "metadata.json");
-                    if (File.Exists(metadataPath))
+                    if (workshopFingerprint.MetadataExists)
                     {
                         WorkshopMetadataFile? itemMetadata = JsonConvert.DeserializeObject<WorkshopMetadataFile>(
                             File.ReadAllText(metadataPath));
@@ -375,6 +401,7 @@ internal static class FastCatalogLoader
                 {
                     // Workshop author is optional. Steam owner remains available.
                 }
+                finally { authorReadTicks += Stopwatch.GetTimestamp() - authorStarted; }
             }
         }
         finally
@@ -384,22 +411,17 @@ internal static class FastCatalogLoader
 
         Volatile.Write(ref state.Total, total);
         var jobs = new List<MetadataJob>(total);
-        foreach (string path in localFiles) jobs.Add(new MetadataJob(path, 0, localRoot, jobs.Count));
+        foreach (FileInfo file in localFiles) jobs.Add(new MetadataJob(file, 0, localRoot, jobs.Count));
         foreach (var pair in workshopFiles)
-            foreach (string path in pair.Value) jobs.Add(new MetadataJob(path, pair.Key.Id, pair.Key.Directory, jobs.Count));
+            foreach (FileInfo file in pair.Value) jobs.Add(new MetadataJob(file, pair.Key.Id, pair.Key.Directory, jobs.Count));
         long discoveryTicks = Stopwatch.GetTimestamp() - discoveryStarted;
         long readTicks = 0, fingerprintTicks = 0, parseTicks = 0, writeTicks = 0, streamingTicks = 0;
         MetadataJob Read(MetadataJob job)
         {
             token.ThrowIfCancellationRequested();
             long started = Stopwatch.GetTimestamp();
-            if (!job.Fallback)
-            {
-                job.Cached = cache.TryGet(job.File, out job.Metadata);
-                fingerprintTicks += Stopwatch.GetTimestamp() - started;
-                if (job.Cached) { state.CacheHits++; return job; }
-                state.CacheMisses++;
-            }
+            try { if (job.Fingerprint == null || job.Retry) job.Fingerprint = observations.Observe(job.File, job.Retry); }
+            catch { job.Fingerprint = null; }
             started = Stopwatch.GetTimestamp();
             job.Input = LevelMetadataParser.ReadInput(job.File, job.Fallback);
             readTicks += Stopwatch.GetTimestamp() - started - job.Input.StreamingTicks;
@@ -422,34 +444,69 @@ internal static class FastCatalogLoader
             return job;
         }
         int workers = FastGameLoadPolicy.ParserWorkerCount(Environment.ProcessorCount);
-        List<MetadataJob> parsed = BoundedReadParsePipeline.Run(jobs, Read, Parse, workers, token);
-        var fallback = parsed.Where(job => job.Fallback).ToList();
+        IEnumerable<MetadataJob> Misses()
+        {
+            foreach (MetadataJob job in jobs)
+            {
+                token.ThrowIfCancellationRequested();
+                try { job.Fingerprint = observations.Observe(job.File); } catch { job.Fingerprint = null; }
+                long started = Stopwatch.GetTimestamp();
+                job.Cached = job.Fingerprint != null && cache.TryGet(job.Path, job.Fingerprint, out job.Metadata);
+                fingerprintTicks += Stopwatch.GetTimestamp() - started;
+                if (job.Cached) { state.CacheHits++; Interlocked.Increment(ref state.Completed); }
+                else { state.CacheMisses++; yield return job; }
+            }
+        }
+        BoundedReadParsePipeline.Run(Misses(), Read, Parse, workers, token);
+        var fallback = jobs.Where(job => job.Fallback).ToList();
         if (fallback.Count != 0) BoundedReadParsePipeline.Run(fallback, Read, Parse, workers, token);
-        foreach (MetadataJob job in parsed)
+        int unstable = 0;
+        foreach (MetadataJob job in jobs)
         {
             token.ThrowIfCancellationRequested();
             if ((!job.Cached && !job.Valid) || job.Metadata.LoadingFailed || string.IsNullOrWhiteSpace(job.Metadata.UID)) continue;
             if (!job.Cached)
             {
+                bool Stable()
+                {
+                    try { return job.Fingerprint != null && job.Fingerprint.Equals(observations.Observe(job.File, true)); }
+                    catch { return false; }
+                }
+                if (!Stable())
+                {
+                    job.Retry = true; job.Fallback = true;
+                    BoundedReadParsePipeline.Run(new[] { job }, Read, Parse, workers, token);
+                    if (!job.Valid || !Stable()) { unstable++; continue; }
+                }
                 long started = Stopwatch.GetTimestamp();
                 if (job.WriteIndex) LevelMetadataParser.WriteReplacementIndex(job.File, job.Metadata);
                 writeTicks += Stopwatch.GetTimestamp() - started;
                 started = Stopwatch.GetTimestamp();
-                cache.Capture(job.File, job.Metadata);
+                // Index replacement changes this generation's observation, never reuse its old state.
+                LevelFileFingerprint written = observations.Observe(job.File, true);
+                if (written.LevelLength != job.Fingerprint!.LevelLength ||
+                    written.LevelWriteTimeUtcTicks != job.Fingerprint.LevelWriteTimeUtcTicks)
+                { unstable++; continue; }
+                cache.Capture(job.Path, written, job.Metadata);
                 fingerprintTicks += Stopwatch.GetTimestamp() - started;
             }
-            result.Levels.Add(new ParsedLevel(job.Sequence, job.File.FullName, job.Root, job.WorkshopId, job.Metadata));
+            result.Levels.Add(new ParsedLevel(job.Sequence, job.Path, job.Root, job.WorkshopId, job.Metadata));
         }
         double ms = 1000d / Stopwatch.Frequency;
         PerformanceRuntime.Logger.LogInfo($"Catalog work: discovery={discoveryTicks * ms:F0} ms; reads={readTicks * ms:F0} ms; fingerprints={fingerprintTicks * ms:F0} ms; parsing CPU={parseTicks * ms:F0} ms; oversized streaming read/parse={streamingTicks * ms:F0} ms; index writes={writeTicks * ms:F0} ms; workers={workers}. Timings overlap.");
+        PerformanceRuntime.Logger.LogInfo($"Catalog observations: attributes={observations.AttributeTicks * ms:F0} ms; level observations={observations.LevelObservations}; index refreshes={observations.IndexObservations}; queued misses={state.CacheMisses}; unstable omitted={unstable}. Enumeration attribute reuse depends on Mono; observation counts are not OS syscall counts.");
+        PerformanceRuntime.Logger.LogInfo($"Discovery breakdown: enumeration={enumerationTicks * ms:F0} ms ({enumerationRoots} roots); Workshop attributes={workshopAttributeTicks * ms:F0} ms; author read/parse={authorReadTicks * ms:F0} ms; cached authors reused={reusedAuthors}. Included in discovery total.");
         return result;
     }
 
     private sealed class MetadataJob
     {
-        public MetadataJob(string path, ulong workshopId, string root, int sequence)
-        { File = new FileInfo(path); WorkshopId = workshopId; Root = root; Sequence = sequence; }
+        public MetadataJob(FileInfo file, ulong workshopId, string root, int sequence)
+        { File = file; Path = MetadataCache.NormalizePath(file.FullName); WorkshopId = workshopId; Root = root; Sequence = sequence; }
         public readonly FileInfo File;
+        public readonly string Path;
+        public LevelFileFingerprint? Fingerprint;
+        public bool Retry;
         public readonly ulong WorkshopId;
         public readonly string Root;
         public readonly int Sequence;
@@ -775,7 +832,9 @@ internal static class FastCatalogLoader
                     continue;
 
                 var file = new FileInfo(parsed.Path);
+                long createStarted = Stopwatch.GetTimestamp();
                 LevelScriptableObject level = LoadingRuntime.CreateLevel(file, parsed.Metadata);
+                FastGameLoadRuntime.ObserveSynchronousWork("Level ScriptableObject", createStarted);
                 createdLevels.Add(level);
                 level.WorkshopID = parsed.WorkshopId;
                 if (parsed.WorkshopId != 0)
@@ -1207,6 +1266,7 @@ internal static class FastCatalogLoader
         public ulong Id { get; }
         public string Directory { get; }
         public WorkshopMetadata? CachedMetadata { get; set; }
+        public WorkshopItemFingerprint? Fingerprint { get; set; }
     }
 
     private sealed class AdventureCatalog

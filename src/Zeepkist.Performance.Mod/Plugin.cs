@@ -19,8 +19,11 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Awake()
     {
-        _configService = new PerformanceConfigService(Config);
-        PerformanceRuntime.Initialize(Logger, _configService.Options);
+        LaunchDiagnostics.Begin();
+        using (LaunchDiagnostics.Measure("Configuration"))
+            _configService = new PerformanceConfigService(Config);
+        using (LaunchDiagnostics.Measure("Runtime initialization"))
+            PerformanceRuntime.Initialize(Logger, _configService.Options);
         _configService.Changed += PerformanceRuntime.OnOptionsChanged;
 
         _harmony = new Harmony(PluginGuid);
@@ -29,6 +32,8 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (_configService.Options.LogStartupSummary)
             Logger.LogInfo(PerformanceRuntime.CreateStartupSummary());
+        LaunchDiagnostics.Mark("Optikist Awake exit");
+        LaunchDiagnostics.Flush(Logger);
     }
 
     private void Update() => PerformanceRuntime.Tick();
@@ -37,6 +42,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Start()
     {
+        LaunchDiagnostics.Mark("Optikist Start");
         if (_configService == null)
             return;
 
@@ -56,6 +62,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
+        LaunchDiagnostics.Shutdown();
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
         if (_configService != null)
             _configService.Changed -= PerformanceRuntime.OnOptionsChanged;
@@ -94,6 +101,7 @@ internal static class PerformanceRuntime
 
     public static void Tick()
     {
+        LaunchDiagnostics.Tick();
         FastGameLoadRuntime.Tick();
         DynamicOcclusionRuntime.Tick();
         GhostRuntime.Tick();

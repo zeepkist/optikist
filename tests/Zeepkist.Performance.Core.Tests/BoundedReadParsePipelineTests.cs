@@ -8,6 +8,15 @@ namespace ZeepCentraal.Optikist.Tests;
 public sealed class BoundedReadParsePipelineTests
 {
     [Fact]
+    public void EmptyMissSetDoesNotReadOrParse()
+    {
+        var result = BoundedReadParsePipeline.Run<int, int, int>(Array.Empty<int>(),
+            i => throw new InvalidOperationException("Unexpected reader"),
+            (int i) => throw new InvalidOperationException("Unexpected parser"), 2, CancellationToken.None);
+        Assert.Empty(result);
+    }
+
+    [Fact]
     public void ParsersOverlapButNeverExceedTwoAndCommitInOrder()
     {
         using var barrier = new Barrier(2);

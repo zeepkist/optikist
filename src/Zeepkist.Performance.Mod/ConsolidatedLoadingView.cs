@@ -21,6 +21,8 @@ internal static class ConsolidatedLoadingView
     private static string? _destinationName;
     private static float _progress;
     private static RectTransform? _statusRect;
+    private static IDisposable? _bundleTiming;
+    private static IDisposable? _prefabTiming;
     internal static bool Ready => _root != null;
 
     // 0 pending; 1 validated; -1 unavailable. Never wait synchronously for the bundle.
@@ -34,18 +36,23 @@ internal static class ConsolidatedLoadingView
             {
                 string path = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location)!, "ZeepCentraal.Optikist.loading");
                 if (!File.Exists(path)) throw new FileNotFoundException("Loading UI bundle missing; retaining vanilla scenes.");
+                _bundleTiming = LaunchDiagnostics.Measure("UI bundle load");
                 _bundleRequest = AssetBundle.LoadFromFileAsync(path);
                 return 0;
             }
             if (!_bundleRequest.isDone) return 0;
+            _bundleTiming?.Dispose(); _bundleTiming = null;
             _bundle = _bundleRequest.assetBundle;
             if (_bundle == null) throw new InvalidOperationException("Loading UI bundle is incompatible.");
             if (_prefabRequest == null)
             {
+                _prefabTiming = LaunchDiagnostics.Measure("UI prefab load");
                 _prefabRequest = _bundle.LoadAssetAsync<GameObject>("Assets/Generated/Loading.prefab");
                 return 0;
             }
             if (!_prefabRequest.isDone) return 0;
+            _prefabTiming?.Dispose(); _prefabTiming = null;
+            using var validationTiming = LaunchDiagnostics.Measure("UI validation and setup");
             var prefab = _prefabRequest.asset as GameObject;
             if (prefab == null || prefab.GetComponentInChildren<TMP_Text>(true)?.font == null ||
                 prefab.GetComponentInChildren<Slider>(true)?.handleRect == null)
@@ -59,7 +66,8 @@ internal static class ConsolidatedLoadingView
                 if (!(component is Transform) && !(component is Canvas) && !(component is CanvasRenderer) &&
                     !(component is CanvasScaler) && !(component is Image) && !(component is Slider) &&
                     !(component is TMP_Text)) throw new InvalidOperationException("Unexpected loading prefab component.");
-            _root = UnityEngine.Object.Instantiate(prefab);
+            using (LaunchDiagnostics.Measure("UI instantiation"))
+                _root = UnityEngine.Object.Instantiate(prefab);
             UnityEngine.Object.DontDestroyOnLoad(_root);
             _status = _root.GetComponentInChildren<TMP_Text>(true);
             _statusRect = _status.rectTransform;
@@ -70,6 +78,7 @@ internal static class ConsolidatedLoadingView
             SceneManager.sceneLoaded += SceneLoaded;
             Show(0, "Preparing game load");
             PerformanceRuntime.Logger.LogInfo("Consolidated vanilla-style loading UI ready.");
+            LaunchDiagnostics.Mark("UI ready");
             return 1;
         }
         catch (Exception exception)
@@ -117,13 +126,26 @@ internal static class ConsolidatedLoadingView
         Release();
     }
 
+    internal static void AbandonForLaunch()
+    {
+        _failed = true;
+        Release();
+    }
+
     internal static void Release()
     {
+        _bundleTiming?.Dispose(); _bundleTiming = null;
+        _prefabTiming?.Dispose(); _prefabTiming = null;
         SceneManager.sceneLoaded -= SceneLoaded;
         if (_root != null) { _root.SetActive(false); UnityEngine.Object.Destroy(_root); }
         _root = null; _slider = null; _status = null; _statusRect = null; _secondaryFill = null;
         // Unload pending requests too once Unity completes them; never retain late completions on unload.
-        if (_bundleRequest != null && !_bundleRequest.isDone)
+        if (_prefabRequest != null && !_prefabRequest.isDone)
+        {
+            AssetBundle? pendingBundle = _bundle;
+            _prefabRequest.completed += operation => pendingBundle?.Unload(true);
+        }
+        else if (_bundleRequest != null && !_bundleRequest.isDone)
             _bundleRequest.completed += operation => ((AssetBundleCreateRequest)operation).assetBundle?.Unload(true);
         else (_bundle ?? _bundleRequest?.assetBundle)?.Unload(true);
         _bundle = null; _bundleRequest = null; _prefabRequest = null;

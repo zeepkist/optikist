@@ -33,6 +33,7 @@ internal static class LoadingRuntime
         CancellationToken token = _cacheCancellation.Token;
         _cacheLoadTask = Task.Run(() =>
         {
+            using var timing = LaunchDiagnostics.Measure("Cache deserialization");
             token.ThrowIfCancellationRequested();
             return MetadataCache.Load(_cachePath, _mvid, message => PerformanceRuntime.Logger.LogInfo(message));
         }, token);

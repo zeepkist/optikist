@@ -25,15 +25,14 @@ internal static class BootSceneLoadRuntime
         if (state.UseVanilla)
             return true;
         if (state.StartupStarted) return false;
-        if (state.Operation == null && !state.UiPreflightComplete)
+        bool nextIsIntro3 = loader.gameObject.scene.name == "IntroScene2" && loader.sceneName == "IntroScene3";
+        if (nextIsIntro3 && !state.Route.Decided)
         {
-            SetText(loader, "Preparing loading UI");
-            int preparation = ConsolidatedLoadingView.Prepare();
-            if (preparation == 0) return false;
-            state.UiPreflightComplete = true;
-            state.UiReadyFrame = Time.frameCount;
+            ConsolidatedLoadingView.Prepare();
+            if (!state.Route.Decide(ConsolidatedLoadingView.Ready))
+                ConsolidatedLoadingView.AbandonForLaunch();
         }
-        if (ConsolidatedLoadingView.Ready && loader.gameObject.scene.name == "IntroScene2" && loader.sceneName == "IntroScene3")
+        if (nextIsIntro3 && state.Route.Consolidated)
         {
             if (!PrepareBetaObjects(loader, state)) return false;
             state.StartupStarted = true;
@@ -55,6 +54,7 @@ internal static class BootSceneLoadRuntime
                 if (state.Operation == null)
                     throw new InvalidOperationException("Scene load returned no operation.");
                 state.Operation.allowSceneActivation = false;
+                LaunchDiagnostics.Mark("Scene request " + loader.sceneName);
             }
             catch (Exception exception)
             {
@@ -67,6 +67,13 @@ internal static class BootSceneLoadRuntime
             }
         }
 
+        // UI work is independent; never hold scene loading/activation for its completion.
+        if (!nextIsIntro3) ConsolidatedLoadingView.Prepare();
+        if (!state.SceneReadyObserved && state.Operation.progress >= .9f)
+        {
+            state.SceneReadyObserved = true;
+            LaunchDiagnostics.Mark("Scene 90% " + loader.sceneName);
+        }
         if (!state.SteamStarted)
         {
             if (loader.listenerToLoad != null)
@@ -107,6 +114,7 @@ internal static class BootSceneLoadRuntime
         }
         if (!state.ActivationRequested)
         {
+            LaunchDiagnostics.Mark("Activation requested " + loader.sceneName);
             PerformanceRuntime.Logger.LogInfo(
                 $"Boot {loader.sceneName} ready: {(Time.realtimeSinceStartup - state.SceneStartedAt) * 1000f:F0} ms.");
             SetText(loader, loader.sceneName == "IntroScene2" ? "Activating managers" : "Activating scene");
@@ -139,7 +147,13 @@ internal static class BootSceneLoadRuntime
             PerformanceRuntime.Logger.LogInfo($"Preload {target.name}: {(Time.realtimeSinceStartup - started) * 1000f:F0} ms.");
             return false;
         }
-        return state.Preloads.Ready(Time.frameCount, count);
+        bool ready = state.Preloads.Ready(Time.frameCount, count);
+        if (ready && !state.PreloadsObserved)
+        {
+            state.PreloadsObserved = true;
+            LaunchDiagnostics.Mark("Preloads ready " + loader.gameObject.scene.name);
+        }
+        return ready;
     }
 
     public static void SceneUnloaded(Scene scene)
@@ -212,9 +226,9 @@ internal static class BootSceneLoadRuntime
         public bool ActivationRequested { get; set; }
         public bool PriorityRestored { get; set; }
         public bool UseVanilla { get; set; }
-        public int CreatedFrame { get; } = Time.frameCount;
-        public int UiReadyFrame { get; set; } = -1;
-        public bool UiPreflightComplete { get; set; }
+        public bool SceneReadyObserved { get; set; }
+        public bool PreloadsObserved { get; set; }
+        public BootUiRoute Route { get; } = new BootUiRoute();
         public bool StartupStarted { get; set; }
         public BetaPreloadSequence Preloads { get; } = new BetaPreloadSequence();
     }

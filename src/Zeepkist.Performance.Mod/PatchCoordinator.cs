@@ -16,6 +16,8 @@ internal static class PatchCoordinator
     public static void Apply(Harmony harmony, ManualLogSource logger)
     {
         PatchFastGameLoadModule(harmony, logger);
+        Patch(harmony, logger, "menu readiness timing", typeof(MainMenuUI), "Start", Type.EmptyTypes,
+            postfix: Method(typeof(LaunchDiagnostics), nameof(LaunchDiagnostics.MenuStarted)));
 
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);
         Patch(harmony, logger, "legacy CSV parser", gameExtensions, "FastCSVSplit",
@@ -94,6 +96,7 @@ internal static class PatchCoordinator
 
     private static void PatchFastGameLoadModule(Harmony harmony, ManualLogSource logger)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch fast game load");
         MethodInfo? gameLoader = AccessTools.Method(typeof(GameLoader), "BeginLoading", Type.EmptyTypes);
         MethodInfo? catalog = AccessTools.Method(
             typeof(LevelManager), nameof(LevelManager.LoadAllLevels), new[] { typeof(UnityAction<float, string>) });
@@ -197,6 +200,7 @@ internal static class PatchCoordinator
 
     private static void PatchDynamicOcclusionModule(Harmony harmony, ManualLogSource logger)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch dynamic occlusion");
         MethodInfo? endStart = AccessTools.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
         if (endStart == null || endStart.ReturnType != typeof(void))
         {
@@ -222,6 +226,7 @@ internal static class PatchCoordinator
 
     private static void PatchStaticMeshCombinerModule(Harmony harmony, ManualLogSource logger)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch mesh combining");
         MethodInfo? endStart = AccessTools.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
         MethodInfo? register = AccessTools.Method(typeof(BlockProperties), nameof(BlockProperties.RegisterYannicBatching), Type.EmptyTypes);
         MethodInfo? combine = AccessTools.Method(
@@ -259,6 +264,7 @@ internal static class PatchCoordinator
 
     private static void PatchFadeModule(Harmony harmony, ManualLogSource logger)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch fade cache");
         var installed = new System.Collections.Generic.List<(MethodInfo Target, MethodInfo Patch)>();
         try
         {
@@ -309,6 +315,7 @@ internal static class PatchCoordinator
         MethodInfo? postfix = null,
         MethodInfo? transpiler = null)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch " + module);
         try
         {
             MethodInfo? original = arguments == null

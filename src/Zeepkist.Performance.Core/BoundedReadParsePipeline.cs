@@ -17,17 +17,21 @@ public static class BoundedReadParsePipeline
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         using var queue = new BlockingCollection<KeyValuePair<int, TInput>>(2);
         var results = new ConcurrentDictionary<int, TResult>();
-        var tasks = new Task[Math.Min(2, Math.Max(1, workers))];
-        for (int index = 0; index < tasks.Length; index++)
-            tasks[index] = Task.Run(() =>
-            {
-                try
+        Task[] tasks = Array.Empty<Task>();
+        void StartWorkers()
+        {
+            tasks = new Task[Math.Min(2, Math.Max(1, workers))];
+            for (int index = 0; index < tasks.Length; index++)
+                tasks[index] = Task.Run(() =>
                 {
-                    foreach (var job in queue.GetConsumingEnumerable(cancellation.Token))
-                        results[job.Key] = parse(job.Value);
-                }
-                catch { cancellation.Cancel(); throw; }
-            });
+                    try
+                    {
+                        foreach (var job in queue.GetConsumingEnumerable(cancellation.Token))
+                            results[job.Key] = parse(job.Value);
+                    }
+                    catch { cancellation.Cancel(); throw; }
+                });
+        }
         Exception? failure = null;
         try
         {
@@ -35,6 +39,7 @@ public static class BoundedReadParsePipeline
             foreach (TSource source in sources)
             {
                 cancellation.Token.ThrowIfCancellationRequested();
+                if (tasks.Length == 0) StartWorkers();
                 queue.Add(new KeyValuePair<int, TInput>(sequence++, read(source)), cancellation.Token);
             }
         }
