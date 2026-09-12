@@ -4,9 +4,12 @@ public sealed class BootUiRoute
 {
     public bool Decided { get; private set; }
     public bool Consolidated { get; private set; }
-    public bool Decide(bool ready)
+    public bool TryDecide(bool preloadsReady, bool uiReady)
     {
-        if (!Decided) { Decided = true; Consolidated = ready; }
-        return Consolidated;
+        if (Decided) return true;
+        if (!preloadsReady) return false;
+        Decided = true;
+        Consolidated = uiReady;
+        return true;
     }
 }

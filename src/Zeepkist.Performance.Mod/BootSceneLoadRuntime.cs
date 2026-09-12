@@ -29,12 +29,17 @@ internal static class BootSceneLoadRuntime
         if (nextIsIntro3 && !state.Route.Decided)
         {
             ConsolidatedLoadingView.Prepare();
-            if (!state.Route.Decide(ConsolidatedLoadingView.Ready))
+            // Required preload frames also advance bundle/prefab preparation. Choose only
+            // at the handoff boundary; never add a frame solely to wait for the UI.
+            bool preloadsReady = PrepareBetaObjects(loader, state);
+            if (!state.Route.TryDecide(preloadsReady, ConsolidatedLoadingView.Ready)) return false;
+            LaunchDiagnostics.Mark(state.Route.Consolidated
+                ? "Boot route: consolidated after preloads" : "Boot route: native, UI unavailable after preloads");
+            if (!state.Route.Consolidated)
                 ConsolidatedLoadingView.AbandonForLaunch();
         }
         if (nextIsIntro3 && state.Route.Consolidated)
         {
-            if (!PrepareBetaObjects(loader, state)) return false;
             state.StartupStarted = true;
             FastGameLoadRuntime.BeginInBootstrap(loader);
             return false;

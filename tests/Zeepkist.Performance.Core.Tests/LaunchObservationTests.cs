@@ -18,9 +18,27 @@ public sealed class LaunchObservationTests : IDisposable
     {
         var route = new BootUiRoute();
         Assert.False(route.Decided);
-        Assert.Equal(ready, route.Decide(ready));
+        Assert.True(route.TryDecide(true, ready));
+        Assert.Equal(ready, route.Consolidated);
         Assert.True(route.Decided);
-        Assert.Equal(ready, route.Decide(!ready));
+        Assert.True(route.TryDecide(true, !ready));
+        Assert.Equal(ready, route.Consolidated);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void RouteWaitsOnlyForRequiredPreloads(bool initiallyReady, bool readyAtHandoff)
+    {
+        var route = new BootUiRoute();
+        Assert.False(route.TryDecide(false, initiallyReady));
+        Assert.False(route.Decided);
+        Assert.False(route.TryDecide(false, readyAtHandoff));
+        Assert.False(route.Decided);
+        Assert.True(route.TryDecide(true, readyAtHandoff));
+        Assert.True(route.Decided);
+        Assert.Equal(readyAtHandoff, route.Consolidated);
     }
 
     [Fact]
