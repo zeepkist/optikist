@@ -1,0 +1,44 @@
+#pragma kernel Prepare
+#pragma only_renderers d3d11
+
+Texture2D<float4> SourceColour;
+Texture2D<float4> SourceOpaque;
+Texture2D<float> SourceDepth;
+Texture2D<float2> SourceMotion;
+RWTexture2D<float4> PreparedColour;
+RWTexture2D<float> PreparedDepth;
+RWTexture2D<float2> PreparedMotion;
+RWTexture2D<float> ReactiveMask;
+int Width, Height, GammaEncoded, FlipColour, FlipDepth, FlipMotion;
+
+float3 LinearColour(float3 c)
+{
+    c = max(c, 0);
+    float3 low = c / 12.92;
+    float3 high = pow((c + 0.055) / 1.055, 2.4);
+    return GammaEncoded ? float3(c.r <= 0.04045 ? low.r : high.r,
+        c.g <= 0.04045 ? low.g : high.g, c.b <= 0.04045 ? low.b : high.b) : c;
+}
+
+[numthreads(8, 8, 1)]
+void Prepare(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)Width || id.y >= (uint)Height) return;
+    int2 p = id.xy;
+    int2 colourPixel = int2(p.x, FlipColour ? Height - 1 - p.y : p.y);
+    int2 depthPixel = int2(p.x, FlipDepth ? Height - 1 - p.y : p.y);
+    int2 motionPixel = int2(p.x, FlipMotion ? Height - 1 - p.y : p.y);
+    float3 colour = LinearColour(SourceColour.Load(int3(colourPixel, 0)).rgb);
+    float3 opaque = LinearColour(SourceOpaque.Load(int3(colourPixel, 0)).rgb);
+    float2 motion = -SourceMotion.Load(int3(motionPixel, 0));
+    if (FlipMotion) motion.y = -motion.y;
+    PreparedColour[p] = float4(colour, 1);
+    // Preserve hardware/device depth, including reversed Z. Never linearize here.
+    PreparedDepth[p] = SourceDepth.Load(int3(depthPixel, 0));
+    PreparedMotion[p] = motion;
+    // Conservative colour-change mask, not object opacity. HDR-relative scaling
+    // keeps emissive transparency reactive without forcing opaque emissives to 1.
+    float3 difference = abs(colour - opaque);
+    float maximum = max(max(colour.r, colour.g), colour.b);
+    ReactiveMask[p] = saturate(max(max(difference.r, difference.g), difference.b) / max(1, maximum));
+}

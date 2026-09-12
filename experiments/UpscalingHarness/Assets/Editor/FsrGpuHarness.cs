@@ -24,12 +24,15 @@ public static class FsrGpuHarness
         }
         try
         {
+            HxOpaqueLeaseChecks.Run();
+            FsrPreparationChecks.Run(AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
             foreach (float ratio in new[] { 1.5f, 1.7f, 2f })
             {
                 FsrReconstructionChecks.Run(assets.shaders, ratio);
                 FsrReconstructionChecks.Run(assets.shaders, ratio, 256, 160);
             }
-            string[] names = typeof(Fsr3UpscalerShaders).GetFields().Select(f => AssetDatabase.GetAssetPath((ComputeShader)f.GetValue(assets.shaders))).Distinct().ToArray();
+            string[] names = typeof(Fsr3UpscalerShaders).GetFields().Select(f => AssetDatabase.GetAssetPath((ComputeShader)f.GetValue(assets.shaders)))
+                .Concat(new[] { "Assets/FsrPrepare.compute" }).Distinct().ToArray();
             string output = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../../../artifacts/fsr-assets"));
             System.IO.Directory.CreateDirectory(output);
             var manifest = BuildPipeline.BuildAssetBundles(output, new[] { new AssetBundleBuild
@@ -42,7 +45,10 @@ public static class FsrGpuHarness
             using (var sha = System.Security.Cryptography.SHA256.Create())
                 hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
             using (var bundled = new Fsr31ShaderBundle(bundlePath, hash))
+            {
                 FsrReconstructionChecks.Run(bundled.Shaders, 1.5f);
+                FsrPreparationChecks.Run(bundled.Preparation);
+            }
             Debug.Log("FSR shader bundle built: " + output);
             Debug.Log("Upscaling harness fsr gate PASSED: Direct3D11.");
         }

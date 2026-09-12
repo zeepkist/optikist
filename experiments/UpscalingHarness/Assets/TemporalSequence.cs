@@ -12,12 +12,16 @@ public sealed class TemporalSequence : MonoBehaviour
     public bool CameraRotationChecks;
     public bool AutomaticPostProcessing;
     public bool PresentBackbuffer;
+    public bool FsrScene;
+    public bool FsrPostProcessing;
     public Action<Camera> InitializePostProcessing;
     public Action<int, int, int> PreparePostProcessing;
     public Action<RenderTexture> RenderPostProcessing;
     public Action ValidatePostProcessing, DisposePostProcessing;
+    public Action<RenderTexture> ValidatePreparedInputs;
     public Func<Camera, LoopUiComposition> CreateLoopUi;
     public Func<RenderTexture> GetPostProcessedOutput;
+    public Func<RenderTexture> GetRasterSource;
     private LoopUiComposition _loopUi;
     private UpscalingCameraCoordinator _coordinator;
     private DepthTextureMode _originalDepth;
@@ -57,6 +61,7 @@ public sealed class TemporalSequence : MonoBehaviour
             _camera.useJitteredProjectionMatrixForTransparentRendering = false;
             _projection = _camera.projectionMatrix;
             _probe = cameraObject.AddComponent<TemporalProbe>();
+            _probe.UseAttachmentDepth = FsrScene || FsrPostProcessing;
             InitializePostProcessing?.Invoke(_camera);
             if (CreateLoopUi != null)
             {
@@ -84,6 +89,11 @@ public sealed class TemporalSequence : MonoBehaviour
             CreateBlock("Background", new Vector3(0, 0, 8), new Vector3(12, 8, 1), Color.gray);
             _rigid = CreateBlock("Rigid motion", new Vector3(-1.3f, 0, 5), Vector3.one, Color.red);
             CreateSkin();
+            if (FsrScene || FsrPostProcessing)
+            {
+                CreateFsrColourFixture("Transparent green", new Vector3(1.8f, -1, 4), new Color(0, 1, 0, .5f), true);
+                CreateFsrColourFixture("HDR emissive blue", new Vector3(2.4f, 1.4f, 5), new Color(0, 0, 4, 1), false);
+            }
             RecreateTargets();
         }
         catch (Exception exception) { Fail(exception); }
@@ -153,6 +163,7 @@ public sealed class TemporalSequence : MonoBehaviour
         {
             _framePrepared = false;
             Capture();
+            ValidatePreparedInputs?.Invoke(_data);
             ValidatePostProcessing?.Invoke();
             if (_loopUi != null) _loopUi.Validate();
             Vector3 rigidPoint = _rigid.position + new Vector3(0, 0, -.5f);
@@ -204,7 +215,7 @@ public sealed class TemporalSequence : MonoBehaviour
                 if (++_widthIndex < _widths.Length) { RecreateTargets(); _step = 0; }
                 else
                 {
-                    string gate = PresentBackbuffer ? "post-processing-presentation" : AutomaticPostProcessing ? "post-processing-automatic" : CreateLoopUi != null ? "post-processing-loop-ui" : InitializePostProcessing != null ? "post-processing-loop" : UseCoordinator ? "coordinator-render" : "temporal-sequence";
+                    string gate = FsrPostProcessing ? "fsr-post-processing" : FsrScene ? "fsr-scene" : PresentBackbuffer ? "post-processing-presentation" : AutomaticPostProcessing ? "post-processing-automatic" : CreateLoopUi != null ? "post-processing-loop-ui" : InitializePostProcessing != null ? "post-processing-loop" : UseCoordinator ? "coordinator-render" : "temporal-sequence";
                     Debug.Log($"Upscaling harness {gate} gate PASSED: {SystemInfo.graphicsDeviceType}.");
                     Finish(true);
                 }
@@ -279,7 +290,7 @@ public sealed class TemporalSequence : MonoBehaviour
         RenderTexture previous = RenderTexture.active;
         try
         {
-            RenderTexture.active = _colour;
+            RenderTexture.active = GetRasterSource != null ? GetRasterSource() : _colour;
             _readback.ReadPixels(new Rect(0, 0, _colour.width, _colour.height), 0, 0);
             _readback.Apply();
         }
@@ -335,6 +346,19 @@ public sealed class TemporalSequence : MonoBehaviour
         renderer.sharedMaterial = CreateMaterial(colour);
         renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
         return item.transform;
+    }
+    private void CreateFsrColourFixture(string name, Vector3 position, Color colour, bool transparent)
+    {
+        var item = Own(GameObject.CreatePrimitive(PrimitiveType.Quad));
+        item.name = name; item.transform.position = position; item.transform.localScale = Vector3.one * .6f;
+        var material = Own(new Material(Shader.Find("Hidden/Optikist/CompositionFixture")));
+        material.SetColor("_Color", colour);
+        if (transparent)
+        {
+            material.renderQueue = 3000; material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha); material.SetFloat("_ZWrite", 0);
+        }
+        item.GetComponent<Renderer>().sharedMaterial = material;
     }
 
     private Material CreateMaterial(Color colour)

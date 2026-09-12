@@ -31,6 +31,12 @@ public sealed class PostProcessingLoopSession : IDisposable
     private object _destination;
     private int _automaticCalls;
     private float _oldWidth, _oldNoise;
+    private Action<CommandBuffer, RenderTargetIdentifier, RenderTexture> _reconstruct;
+    private Action<RenderTexture, RenderTexture> _validateReconstruction;
+
+    public void ConfigureReconstruction(Action<CommandBuffer, RenderTargetIdentifier, RenderTexture> reconstruct,
+        Action<RenderTexture, RenderTexture> validate)
+    { _reconstruct = reconstruct ?? throw new ArgumentNullException(nameof(reconstruct)); _validateReconstruction = validate ?? throw new ArgumentNullException(nameof(validate)); }
 
     public void ConfigureAutomatic() => _automatic = true;
 
@@ -134,6 +140,7 @@ public sealed class PostProcessingLoopSession : IDisposable
     }
 
     public RenderTexture GetOutput() => _output;
+    public RenderTexture GetSceneInput() => _rawScene;
 
     private static void BeforeBuild(object __instance)
     {
@@ -161,7 +168,8 @@ public sealed class PostProcessingLoopSession : IDisposable
             s._automaticCalls++;
             var source = (RenderTargetIdentifier)s.Get("source");
             commands.Blit(source, s._reference);
-            commands.Blit(source, s._reconstructed);
+            if (s._reconstruct != null) s._reconstruct(commands, source, s._reconstructed);
+            else commands.Blit(source, s._reconstructed);
             return s._contract.BeginOutput(__0, new RenderTargetIdentifier(s._reconstructed), s._output.width, s._output.height);
         });
     }
@@ -214,7 +222,8 @@ public sealed class PostProcessingLoopSession : IDisposable
                 using (_hook.Arm(_context, () =>
                 {
                     calls++;
-                    commands.Blit(source, _reconstructed);
+                    if (_reconstruct != null) _reconstruct(commands, source, _reconstructed);
+                    else commands.Blit(source, _reconstructed);
                     return _contract.BeginOutput(_context, new RenderTargetIdentifier(_reconstructed), _output.width, _output.height);
                 })) _contract.RenderMethod.Invoke(_layer, new[] { _context });
                 if (calls != 1 || (int)_context.GetType().GetProperty("width").GetValue(_context) != source.width)
@@ -232,6 +241,13 @@ public sealed class PostProcessingLoopSession : IDisposable
     {
         if (_failure != null) throw new InvalidOperationException("Normal-loop post-processing failed.", _failure);
         if (_rendered != _prepared) throw new InvalidOperationException("Missing loop render callback.");
+        if (_validateReconstruction != null)
+        {
+            _validateReconstruction(_output, _reference);
+            _validated = _prepared;
+            Debug.Log($"FSR post-processing insertion/restoration PASSED: frame={_prepared}, output={_output.width}x{_output.height}");
+            return;
+        }
         Color[] actual = Read(_output), expected = Read(_reference);
         if (_automatic)
         {

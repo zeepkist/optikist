@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>ZeepCentraal.GateA.FsrProbe</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <NoWarn>$(NoWarn);CS8600;CS8602;CS8625</NoWarn>
   </PropertyGroup>
@@ -12,6 +12,12 @@
     <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingApi.cs" Link="UpscalingApi.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31Backend.cs" Link="Fsr31Backend.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31ShaderBundle.cs" Link="Fsr31ShaderBundle.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31InputPreparation.cs" Link="Fsr31InputPreparation.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingHxOpaqueLease.cs" Link="UpscalingHxOpaqueLease.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingGameCameraSelection.cs" Link="UpscalingGameCameraSelection.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingCameraSelection.cs" Link="UpscalingCameraSelection.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingCameraCoordinator.cs" Link="UpscalingCameraCoordinator.cs" />
+    <Compile Include="../UpscalingHarness/Assets/FsrPreparationChecks.cs" Link="FsrPreparationChecks.cs" />
     <Compile Include="../UpscalingHarness/Assets/FsrReconstructionChecks.cs" Link="FsrReconstructionChecks.cs" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />

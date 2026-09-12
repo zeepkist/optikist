@@ -58,3 +58,7 @@ experiments/UpscalingHarness/Assets/Fsr31Backend.cs
 experiments/UpscalingHarness/Assets/Fsr31Backend.cs.meta
 experiments/UpscalingHarness/Assets/Fsr31ShaderBundle.cs
 experiments/UpscalingHarness/Assets/Fsr31ShaderBundle.cs.meta
+experiments/UpscalingHarness/Assets/Fsr31InputPreparation.cs
+experiments/UpscalingHarness/Assets/Fsr31InputPreparation.cs.meta
+experiments/UpscalingHarness/Assets/UpscalingHxOpaqueLease.cs
+experiments/UpscalingHarness/Assets/UpscalingHxOpaqueLease.cs.meta

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>ZeepCentraal.GateA.CameraProbe</AssemblyName>
-    <Version>0.11.0</Version>
+    <Version>0.12.0</Version>
     <Nullable>disable</Nullable>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>

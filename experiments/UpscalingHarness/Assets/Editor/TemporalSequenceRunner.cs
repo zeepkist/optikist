@@ -27,6 +27,8 @@ public static class TemporalSequenceRunner
     {
         Begin("CoordinatorRender");
     }
+    public static void ValidateFsrScene() => Begin("FsrScene");
+    public static void ValidateFsrPostProcessing() => Begin("FsrPostProcessing");
 
     public static void ValidatePostProcessingLoop() => Begin("PostProcessingLoop");
     public static void ValidatePostProcessingLoopUi() => Begin("PostProcessingLoopUi");
@@ -41,7 +43,7 @@ public static class TemporalSequenceRunner
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         SessionState.SetBool(Pending, true);
         SessionState.SetString(Pending + ".Gate", gate);
-        if (gate == "PostProcessingLoop" || gate == "PostProcessingLoopUi" || gate == "PostProcessingAutomatic" || gate == "PostProcessingPresentation")
+        if (gate == "FsrPostProcessing" || gate == "PostProcessingLoop" || gate == "PostProcessingLoopUi" || gate == "PostProcessingAutomatic" || gate == "PostProcessingPresentation")
         {
             string[] args = Environment.GetCommandLineArgs();
             foreach (string key in new[] { "-postProcessingAssembly", "-hookHarnessAssembly" })
@@ -72,7 +74,20 @@ public static class TemporalSequenceRunner
                 sequence.Completed = success => EditorApplication.Exit(success ? 0 : 1);
                 string gate = SessionState.GetString(Pending + ".Gate", "Temporal");
                 sequence.CameraRotationChecks = gate == "Temporal";
-                if (gate == "PostProcessingLoop" || gate == "PostProcessingLoopUi" || gate == "PostProcessingAutomatic" || gate == "PostProcessingPresentation")
+                if (gate == "FsrScene")
+                {
+                    var assets = ScriptableObject.CreateInstance<FidelityFX.FSR3.Fsr3UpscalerAssets>();
+                    typeof(FidelityFX.FSR3.Fsr3UpscalerAssets).GetMethod("Reset", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(assets, null);
+                    var session = new FsrSceneSession(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
+                    sequence.FsrScene = true; sequence.UseCoordinator = true; sequence.CameraRotationChecks = true;
+                    sequence.InitializePostProcessing = session.Initialize;
+                    sequence.PreparePostProcessing = session.Prepare;
+                    sequence.RenderPostProcessing = session.Render;
+                    sequence.ValidatePostProcessing = session.Validate;
+                    sequence.ValidatePreparedInputs = session.ValidateInputs;
+                    sequence.DisposePostProcessing = () => { session.Dispose(); UnityEngine.Object.DestroyImmediate(assets); };
+                }
+                if (gate == "FsrPostProcessing" || gate == "PostProcessingLoop" || gate == "PostProcessingLoopUi" || gate == "PostProcessingAutomatic" || gate == "PostProcessingPresentation")
                 {
                     object session = null;
                     try
@@ -81,7 +96,7 @@ public static class TemporalSequenceRunner
                             .GetType("PostProcessingLoopSession", true);
                         session = Activator.CreateInstance(type, new object[] { SessionState.GetString(Pending + "-postProcessingAssembly", "") });
                         sequence.PresentBackbuffer = gate == "PostProcessingPresentation";
-                        sequence.AutomaticPostProcessing = gate == "PostProcessingAutomatic" || sequence.PresentBackbuffer;
+                        sequence.AutomaticPostProcessing = gate == "FsrPostProcessing" || gate == "PostProcessingAutomatic" || sequence.PresentBackbuffer;
                         if (sequence.AutomaticPostProcessing) type.GetMethod("ConfigureAutomatic").Invoke(session, null);
                         sequence.UseCoordinator = true;
                         sequence.InitializePostProcessing = (Action<Camera>)Delegate.CreateDelegate(typeof(Action<Camera>), session, "Initialize");
@@ -89,6 +104,24 @@ public static class TemporalSequenceRunner
                         sequence.RenderPostProcessing = (Action<RenderTexture>)Delegate.CreateDelegate(typeof(Action<RenderTexture>), session, "RenderImage");
                         sequence.ValidatePostProcessing = (Action)Delegate.CreateDelegate(typeof(Action), session, "Validate");
                         sequence.DisposePostProcessing = (Action)Delegate.CreateDelegate(typeof(Action), session, "Dispose");
+                        if (gate == "FsrPostProcessing")
+                        {
+                            var assets = ScriptableObject.CreateInstance<FidelityFX.FSR3.Fsr3UpscalerAssets>();
+                            typeof(FidelityFX.FSR3.Fsr3UpscalerAssets).GetMethod("Reset", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(assets, null);
+                            var fsr = new FsrSceneSession(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
+                            type.GetMethod("ConfigureReconstruction").Invoke(session, new object[] {
+                                (Action<UnityEngine.Rendering.CommandBuffer, UnityEngine.Rendering.RenderTargetIdentifier, RenderTexture>)fsr.Record,
+                                (Action<RenderTexture, RenderTexture>)fsr.ValidatePresented });
+                            var init = sequence.InitializePostProcessing; var prepare = sequence.PreparePostProcessing;
+                            var validate = sequence.ValidatePostProcessing; var dispose = sequence.DisposePostProcessing;
+                            sequence.InitializePostProcessing = camera => { init(camera); fsr.Initialize(camera); };
+                            sequence.PreparePostProcessing = (w, h, frame) => { fsr.Prepare(w, h, frame); prepare(w, h, frame); };
+                            sequence.ValidatePostProcessing = () => { validate(); fsr.Validate(); };
+                            sequence.DisposePostProcessing = () => { dispose(); fsr.Dispose(); UnityEngine.Object.DestroyImmediate(assets); };
+                            sequence.FsrPostProcessing = true; sequence.CameraRotationChecks = true;
+                            sequence.ValidatePreparedInputs = fsr.ValidateInputs;
+                            sequence.GetRasterSource = (Func<RenderTexture>)Delegate.CreateDelegate(typeof(Func<RenderTexture>), session, "GetSceneInput");
+                        }
                         if (gate == "PostProcessingLoopUi" || sequence.AutomaticPostProcessing)
                         {
                             sequence.GetPostProcessedOutput = (Func<RenderTexture>)Delegate.CreateDelegate(typeof(Func<RenderTexture>), session, "GetOutput");

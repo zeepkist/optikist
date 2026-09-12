@@ -12,6 +12,7 @@ namespace ZeepCentraal.Optikist
     {
         private AssetBundle _bundle;
         public Fsr3UpscalerShaders Shaders { get; private set; }
+        public ComputeShader Preparation { get; private set; }
         public Fsr31ShaderBundle(string absolutePath, string expectedSha256)
         {
             if (!Path.IsPathRooted(absolutePath)) throw new ArgumentException("FSR bundle path must be absolute.");
@@ -23,6 +24,8 @@ namespace ZeepCentraal.Optikist
             if (_bundle == null) throw new InvalidDataException("Unity could not load the FSR shader bundle.");
             try
             {
+                Preparation = _bundle.LoadAsset<ComputeShader>("assets/fsrprepare.compute");
+                if (Preparation == null || !Preparation.HasKernel("Prepare")) throw new InvalidDataException("FSR preparation kernel missing.");
                 Shaders = new Fsr3UpscalerShaders
                 {
                     prepareInputsPass = Load("prepare_inputs"), lumaPyramidPass = Load("luma_pyramid"),

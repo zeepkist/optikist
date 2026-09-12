@@ -4,7 +4,99 @@ Actual managed FSR 3.1 reconstruction now works in the DX11 GPU harness, includi
 the packaged shader bundle. Gameplay upscaling is still NOT enabled: no production
 backend registration or camera takeover. DLSS/XeSS remain blocked separately.
 
-## Current batch: FSR algorithm, backend and packaged runtime validation
+## Current batch: prepared moving scenes, post-processing, UI and Hx ordering
+
+Incoming live log SHA256:
+`2e94514396f364093d85c006347912f46e9dbb457f1350e5e32300e707ac3eba`.
+The v0.1 FSR runtime batch passed. Gameplay, photomode and editor-playtest callbacks
+were paired and sampled motion was finite. Photomode samples primarily show static
+or translated cameras, not an isolated yaw/pitch acceptance pass. Existing Hx
+composition remains after PostProcessLayer. The unrelated LightLOD pattern mismatch
+also remains in the log; it was not changed as part of upscaling.
+
+This implementation batch adds actual GPU input preparation and feeds real rendered
+moving scenes through FSR rather than stopping at static quadrant reconstruction:
+
+- `Fsr31InputPreparation`: owned linear HDR/depth/motion/reactive targets, explicit
+  gamma conversion and independent texture-orientation flags, Unity-to-FSR signed
+  UV motion conversion, raw reversed-Z depth preservation, conservative opaque/full
+  colour-difference reactive masks. No native pointers or production GPU readbacks.
+- GPU tests cover all 16 gamma/flip combinations, signed XY motion, HDR, raw depth,
+  reactive values and odd 13x9 dimensions, both source shaders and rebuilt bundle.
+- `FsrScene`: 45 normal-camera frames with rigid/skinned motion, yaw/pitch, jitter,
+  transparent green geometry, HDR emissive geometry, target recreation, and actual
+  FSR output. Prepared depth/motion are compared against independent raster samples.
+- `FsrPostProcessing`: another 45 normal-camera frames insert actual FSR at the
+  pinned shipped PostProcessLayer.Render temporal hook, verify downstream output
+  dimensions/restoration and full-resolution Canvas UI. The existing isolated
+  post-processing fixture uses copy shaders, not the game's complete effect stack.
+- Deferred camera attachment depth includes forward opaque surfaces which the
+  deferred `_CameraDepthTexture` snapshot may omit. The FSR path and its independent
+  raster reference explicitly select the full depth attachment. Raster-jitter checks
+  use pre-FSR colour, not the already reconstructed/de-jittered image.
+- `UpscalingHxOpaqueLease`: opt-in use of Hx's built-in ImageEffectOpaque mode,
+  pinned to the shipped Hx DLL SHA256. Restores original order, existing callback
+  enabled states and callback references; removes only its newly created callback.
+  Rejects Hx transparency mode/uninitialized callbacks/unexpected assembly. No Hx
+  shader replacement or volumetric-setting change. General compatibility guard
+  remains fail-closed; this lease does not advertise Hx as validated for upscaling.
+- Actual pinned Hx DLL lifecycle tests pass on inactive fixture objects with both
+  new/existing opaque callbacks and repeated disposal. Visual Hx correctness remains
+  a live-game gate, not established by those lifecycle tests.
+
+Verified with Windows .NET/Unity:
+
+- Optikist and both diagnostic Release builds: zero warnings/errors; 234 managed tests.
+- Full preparation/bundle/Hx lifecycle: `harness-Fsr-Direct3D11-8e68b0d52396489d93fe97f50c0e52c9.log`.
+- Moving scene: `harness-FsrScene-Direct3D11-c497dc4951f943cdbd51a826dc895d5a.log`.
+- Shipped PP insertion + UI: `harness-FsrPostProcessing-Direct3D11-a83e4218c0d3406c9b209677bd672752.log`.
+
+Final package batch repeated all three successfully in
+`harness-Fsr-Direct3D11-af534f72a25f49608665b3155352972a.log`,
+`harness-FsrScene-Direct3D11-fe52cc79e0db426f8167f811f9078c50.log`, and
+`harness-FsrPostProcessing-Direct3D11-bae75344352f43789b35616e8a32e32a.log`.
+Non-FSR regressions also passed:
+`harness-Temporal-Direct3D11-3d8d6f2130c44e50a781722174fb47f5.log` and
+`harness-PostProcessingAutomatic-Direct3D11-1071bbdb3408417a8e8f9ee4eb919537.log`.
+
+Installed with game closed and payload hashes verified:
+FSR diagnostic v0.2 package `a928d3f8d85c4e61aea45a4461cd1bd0`, camera diagnostic
+v0.12 package `0acc764b6e4344698a51df8e670af977`. Main Optikist/Raykist binaries
+were not replaced. Previous FSR package is recoverable under
+`artifacts/install-backups/fsr-ac4f744a118343c8bddb779fae3928db`; previous camera
+package under the v0.12 build's `pre-install-backup`. Incoming Player.log was saved
+as `artifacts/upscaling-validation/Player-before-Fsr-v02-2e945143.log`.
+All FSR package source hashes were rechecked before launching the game on DX11.
+Shipped v0.2 startup then passed preparation's 16 combinations and the 72-dispatch
+reconstruction batch. Snapshot: `artifacts/upscaling-validation/Player-Fsr-v02-a928d3f8-startup.log`.
+Game left running for the explicit F9 visual comparison; Hx trial is still off.
+
+The moving-output centroid check rejects gross silhouette drift above four output
+pixels; it does not certify final temporal quality/shimmer/disocclusion behavior.
+Reactive masks are conservative colour differences, not proven per-material opacity.
+Production gameplay upscaling remains Off/unregistered. Remaining work includes
+live Hx ordering, shipped moving-material coverage, camera takeover/presentation
+ownership, game discontinuities and GPU resource-retirement validation.
+
+### Next combined live validation (no build commands)
+
+New FSR diagnostic v0.2 includes startup reconstruction + preparation checks and an
+explicit **F9** compositor trial. F9 on an eligible gameplay/photomode/editor-playtest
+camera switches only Hx to its existing opaque-stage callback; F9 again restores
+vanilla. Camera changes automatically restore the old camera. Camera diagnostic
+v0.12 rearms its bounded order trace on F9, so one session captures both orders.
+
+In a level with visible volumetrics, press F9 and compare fog/light shafts, colour,
+transparency and UI while moving/rotating; press F9 again to compare vanilla. Repeat
+in photomode/editor playtest, reload and exit normally. No resolution reduction or
+FSR gameplay presentation is enabled by this trial. The visual result plus callback
+order is needed before combining Hx with production FSR camera ownership.
+
+`build-shipped-fsr-probe.ps1` now runs all three GPU gates before packaging. Before
+eventual production rollout, remove the diagnostic packages: the camera observer's
+Harmony patches intentionally conflict with the production temporal-hook guard.
+
+## Previous batch: FSR algorithm, backend and packaged runtime validation
 
 The v0.11 live log (SHA256
 `65db4bc229ca3231d9b3ba2b897f8d00621a6e0a423c70828a84a89c790c7158`)
@@ -59,7 +151,7 @@ The existing v0.11 camera diagnostic is retained unchanged. These captures are s
 needed for shipped camera/material coverage; no further standalone FSR command is
 needed. Do not treat absence of an FSR exception as visual acceptance.
 
-Remaining before actual gameplay FSR: coordinated Hx/post-processing composition,
+Remaining after that batch (see current status above): coordinated Hx/post-processing composition,
 real colour/depth/motion and reactive-mask preprocessing, moving/skinned material
 coverage, camera/context resource lifetime and full-resolution UI takeover. Static
 quadrant reconstruction does not validate temporal moving-scene quality or performance.

@@ -7,7 +7,7 @@ using ZeepCentraal.Optikist;
 
 namespace ZeepCentraal.GateA.CameraDiagnostic
 {
-    [BepInPlugin("zeepcentraal.gatea.cameraprobe", "Gate A Camera Probe", "0.11.0")]
+    [BepInPlugin("zeepcentraal.gatea.cameraprobe", "Gate A Camera Probe", "0.12.0")]
     [BepInProcess("Zeepkist.exe")]
     public sealed class Plugin : BaseUnityPlugin
     {
@@ -120,6 +120,8 @@ namespace ZeepCentraal.GateA.CameraDiagnostic
         private void Update()
         {
             if (_subscribed && _motionPixels != null && Input.GetKeyDown(KeyCode.F8)) _motionPixels.Resample();
+            // FSR diagnostic F9 toggles Hx order. Refresh bounded observation in the same run.
+            if (_subscribed && Input.GetKeyDown(KeyCode.F9)) _renderOrder?.SceneBoundary();
             _motionPixels?.Tick();
             if (_subscribed) _renderOrder?.Tick();
             if (_subscribed && _inspectMotion)

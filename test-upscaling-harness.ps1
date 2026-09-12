@@ -1,6 +1,6 @@
 param(
     [ValidateSet('Direct3D11', 'Direct3D12')][string]$GraphicsApi = 'Direct3D11',
-    [ValidateSet('Fsr', 'Depth', 'Temporal', 'Composition', 'Native', 'CameraLifecycle', 'CoordinatorRender', 'GameCameraSelection', 'PostProcessingContract', 'PostProcessingHook', 'PostProcessingRender', 'PostProcessingAntialiasing', 'PostProcessingComposition', 'PostProcessingLoop', 'PostProcessingLoopUi', 'PostProcessingAutomatic', 'PostProcessingPresentation', 'PostProcessingPresentationResize')][string]$Gate = 'Depth',
+    [ValidateSet('FsrPostProcessing', 'FsrScene', 'Fsr', 'Depth', 'Temporal', 'Composition', 'Native', 'CameraLifecycle', 'CoordinatorRender', 'GameCameraSelection', 'PostProcessingContract', 'PostProcessingHook', 'PostProcessingRender', 'PostProcessingAntialiasing', 'PostProcessingComposition', 'PostProcessingLoop', 'PostProcessingLoopUi', 'PostProcessingAutomatic', 'PostProcessingPresentation', 'PostProcessingPresentationResize')][string]$Gate = 'Depth',
     [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe',
     [string]$PostProcessingAssembly = 'X:\Steam\steamapps\common\Zeepkist\Zeepkist_Data\Managed\Unity.Postprocessing.Runtime.dll',
     [ValidateSet('Gamma', 'Linear')][string]$ColourSpace = 'Gamma'
@@ -10,16 +10,16 @@ $isPresentation = $Gate -in @('PostProcessingPresentation', 'PostProcessingPrese
 if ($PSBoundParameters.ContainsKey('ColourSpace') -and -not $isPresentation) {
     throw '-ColourSpace applies only to standalone presentation gates.'
 }
-$isPostProcessing = $Gate.StartsWith('PostProcessing')
+$isPostProcessing = $Gate.StartsWith('PostProcessing') -or $Gate -eq 'FsrPostProcessing'
 $needsHookHarness = $isPostProcessing -and $Gate -ne 'PostProcessingContract'
 $project = Join-Path $PSScriptRoot 'experiments\UpscalingHarness'
-foreach ($sourcePath in @('src/Zeepkist.Performance.Core/UpscalingPolicy.cs', 'src/Zeepkist.Performance.Mod/UpscalingApi.cs', 'src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Performance.Mod/Fsr31ShaderBundle.cs')) {
+foreach ($sourcePath in @('src/Zeepkist.Performance.Core/UpscalingPolicy.cs', 'src/Zeepkist.Performance.Mod/UpscalingApi.cs', 'src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Performance.Mod/Fsr31ShaderBundle.cs', 'src/Zeepkist.Performance.Mod/Fsr31InputPreparation.cs', 'src/Zeepkist.Performance.Mod/UpscalingHxOpaqueLease.cs')) {
     $source = Join-Path $PSScriptRoot $sourcePath
     $copy = Join-Path $project ('Assets/' + [IO.Path]::GetFileName($source))
     Copy-Item -LiteralPath $source -Destination $copy -Force
     if ((Get-FileHash $source).Hash -ne (Get-FileHash $copy).Hash) { throw "FSR source copy mismatch: $sourcePath" }
 }
-if ($Gate -eq 'Fsr') {
+if ($Gate.StartsWith('Fsr')) {
     $dependency = Get-Content (Join-Path $PSScriptRoot 'fsr-dependency-manifest.json') -Raw | ConvertFrom-Json
     foreach ($file in $dependency.files) {
         if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $file.path)).Hash -ne $file.sha256) { throw "Pinned FSR source hash mismatch: $($file.path)" }
@@ -88,6 +88,8 @@ if ($Gate -eq 'Native') {
     Write-Host "Native diagnostic hash verified: $library SHA256=$installedHash"
 }
 $method = switch ($Gate) {
+    'FsrPostProcessing' { 'TemporalSequenceRunner.ValidateFsrPostProcessing' }
+    'FsrScene' { 'TemporalSequenceRunner.ValidateFsrScene' }
     'Fsr' { 'FsrGpuHarness.Validate' }
     'CameraLifecycle' { 'CameraLifecycleHarness.Validate' }
     'GameCameraSelection' { 'GameCameraSelectionHarness.Validate' }
@@ -111,7 +113,7 @@ $arguments = @('-batchmode', $graphics, '-projectPath', "`"$project`"",
 # Temporal mode exits itself after Play Mode frames; -quit would abort it early.
 if ($isPostProcessing) { $arguments += @('-postProcessingAssembly', "`"$PostProcessingAssembly`"") }
 if ($needsHookHarness) { $arguments += @('-hookHarnessAssembly', "`"$hookAssembly`"") }
-if ($Gate -notin @('Temporal', 'Native', 'CoordinatorRender', 'PostProcessingLoop', 'PostProcessingLoopUi', 'PostProcessingAutomatic', 'PostProcessingPresentation')) { $arguments += '-quit' }
+if ($Gate -notin @('FsrPostProcessing', 'FsrScene', 'Temporal', 'Native', 'CoordinatorRender', 'PostProcessingLoop', 'PostProcessingLoopUi', 'PostProcessingAutomatic', 'PostProcessingPresentation')) { $arguments += '-quit' }
 $executable = $UnityPath
 if ($isPresentation) {
     # Batch Editor does not render the display camera. Build in batch, then run
@@ -155,6 +157,8 @@ while (-not $process.WaitForExit(1000)) {
 }
 if (-not (Test-Path -LiteralPath $log)) { throw "Unity produced no log: $log" }
 $marker = switch ($Gate) {
+    'FsrPostProcessing' { 'fsr-post-processing' }
+    'FsrScene' { 'fsr-scene' }
     'Fsr' { 'fsr' }
     'CameraLifecycle' { 'camera-lifecycle' }
     'GameCameraSelection' { 'game-camera-selection' }
