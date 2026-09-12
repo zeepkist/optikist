@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using UnityEngine;
+using ZeepCentraal.Optikist;
 
 public static class PresentationPlayer
 {
@@ -47,6 +48,7 @@ public static class PresentationPlayer
             Type type = Assembly.LoadFrom(Argument("-hookHarnessAssembly")).GetType("PostProcessingLoopSession", true);
             session = Activator.CreateInstance(type, new object[] { Argument("-postProcessingAssembly") });
             type.GetMethod("ConfigureAutomatic").Invoke(session, null);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hxNativeTrial") >= 0) type.GetMethod("ConfigureHxTrial").Invoke(session, null);
             var sequence = new GameObject("Standalone presentation sequence").AddComponent<TemporalSequence>();
             sequence.UseCoordinator = sequence.AutomaticPostProcessing = sequence.PresentBackbuffer = true;
             sequence.Completed = success =>
@@ -60,6 +62,13 @@ public static class PresentationPlayer
             sequence.ValidatePostProcessing = (Action)Delegate.CreateDelegate(typeof(Action), session, "Validate");
             sequence.DisposePostProcessing = (Action)Delegate.CreateDelegate(typeof(Action), session, "Dispose");
             sequence.GetPostProcessedOutput = (Func<RenderTexture>)Delegate.CreateDelegate(typeof(Func<RenderTexture>), session, "GetOutput");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-fsrBundle") >= 0)
+            {
+                var bundle = new Fsr31ShaderBundle(Argument("-fsrBundle"), Argument("-fsrBundleSha256"));
+                try { FsrSceneSession.Attach(sequence, session, bundle.Shaders, bundle.Preparation, bundle.Dispose); }
+                catch { bundle.Dispose(); throw; }
+                Debug.Log("FSR presentation bundle verified; real FSR reconstruction selected.");
+            }
             sequence.CreateLoopUi = camera => LoopUiComposition.Create(camera, (ui, owned) =>
             {
                 CompositionUiFixture.CreateUi(ui, owned, out Color[] expected);

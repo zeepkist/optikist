@@ -118,14 +118,15 @@ public static class PostProcessingRenderChecks
                                 }
                                 layerType.GetMethod("SetupContext", Instance).Invoke(layer, new[] { context });
                                 layerType.GetField("m_SettingsUpdateNeeded", Instance).SetValue(layer, false);
-                                armed = reconstruct ? hook.Arm(context, () =>
+                                if (reconstruct) Set(context, "destination", new RenderTargetIdentifier(input));
+                                armed = reconstruct ? new UpscalingPostProcessTransaction(contract, hook, context, output, (buffer, source) =>
                                 {
                                     calls++;
                                     Require(Convert.ToInt32(aa.GetValue(layer)) == 0 &&
                                         Convert.ToInt32(contextType.GetProperty("antialiasing").GetValue(context)) == 0, "competing AA disabled at insertion");
                                     if (testAa && mode == 6) throw injected;
                                     commands.Blit(input, reconstructed);
-                                    return contract.BeginOutput(context, new RenderTargetIdentifier(reconstructed), output.width, output.height);
+                                    return new RenderTargetIdentifier(reconstructed);
                                 }) : null;
                                 // Execute the actual patched method, not AtTemporalPoint/FinalizeFrame helpers.
                                 contract.RenderMethod.Invoke(layer, new[] { context });
@@ -160,6 +161,7 @@ public static class PostProcessingRenderChecks
                                 try { armed?.Dispose(); }
                                 finally { aaLease?.Dispose(); }
                             }
+                            if (reconstruct) Require(contextType.GetProperty("destination").GetValue(context).Equals(new RenderTargetIdentifier(input)), "transaction destination restored after success/failure");
                             if (testAa && reconstruct)
                             {
                                 Require(aa.GetValue(layer).Equals(savedLayerAa) &&

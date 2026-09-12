@@ -1,0 +1,630 @@
+Mono path[0] = 'X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/Managed'
+Mono config path = 'X:/Steam/steamapps/common/Zeepkist/MonoBleedingEdge/etc'
+Fallback handler could not load library X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/MonoBleedingEdge/data-000001B7BC4A3070.dll
+Fallback handler could not load library X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/MonoBleedingEdge/data-000001B7C1E9D040.dll
+Initialize engine version: 2021.3.10f1 (1c7d0df0160b)
+[Subsystems] Discovering subsystems at path X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/UnitySubsystems
+Forcing GfxDevice: Direct3D 11
+GfxDevice: creating device client; threaded=1; jobified=0
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: NVIDIA GeForce RTX 3060 Ti (ID=0x2489)
+    Vendor:   NVIDIA
+    VRAM:     8024 MB
+    Driver:   32.0.16.1664
+Begin MonoManager ReloadAssembly
+- Completed reload, in  0.180 seconds
+<RI> Initializing input.
+<RI> Input initialized.
+<RI> Initialized touch support.
+UnloadTime: 0.814800 ms
+[Message:   BepInEx] BepInEx 5.4.22.0 - Zeepkist (26/01/2026 18:46:42)
+[Info   :   BepInEx] Running under Unity v2021.3.10.1867021
+[Info   :   BepInEx] CLR runtime version: 4.0.30319.42000
+[Info   :   BepInEx] Supports SRE: True
+[Info   :   BepInEx] System platform: Bits64, Windows
+[Message:   BepInEx] Preloader started
+[Info   :   BepInEx] Loaded 1 patcher method from [BepInEx.Preloader 5.4.22.0]
+[Info   :   BepInEx] 1 patcher plugin loaded
+[Info   :   BepInEx] Patching [UnityEngine.CoreModule] with [BepInEx.Chainloader]
+[Message:   BepInEx] Preloader finished
+[Message:   BepInEx] Chainloader ready
+[Message:   BepInEx] Chainloader started
+[Debug  :   BepInEx] Skipping loading X:\Steam\steamapps\common\Zeepkist\BepInEx\plugins\GateA.NativeProbe\Optikist.GateA.D3D11.dll because it's not a valid .NET assembly. Full error: Format of the executable (.exe) or library (.dll) is invalid.
+[Debug  :   BepInEx] Skipping loading X:\Steam\steamapps\common\Zeepkist\BepInEx\plugins\GateA.NativeProbe\Raykist.GateA.D3D12.dll because it's not a valid .NET assembly. Full error: Format of the executable (.exe) or library (.dll) is invalid.
+[Debug  :   BepInEx] Skipping loading X:\Steam\steamapps\common\Zeepkist\BepInEx\plugins\Mods\2948039_8130420_GTR\discord_game_sdk.dll because it's not a valid .NET assembly. Full error: Format of the executable (.exe) or library (.dll) is invalid.
+[Info   :   BepInEx] 27 plugins to load
+[Info   :   BepInEx] Loading [Zeep SDK 2.7.4]
+Fallback handler could not load library X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/MonoBleedingEdge/data-000001B8C7D49390.dll
+[Info   :  Zeep SDK] Plugin ZeepSDK is loaded!
+[Info   :   BepInEx] Loading [Toolkist 1.2]
+[Info   :   BepInEx] Loading [Blueprints X 4.2]
+[Info   :   BepInEx] Loading [Chat Utilities 2.4]
+[Info   :Chat Utilities] Chat Utilities loaded.
+[Info   :   BepInEx] Loading [Foundation 1.2]
+[Info   :Foundation] Plugin Foundation is loaded!
+[Info   :   BepInEx] Loading [Grid Scaler 2.0]
+[Info   :Grid Scaler] Plugin GridScaler is loaded!
+[Info   :   BepInEx] Loading [Shpleeble 1.1]
+[Info   : Shpleeble] Plugin Shpleeble loaded
+[Info   :   BepInEx] Loading [Podium Preview 2.2]
+[Info   :Podium Preview] Plugin Podium Preview is loaded!
+[Info   :   BepInEx] Loading [QuickFilter 1.4]
+[Info   :   BepInEx] Loading [RCT 2.0]
+[Info   :       RCT] Plugin RCT is loaded!
+[Info   :   BepInEx] Loading [COTDTracker 0.11.1]
+[Info   :COTDTracker] Plugin COTDTracker is loaded!
+[Info   :   BepInEx] Loading [Level Editor Trails 4.0.3]
+[Info   :Level Editor Trails] Plugin LevelEditorTrails is loaded!
+[Info   :   BepInEx] Loading [LogicLink 2.0.0]
+[Info   : LogicLink] Plugin LogicLink is loaded!
+[Info   :   BepInEx] Loading [Zeepkist GTR 1.7.0]
+[Info   :   BepInEx] Loading [Medal Times 5.3.1]
+[Info   :Medal Times] Plugin net.tnrd.zeepkist.medaltimes is loaded!
+[Info   :   BepInEx] Loading [Object Properties 7.1.0]
+[Info   :Object Properties] Plugin net.tnrd.zeepkist.objectproperties is loaded!
+[Info   :   BepInEx] Loading [Zeepkist RTM 2.1.4]
+[Info   :Zeepkist RTM] 14:00:41 Patching
+[Info   :Zeepkist RTM] 14:00:41 Found 3 eager services
+[Info   :Zeepkist RTM] 14:00:41 Found eager service '"UnhandledExceptionLoggerService"'
+[Info   :Zeepkist RTM] 14:00:41 Found eager service '"ConfigService"'
+[Info   :Zeepkist RTM] 14:00:41 Found eager service '"CommandsService"'
+[Info   :Zeepkist RTM] 14:00:41 Application started. Press Ctrl+C to shut down.
+[Info   :Zeepkist RTM] 14:00:41 Hosting environment: "Production"
+[Info   :Zeepkist RTM] 14:00:41 Content root path: "X:\Steam\steamapps\common\Zeepkist\BepInEx\plugins\Mods\3285481_8137916_Random Track Mode"
+[Info   :Zeepkist RTM] Plugin net.tnrd.zeepkist.rtm is loaded!
+[Info   :   BepInEx] Loading [PursuitZK 1.0.4]
+[Info   : PursuitZK] Plugin PursuitZK is loaded!
+[Info   :   BepInEx] Loading [RoomService 2.3.1]
+[Info   :       Zua] Successfully registered type 'ZeepkistNetworking.LeaderboardItem'.
+[Info   :       Zua] Successfully registered type 'ZeepkistNetworking.LeaderboardOverrideItem'.
+[Info   :       Zua] Successfully registered type 'RoomService.PlayerTime'.
+[Info   :RoomService] Roomservice is loaded! At your service!
+[Info   :   BepInEx] Loading [Block Preview 1.0.3]
+[Info   :Block Preview] Plugin Zeepkist.BlockPreview is loaded!
+[Info   :   BepInEx] Loading [TopOutTournament 1.0.17]
+[Info   :TopOutTournament] Plugin TopOutTournament is loaded!
+[Info   :   BepInEx] Loading [VertexSnapper 3.17.5]
+[Info   :VertexSnapper] Plugin VertexSnapper is loaded!
+[Info   :   BepInEx] Loading [Gate A Native Access Probe 0.1.0]
+[Info   :Gate A Native Access Probe] Gate A shipped-game native probe BEGIN: API=Direct3D11, graphicsMultiThreaded=True, binary=X:\Steam\steamapps\common\Zeepkist\BepInEx\plugins\GateA.NativeProbe\Optikist.GateA.D3D11.dll, SHA256=758A04FA9A339B69CEE06F66F1FDD1823F5738834F979B69E29236C9322F7E4E
+[Info   :   BepInEx] Loading [ZeepCentraal Zeepkist Network Trace 0.1.0]
+[Info   :ZeepCentraal Zeepkist Network Trace] Zeepkist network tracer loaded. No network traffic will be modified.
+[Info   :   BepInEx] Loading [Optikist 1.5.1]
+[Info   :  Optikist] Performance mod v1.5.1 loaded. Fast game load=on; level loading budget=50 ms; ghost pooling=on; volumetric sync=on; custom lights=on (48/12/12); realtime probe throttle=on; camera-following racer reflections=on; static mesh combining=off (64 m/50 ms/min 4); dynamic occlusion=off (512px/2048 queries/2 frames/15 m) (experimental).
+[Info   :   BepInEx] Loading [ZeepTourney 0.0.9]
+[Info   :ZeepTourney] Plugin ZeepTourney is loaded!
+[Info   :   BepInEx] Loading [Zsl 1.17.3]
+Fallback handler could not load library X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/MonoBleedingEdge/data-000001B97CB4A650.dll
+<#fff><b>${name}</b></color>
+<#ffd700>Zeepkist Super League</color>
+<#87ceeb>level contest submissions</color>
+<#0f0>zeepki.st/super-league</color>
+Welcome <#fff><b>${name}</b></color> to the <#ffd700>Zeepkist Super League</color>! A monthly tournament racing on the <#87ceeb>level contest submissions</color>. See the current season standings on <#0f0>zeepki.st/super-league</color>.
+<i><b><#f80>Breaktime!</color></b></i>
+<#fff0f0><i>eastereggs? </i></color>
+<i><b><#f80>Breaktime!</color></b></i> ZSL will be back after this round! Can you find all the <#fff0f0><i>eastereggs? </i></color><sprite="Zeepkist" name="YannicSmile">
+<#f80>Last chance to respawn!</color>
+<size=75%><#a0a0a0>Type '!mute' to toggle</color></size>
+<#f80>Last chance to respawn!</color><br><size=75%><#a0a0a0>Type '!mute' to toggle</color></size>
+<b><#f00>Last run! Make it count!</color></b>
+<size=75%><#a0a0a0>Type '!mute' to toggle</color></size>
+<b><#f00>Last run! Make it count!</color></b><br><size=75%><#a0a0a0>Type '!mute' to toggle</color></size>
+[Info   :       Zsl] Plugin Zsl is loaded!
+[Message:   BepInEx] Chainloader startup complete
+InvalidOperationException: DLL loaded but UnityPluginLoad was not called. Native registration gate BLOCKED.
+  at NativeAccessProbe.Start () [0x00060] in <5217f89544664608a7667c2fe8012690>:0 
+UnityEngine.DebugLogHandler:Internal_LogException(Exception, Object)
+UnityEngine.DebugLogHandler:LogException(Exception, Object)
+UnityEngine.Logger:LogException(Exception, Object)
+UnityEngine.Debug:LogException(Exception)
+NativeAccessProbe:Fail(Exception)
+NativeAccessProbe:Start()
+
+[Error  :Gate A Native Access Probe] Gate A shipped-game native-access BLOCKED. Preserve Player.log; do not enable native upscalers.
+[Info   :  Optikist] Performance settings tabs registered with ZeepSDK.
+[Info   :  Optikist] Boot IntroScene first update: 7.29 s since Unity startup.
+[Info   :  Optikist] Consolidated vanilla-style loading UI ready.
+[Info   :  Optikist] Boot IntroScene2 scene request: 1 ms.
+Couldn't create a Convex Mesh from source mesh "Pumpkin Face 2" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+[Info   :  Optikist] Boot audio wait: 363 ms.
+Steam Initialized!
+[Info   :  Optikist] Boot Steam initialization: 148 ms.
+YEAR: 2026
+MONTH: 9
+DAY: 11
+HOUR: 14
+MINUTE: 0
+SECOND: 43
+Check 1208: True
+Couldn't create a Convex Mesh from source mesh "TRIGGER - Sphere" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+[Warning:ModSettingsTabsBuilder] Mod settings tab configuration for 'net.tnrd.zeepkist.gtr' references unknown section '2.3 - Ghosts - Offline Ghosts'. Section was skipped.
+[Info   :Zeepkist GTR] 14:00:44 Start processing HTTP request "GET" https://zeepki.st/cdn-cgi/trace
+[Info   :Zeepkist GTR] 14:00:44 Sending HTTP request "GET" https://zeepki.st/cdn-cgi/trace
+[Error  :ChatCommandApi] Unhandled exception in RegisterLocalChatCommand: System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation. ---> System.InvalidOperationException: No service for type 'TNRD.Zeepkist.GTR.UI.RecordHolderGraphqlService' has been registered.
+  at Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService (System.IServiceProvider provider, System.Type serviceType) [0x0003d] in <4828843d45224d9cbf8c1f7518c8245c>:0 
+  at Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService[T] (System.IServiceProvider provider) [0x0000b] in <4828843d45224d9cbf8c1f7518c8245c>:0 
+  at TNRD.Zeepkist.GTR.Commands.WorldRecordCommand..ctor () [0x0000c] in <aef7c61026cc40449ad016e21efe5eb3>:0 
+  at (wrapper managed-to-native) System.Reflection.RuntimeConstructorInfo.InternalInvoke(System.Reflection.RuntimeConstructorInfo,object,object[],System.Exception&)
+  at System.Reflection.RuntimeConstructorInfo.InternalInvoke (System.Object obj, System.Object[] parameters, System.Boolean wrapExceptions) [0x00005] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+   --- End of inner exception stack trace ---
+  at System.Reflection.RuntimeConstructorInfo.InternalInvoke (System.Object obj, System.Object[] parameters, System.Boolean wrapExceptions) [0x0001a] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at System.RuntimeType.CreateInstanceMono (System.Boolean nonPublic, System.Boolean wrapExceptions) [0x00095] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at System.RuntimeType.CreateInstanceSlow (System.Boolean publicOnly, System.Boolean wrapExceptions, System.Boolean skipCheckThis, System.Boolean fillCache) [0x00009] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at System.RuntimeType.CreateInstanceDefaultCtor (System.Boolean publicOnly, System.Boolean skipCheckThis, System.Boolean fillCache, System.Boolean wrapExceptions, System.Threading.StackCrawlMark& stackMark) [0x00027] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at System.Activator.CreateInstance[T] () [0x00015] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at ZeepSDK.ChatCommands.ChatCommandApi.RegisterLocalChatCommand[TChatCommand] () [0x00000] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\ChatCommands\ChatCommandApi.cs:75 
+[Info   :Zeepkist GTR] 14:00:44 Received HTTP response headers after 102.1412ms - 200
+[Info   :Zeepkist GTR] 14:00:44 End processing HTTP request after 115.6038ms - 200
+Couldn't create a Convex Mesh from source mesh "Pumpkin Pure" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+Couldn't create a Convex Mesh from source mesh "Pumpkin Face 3 Angry" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+[Fatal  :Zeepkist GTR] 14:00:44 Unable to load UI assembly
+Couldn't create a Convex Mesh from source mesh "Pakje 2022 - Cylinder" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+Couldn't create a Convex Mesh from source mesh "Monitor" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+Shader 'Standard (Vercolor)': fallback shader 'VertexLitVertColor' not found
+[Info   :Zeepkist GTR] 14:00:50 Loaded 4 shaders from gtr-shaders asset bundle
+[Info   :Zeepkist GTR] 14:00:50 Patching
+Unloading 11 Unused Serialized files (Serialized files now loaded: 3)
+[Info   :Zeepkist GTR] 14:00:51 Found 36 eager services
+[Info   :Zeepkist GTR] Plugin net.tnrd.zeepkist.gtr is loaded!
+[Info   :  Optikist] Boot IntroScene2 ready: 7774 ms.
+[Info   :  Optikist] Boot IntroScene2 activation/teardown: 194 ms.
+UnloadTime: 7.098500 ms
+UserData Savedfolder: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs
+[UserDataStore] loaded all user data from JSON. 
+ZEEPKIST VERSION 18 PATCH 8 BUILD 2062
+TryWaarden()
+Loaded Global Settings 22 with rawsterring False
+Successfully loaded instellingen!
+Loading waarden!
+Registered Input for Singleplayer (0)
+Registered Input for Player1 (1)
+Registered Input for Player2 (2)
+Registered Input for Player3 (3)
+Registered Input for Player4 (4)
+Registered Input for System (9999999)
+Mod check: BepInEx folder located. Mods are installed.
+[Info   :  Optikist] Boot IntroScene2 first update: 16.18 s since Unity startup.
+Unloading 11 unused Assets to reduce memory usage. Loaded Objects now: 164852.
+Total: 54.016300 ms (FindLiveObjects: 7.504900 ms CreateObjectMapping: 11.182100 ms MarkObjects: 35.108200 ms  DeleteObjects: 0.220700 ms)
+
+Unloading 8 Unused Serialized files (Serialized files now loaded: 3)
+TARGET FOLDER: C:\Users\wopia\AppData\Roaming\Zeepkist
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 165015.
+Total: 54.405900 ms (FindLiveObjects: 6.597300 ms CreateObjectMapping: 10.427300 ms MarkObjects: 37.173700 ms  DeleteObjects: 0.207300 ms)
+
+[Info   :  Optikist] Fast load peak slice: 13.20 ms; active work: Workshop (1/718).
+PlayerManager Start Delay Complete :)
+ProgressionManager (UnityEngine.GameObject)
+CosmeticsV16
+[Info   :  Optikist] Fast game load stage Discovery: 480 ms.
+[Info   :  Optikist] Fast load peak slice: 149.55 ms; active work: Cosmetics (3573/7814).
+[Info   :  Optikist] Fast game load stage Adventure: 1773 ms.
+[Info   :  Optikist] Adventure preparation: 120 levels, 1775 ms.
+[Info   :  Optikist] Fast game load stage CatalogAcquisition: 1894 ms.
+[Info   :  Optikist] Fast game load stage CatalogRegistration: 670 ms.
+[Info   :  Optikist] Fast game load catalog: 4959 files, 4959 cache hits, 11 parsed, 718/718 Workshop items, 0 Steam batches, 3395 ms.
+[Info   :  Optikist] Fast game load stage Finalization: 355 ms.
+PhotonZeepkist: Current Steam User ID: 76561198031919228
+[Info   :  Optikist] Fast game load finished in 3.70 s; maximum scheduled main-thread slice 149.55 ms.
+Unloading 7 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 0.999700 ms
+[Info   :Chat Utilities] Chat Utilities loaded chat commands. Count: 67
+[UserDataStore] loaded all user data from JSON. 
+[Info   :Zeepkist GTR] 14:00:56 Start processing HTTP request "POST" https://backend.zeepki.st/auth/login
+[Info   :Zeepkist GTR] 14:00:56 Start processing HTTP request "POST" https://backend.zeepki.st/auth/login
+[Info   :Zeepkist GTR] 14:00:56 Sending HTTP request "POST" https://backend.zeepki.st/auth/login
+[Info   :VertexSnapper] [VertexSnapper] Config initialized on scene: 3D_MainMenu
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( 3D_MainMenu ) - 14:00:56
+
+
+[Info   :Zeepkist GTR] 14:00:56 Received HTTP response headers after 670.9955ms - 200
+[Info   :Zeepkist GTR] 14:00:56 End processing HTTP request after 671.2947ms - 200
+SKYBOX GOTO: 2
+[Info   :Zeepkist GTR] 14:00:57 End processing HTTP request after 794.5682ms - 200
+Unloading 252 unused Assets to reduce memory usage. Loaded Objects now: 180727.
+Total: 78.460700 ms (FindLiveObjects: 8.824500 ms CreateObjectMapping: 12.949600 ms MarkObjects: 56.304400 ms  DeleteObjects: 0.382100 ms)
+
+Unloading 3 Unused Serialized files (Serialized files now loaded: 2)
+--< MESSENGER LOG CUSTOM COLOR >-- ZeepsystemMessenger.Log( [GTR] Logged in! )
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 180730.
+Total: 81.092000 ms (FindLiveObjects: 8.044500 ms CreateObjectMapping: 10.314700 ms MarkObjects: 62.506600 ms  DeleteObjects: 0.225600 ms)
+
+ZeepkistNetwork.Disconnect - reason: OnApplicationQuit()
+Setting up 12 worker threads for Enlighten.
+ZeepkistNetwork.Disconnect - reason: NetworkClientManager OnDestroy()
+NullReferenceException: Object reference not set to an instance of an object
+  at ZeepSDK.UI.UIApi.RemoveToolbarDrawer (ZeepSDK.UI.IZeepToolbarDrawer drawer) [0x0000e] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\UI\UIApi.cs:200 
+  at RCT.Plugin.OnDestroy () [0x00013] in <8b01d817135d4299b884a9c0e6042b5e>:0 
+
+(Filename: D:/a/ZeepSDK/ZeepSDK/ZeepSDK/UI/UIApi.cs Line: 200)
+
+[Error  :LeaderboardApi] Unhandled exception in RemoveTab: System.NullReferenceException: Object reference not set to an instance of an object
+  at ZeepSDK.Leaderboard.LeaderboardApi.RemoveTab (ZeepSDK.Leaderboard.ILeaderboardTab tab) [0x00000] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\Leaderboard\LeaderboardApi.cs:114 
+NullReferenceException: Object reference not set to an instance of an object
+  at COTDTracker.CupPlayerTracker.EndCup () [0x0008b] in <ff51a1ec4d4f4c14b0042cb1ca466369>:0 
+  at COTDTracker.Plugin.OnDestroy () [0x00001] in <ff51a1ec4d4f4c14b0042cb1ca466369>:0 
+
+NullReferenceException: Object reference not set to an instance of an object
+  at ZeepSDK.UI.UIApi.RemoveZeepGUIDrawer (ZeepSDK.UI.IZeepGUIDrawer drawer) [0x0000e] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\UI\UIApi.cs:176 
+  at LogicLink.Plugin.OnDestroy () [0x00000] in <1f8f345386ad4370ba6d97ce4794732a>:0 
+
+(Filename: D:/a/ZeepSDK/ZeepSDK/ZeepSDK/UI/UIApi.cs Line: 176)
+
+[Info   :Zeepkist RTM] 14:01:01 Application is shutting down...
+[Info   :Zeepkist RTM] 14:01:01 Unpatching
+Memory Statistics:
+[ALLOC_TEMP_TLS] TLS Allocator
+  StackAllocators : 
+    [ALLOC_TEMP_MAIN]
+      Peak usage frame count: [2.0 KB-4.0 KB]: 348 frames, [4.0 KB-8.0 KB]: 1 frames, [8.0 KB-16.0 KB]: 2 frames, [16.0 KB-32.0 KB]: 333 frames, [128.0 KB-256.0 KB]: 2 frames, [256.0 KB-0.5 MB]: 2 frames, [0.5 MB-1.0 MB]: 1 frames, [2.0 MB-4.0 MB]: 1 frames, [4.0 MB-8.0 MB]: 5 frames
+      Initial Block Size 4.0 MB
+      Current Block Size 7.5 MB
+      Peak Allocated Bytes 7.5 MB
+      Overflow Count 101
+    [ALLOC_TEMP_Job.Worker 18]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 15.0 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Loading.PreloadManager]
+      Initial Block Size 256.0 KB
+      Current Block Size 0.5 MB
+      Peak Allocated Bytes 423.3 KB
+      Overflow Count 163149
+    [ALLOC_TEMP_Background Job.Worker 8]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 10]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 66 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 16]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 15.0 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 6]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 4]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.7 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 14]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 17]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 3]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 12]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 1]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_AssetGarbageCollectorHelper] x 23
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 5]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 66 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 13]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 11]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 2]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 3]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 485 B
+      Overflow Count 1
+    [ALLOC_TEMP_Background Job.Worker 0]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 20]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 11]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.8 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 4]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_BatchDeleteObjects]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 6]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 15.0 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 0]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 21]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.5 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 5]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 14]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_ReadCacheIndex]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0.5 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 9]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 13]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.6 KB
+      Overflow Count 0
+    [ALLOC_TEMP_EnlightenWorker] x 12
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 15]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 1.4 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 2]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 1.5 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 7]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 22]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_UnityGfxDeviceWorker]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 25.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 9]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 8]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 15.0 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 7]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.7 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 1]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 10]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_CloudJob.Worker 0]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 3.4 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 15]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 15.0 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 12]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 19]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 14.7 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Loading.AsyncRead]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 61.4 KB
+      Overflow Count 0
+[ALLOC_DEFAULT] Dual Thread Allocator
+  Peak main deferred allocation count 8335
+    [ALLOC_BUCKET]
+      Large Block size 4.0 MB
+      Used Block count 1
+      Peak Allocated bytes 4.0 MB
+      Failed Allocations. Bucket layout:
+        16B: 13 Subsections = 13312 buckets. Failed count: 42433
+        32B: 23 Subsections = 11776 buckets. Failed count: 163974
+        48B: 49 Subsections = 16725 buckets. Failed count: 99284
+        64B: 36 Subsections = 9216 buckets. Failed count: 71213
+        80B: 35 Subsections = 7168 buckets. Failed count: 15365
+        96B: 44 Subsections = 7509 buckets. Failed count: 5830
+        112B: 39 Subsections = 5705 buckets. Failed count: 114943
+        128B: 17 Subsections = 2176 buckets. Failed count: 58811
+    [ALLOC_DEFAULT_MAIN]
+      Peak usage frame count: [8.0 MB-16.0 MB]: 4 frames, [16.0 MB-32.0 MB]: 349 frames, [32.0 MB-64.0 MB]: 342 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 4
+      Peak Allocated memory 45.9 MB
+      Peak Large allocation bytes 0 B
+    [ALLOC_DEFAULT_THREAD]
+      Peak usage frame count: [4.0 MB-8.0 MB]: 3 frames, [16.0 MB-32.0 MB]: 1 frames, [64.0 MB-128.0 MB]: 1 frames, [128.0 MB-256.0 MB]: 690 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 10
+      Peak Allocated memory 194.9 MB
+      Peak Large allocation bytes 64.0 MB
+[ALLOC_TEMP_JOB_1_FRAME]
+  Initial Block Size 2.0 MB
+  Used Block Count 1
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_TEMP_JOB_2_FRAMES]
+  Initial Block Size 2.0 MB
+  Used Block Count 1
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_TEMP_JOB_4_FRAMES (JobTemp)]
+  Initial Block Size 2.0 MB
+  Used Block Count 22
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_TEMP_JOB_ASYNC (Background)]
+  Initial Block Size 1.0 MB
+  Used Block Count 30
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_GFX] Dual Thread Allocator
+  Peak main deferred allocation count 3
+    [ALLOC_BUCKET]
+      Large Block size 4.0 MB
+      Used Block count 1
+      Peak Allocated bytes 4.0 MB
+      Failed Allocations. Bucket layout:
+        16B: 13 Subsections = 13312 buckets. Failed count: 42433
+        32B: 23 Subsections = 11776 buckets. Failed count: 163974
+        48B: 49 Subsections = 16725 buckets. Failed count: 99284
+        64B: 36 Subsections = 9216 buckets. Failed count: 71213
+        80B: 35 Subsections = 7168 buckets. Failed count: 15365
+        96B: 44 Subsections = 7509 buckets. Failed count: 5830
+        112B: 39 Subsections = 5705 buckets. Failed count: 114943
+        128B: 17 Subsections = 2176 buckets. Failed count: 58811
+    [ALLOC_GFX_MAIN]
+      Peak usage frame count: [4.0 MB-8.0 MB]: 7 frames, [8.0 MB-16.0 MB]: 351 frames, [64.0 MB-128.0 MB]: 337 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 1
+      Peak Allocated memory 104.6 MB
+      Peak Large allocation bytes 96.0 MB
+    [ALLOC_GFX_THREAD]
+      Peak usage frame count: [4.0 MB-8.0 MB]: 4 frames, [64.0 MB-128.0 MB]: 1 frames, [0.50 GB-1.00 GB]: 690 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 33
+      Peak Allocated memory 0.50 GB
+      Peak Large allocation bytes 0 B
+[ALLOC_CACHEOBJECTS] Dual Thread Allocator
+  Peak main deferred allocation count 389
+    [ALLOC_BUCKET]
+      Large Block size 4.0 MB
+      Used Block count 1
+      Peak Allocated bytes 4.0 MB
+      Failed Allocations. Bucket layout:
+        16B: 13 Subsections = 13312 buckets. Failed count: 42433
+        32B: 23 Subsections = 11776 buckets. Failed count: 163974
+        48B: 49 Subsections = 16725 buckets. Failed count: 99284
+        64B: 36 Subsections = 9216 buckets. Failed count: 71213
+        80B: 35 Subsections = 7168 buckets. Failed count: 15365
+        96B: 44 Subsections = 7509 buckets. Failed count: 5830
+        112B: 39 Subsections = 5705 buckets. Failed count: 114943
+        128B: 17 Subsections = 2176 buckets. Failed count: 58811
+    [ALLOC_CACHEOBJECTS_MAIN]
+      Peak usage frame count: [8.0 MB-16.0 MB]: 5 frames, [16.0 MB-32.0 MB]: 690 frames
+      Requested Block Size 4.0 MB
+      Peak Block count 6
+      Peak Allocated memory 22.3 MB
+      Peak Large allocation bytes 6.8 MB
+    [ALLOC_CACHEOBJECTS_THREAD]
+      Peak usage frame count: [1.0 MB-2.0 MB]: 4 frames, [64.0 MB-128.0 MB]: 1 frames, [128.0 MB-256.0 MB]: 690 frames
+      Requested Block Size 4.0 MB
+      Peak Block count 44
+      Peak Allocated memory 187.0 MB
+      Peak Large allocation bytes 24.7 MB
+[ALLOC_TYPETREE] Dual Thread Allocator
+  Peak main deferred allocation count 0
+    [ALLOC_BUCKET]
+      Large Block size 4.0 MB
+      Used Block count 1
+      Peak Allocated bytes 4.0 MB
+      Failed Allocations. Bucket layout:
+        16B: 13 Subsections = 13312 buckets. Failed count: 42433
+        32B: 23 Subsections = 11776 buckets. Failed count: 163974
+        48B: 49 Subsections = 16725 buckets. Failed count: 99284
+        64B: 36 Subsections = 9216 buckets. Failed count: 71213
+        80B: 35 Subsections = 7168 buckets. Failed count: 15365
+        96B: 44 Subsections = 7509 buckets. Failed count: 5830
+        112B: 39 Subsections = 5705 buckets. Failed count: 114943
+        128B: 17 Subsections = 2176 buckets. Failed count: 58811
+    [ALLOC_TYPETREE_MAIN]
+      Peak usage frame count: [256.0 KB-0.5 MB]: 695 frames
+      Requested Block Size 2.0 MB
+      Peak Block count 1
+      Peak Allocated memory 390.3 KB
+      Peak Large allocation bytes 0 B
+    [ALLOC_TYPETREE_THREAD]
+      Peak usage frame count: [64.0 KB-128.0 KB]: 1 frames, [128.0 KB-256.0 KB]: 4 frames, [256.0 KB-0.5 MB]: 690 frames
+      Requested Block Size 2.0 MB
+      Peak Block count 1
+      Peak Allocated memory 478.1 KB
+      Peak Large allocation bytes 0 B

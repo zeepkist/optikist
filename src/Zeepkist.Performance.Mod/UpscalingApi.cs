@@ -11,6 +11,7 @@ public static class UpscalingApi
 {
     public const int Version = UpscalingPolicy.ContractVersion;
     private static readonly Dictionary<string, IUpscalingBackend> Backends = new Dictionary<string, IUpscalingBackend>();
+    private static readonly Dictionary<string, int> ContextCounts = new Dictionary<string, int>();
 
     public static IDisposable Register(IUpscalingBackend backend)
     {
@@ -23,6 +24,7 @@ public static class UpscalingApi
         string key = Key(backend.Kind, backend.GraphicsApi);
         if (Backends.ContainsKey(key)) throw new InvalidOperationException("Backend already registered: " + key);
         Backends.Add(key, backend);
+        ContextCounts.Add(key, 0);
         return new Registration(key, backend);
     }
 
@@ -42,8 +44,11 @@ public static class UpscalingApi
     {
         UpscalingCapability capability = Query(kind, api);
         if (!capability.Available) throw new NotSupportedException(capability.Reason);
-        return Backends[Key(kind, api)].CreateContext(description)
+        string key = Key(kind, api);
+        var context = Backends[key].CreateContext(description)
             ?? throw new InvalidOperationException("Backend returned no context.");
+        ContextCounts[key]++;
+        return new ContextLease(key, context);
     }
 
     private static string Key(Upscaler kind, UpscalingGraphicsApi api) => api + ":" + kind;
@@ -56,9 +61,29 @@ public static class UpscalingApi
         public void Dispose()
         {
             if (_backend == null) return;
+            if (ContextCounts[_key] != 0) throw new InvalidOperationException("Dispose all backend contexts before unregistering its shaders/native libraries.");
             if (Backends.TryGetValue(_key, out IUpscalingBackend current) && ReferenceEquals(current, _backend))
                 Backends.Remove(_key);
+            ContextCounts.Remove(_key);
             _backend = null;
+        }
+    }
+    private sealed class ContextLease : IUpscalingContext
+    {
+        private readonly string _key;
+        private IUpscalingContext? _context;
+        public ContextLease(string key, IUpscalingContext context) { _key = key; _context = context; }
+        private IUpscalingContext Active => _context ?? throw new ObjectDisposedException(nameof(ContextLease));
+        public int InputWidth => Active.InputWidth;
+        public int InputHeight => Active.InputHeight;
+        public void Submit(UnityEngine.Rendering.CommandBuffer commands, UpscalingFrame frame) => Active.Submit(commands, frame);
+        public void ResetHistory(UpscalingResetReason reason) => Active.ResetHistory(reason);
+        public void Dispose()
+        {
+            if (_context == null) return;
+            _context.Dispose(); // A failed disposal must keep registration/libraries retained.
+            _context = null;
+            ContextCounts[_key]--;
         }
     }
 }

@@ -18,8 +18,15 @@
     <Compile Include="ShippedCameraProbe/RenderOrderTrace.cs" />
     <Compile Include="PostProcessingRenderChecks.cs" />
     <Compile Include="PostProcessingLoopSession.cs" />
+    <Compile Include="HxAwakeFixture.cs" />
+    <Compile Include="ShippedFsrProbe/HxPostProcessingTrial.cs" />
+    <Compile Include="../src/Zeepkist.Performance.Mod/UpscalingHxFrameState.cs" Link="UpscalingHxFrameState.cs" />
+    <Compile Include="../src/Zeepkist.Performance.Mod/UpscalingHxComposite.cs" Link="UpscalingHxComposite.cs" />
+    <Compile Include="../src/Zeepkist.Performance.Mod/UpscalingHxLateHook.cs" Link="UpscalingHxLateHook.cs" />
     <Compile Include="../src/Zeepkist.Performance.Mod/UpscalingPostProcessContract.cs" Link="UpscalingPostProcessContract.cs" />
     <Compile Include="../src/Zeepkist.Performance.Mod/UpscalingPostProcessHook.cs" Link="UpscalingPostProcessHook.cs" />
+    <Compile Include="../src/Zeepkist.Performance.Mod/UpscalingPostProcessTransaction.cs" Link="UpscalingPostProcessTransaction.cs" />
+    <Compile Include="../src/Zeepkist.Performance.Mod/UpscalingPostProcessDriver.cs" Link="UpscalingPostProcessDriver.cs" />
     <PackageReference Include="HarmonyX" Version="2.7.0" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" ExcludeAssets="runtime" PrivateAssets="all" />

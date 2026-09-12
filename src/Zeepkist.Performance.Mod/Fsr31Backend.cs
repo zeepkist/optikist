@@ -41,6 +41,22 @@ namespace ZeepCentraal.Optikist
             if (!capability.Available) throw new NotSupportedException(capability.Reason);
             return new Context(description, _shaders);
         }
+        internal static void ValidateFrame(UpscalingFrame frame, UpscalingContextDescription description, int inputWidth, int inputHeight, int lastFrame)
+        {
+            if (frame.CameraId != description.CameraId || frame.FrameId <= lastFrame ||
+                frame.InputWidth != inputWidth || frame.InputHeight != inputHeight ||
+                frame.OutputWidth != description.OutputWidth || frame.OutputHeight != description.OutputHeight)
+                throw new ArgumentException("FSR frame identity/dimensions do not match context.");
+            if (!Positive(frame.ExposureScale) || !Positive(frame.CameraNear) || !Positive(frame.CameraFar) ||
+                frame.CameraFar <= frame.CameraNear || !Positive(frame.VerticalFovRadians) || frame.VerticalFovRadians >= Mathf.PI ||
+                !Positive(frame.FrameTimeSeconds) || !Finite(frame.Jitter.x) || !Finite(frame.Jitter.y))
+                throw new ArgumentException("FSR exposure/camera/time/jitter parameters are invalid.");
+            if (frame.Colour.Equals(default(RenderTargetIdentifier)) || frame.Depth.Equals(default(RenderTargetIdentifier)) ||
+                frame.Motion.Equals(default(RenderTargetIdentifier)) || frame.Output.Equals(default(RenderTargetIdentifier)))
+                throw new ArgumentException("FSR colour/depth/motion/output resources are required.");
+        }
+        private static bool Positive(float value) => value > 0 && !float.IsNaN(value) && !float.IsInfinity(value);
+        private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
         private sealed class Context : IUpscalingContext
         {
             private readonly UpscalingContextDescription _description;
@@ -64,17 +80,7 @@ namespace ZeepCentraal.Optikist
             {
                 if (_disposed) throw new ObjectDisposedException(nameof(Context));
                 if (commands == null || frame == null) throw new ArgumentNullException();
-                if (frame.CameraId != _description.CameraId || frame.FrameId <= _lastFrame ||
-                    frame.InputWidth != InputWidth || frame.InputHeight != InputHeight ||
-                    frame.OutputWidth != _description.OutputWidth || frame.OutputHeight != _description.OutputHeight)
-                    throw new ArgumentException("FSR frame identity/dimensions do not match context.");
-                if (!Positive(frame.ExposureScale) || !Positive(frame.CameraNear) || !Positive(frame.CameraFar) ||
-                    frame.CameraFar <= frame.CameraNear || !Positive(frame.VerticalFovRadians) || frame.VerticalFovRadians >= Mathf.PI ||
-                    !Positive(frame.FrameTimeSeconds) || !Finite(frame.Jitter.x) || !Finite(frame.Jitter.y))
-                    throw new ArgumentException("FSR exposure/camera/time/jitter parameters are invalid.");
-                if (frame.Colour.Equals(default(RenderTargetIdentifier)) || frame.Depth.Equals(default(RenderTargetIdentifier)) ||
-                    frame.Motion.Equals(default(RenderTargetIdentifier)) || frame.Output.Equals(default(RenderTargetIdentifier)))
-                    throw new ArgumentException("FSR colour/depth/motion/output resources are required.");
+                ValidateFrame(frame, _description, InputWidth, InputHeight, _lastFrame);
                 _context.Dispatch(new Fsr3Upscaler.DispatchDescription
                 {
                     Color = new ResourceView(frame.Colour), Depth = new ResourceView(frame.Depth), MotionVectors = new ResourceView(frame.Motion),
@@ -83,7 +89,12 @@ namespace ZeepCentraal.Optikist
                     // API motion is current-to-previous UV; preprocessing must negate raw Unity motion.
                     MotionVectorScale = new Vector2(InputWidth, InputHeight), JitterOffset = frame.Jitter,
                     PreExposure = frame.ExposureScale, FrameTimeDelta = frame.FrameTimeSeconds,
-                    CameraNear = frame.CameraNear, CameraFar = frame.CameraFar, CameraFovAngleVertical = frame.VerticalFovRadians,
+                    // The public frame uses geometric near < far. The upstream debug
+                    // contract expects reversed endpoints for reversed Z; its depth
+                    // coefficient calculation normalizes min/max, so output is unchanged.
+                    CameraNear = SystemInfo.usesReversedZBuffer ? frame.CameraFar : frame.CameraNear,
+                    CameraFar = SystemInfo.usesReversedZBuffer ? frame.CameraNear : frame.CameraFar,
+                    CameraFovAngleVertical = frame.VerticalFovRadians,
                     ViewSpaceToMetersFactor = 1,
                     Reset = _reset || frame.ResetReason != UpscalingResetReason.None || (_lastFrame >= 0 && frame.FrameId != _lastFrame + 1)
                 }, commands);
@@ -92,8 +103,6 @@ namespace ZeepCentraal.Optikist
             public void ResetHistory(UpscalingResetReason reason) { if (_disposed) throw new ObjectDisposedException(nameof(Context)); _reset = true; }
             // Caller must detach command buffers and finish submitted GPU work before disposal.
             public void Dispose() { if (_disposed) return; _disposed = true; _context?.Destroy(); _context = null; _shaders.Dispose(); }
-            private static bool Positive(float value) => value > 0 && !float.IsNaN(value) && !float.IsInfinity(value);
-            private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
         }
     }
 }

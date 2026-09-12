@@ -25,7 +25,7 @@ namespace ZeepCentraal.Optikist
             try
             {
                 Preparation = _bundle.LoadAsset<ComputeShader>("assets/fsrprepare.compute");
-                if (Preparation == null || !Preparation.HasKernel("Prepare")) throw new InvalidDataException("FSR preparation kernel missing.");
+                if (Preparation == null || !Preparation.HasKernel("Prepare") || !Preparation.HasKernel("EncodePostProcess")) throw new InvalidDataException("FSR input/output preparation kernel missing; rebuild the matching bundle.");
                 Shaders = new Fsr3UpscalerShaders
                 {
                     prepareInputsPass = Load("prepare_inputs"), lumaPyramidPass = Load("luma_pyramid"),

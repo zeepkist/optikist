@@ -11,6 +11,7 @@ namespace ZeepCentraal.Optikist
     {
         private ComputeShader _shader;
         private readonly int _kernel;
+        private readonly int _outputKernel;
         public RenderTexture Colour { get; private set; }
         public RenderTexture Depth { get; private set; }
         public RenderTexture Motion { get; private set; }
@@ -19,10 +20,11 @@ namespace ZeepCentraal.Optikist
         public int Height { get; }
         public Fsr31InputPreparation(ComputeShader shader, int width, int height)
         {
-            if (shader == null || !shader.HasKernel("Prepare")) throw new ArgumentException("FSR input preparation kernel missing.");
+            if (shader == null || !shader.HasKernel("Prepare") || !shader.HasKernel("EncodePostProcess")) throw new ArgumentException("FSR input/output preparation kernel missing.");
             if (width < 1 || height < 1) throw new ArgumentOutOfRangeException(nameof(width));
             Width = width; Height = height;
             _shader = UnityEngine.Object.Instantiate(shader); _kernel = _shader.FindKernel("Prepare");
+            _outputKernel = _shader.FindKernel("EncodePostProcess");
             try
             {
                 Colour = Target(RenderTextureFormat.ARGBHalf, "colour");
@@ -54,6 +56,20 @@ namespace ZeepCentraal.Optikist
             commands.DispatchCompute(_shader, _kernel, (Width + 7) / 8, (Height + 7) / 8, 1);
         }
         private void Bind(CommandBuffer commands, string name, RenderTargetIdentifier target) => commands.SetComputeTextureParam(_shader, _kernel, name, target);
+        public void EncodePostProcess(CommandBuffer commands, RenderTexture linearOutput, RenderTexture gammaInput)
+        {
+            if (_shader == null) throw new ObjectDisposedException(nameof(Fsr31InputPreparation));
+            if (commands == null || linearOutput == null || gammaInput == null) throw new ArgumentNullException();
+            if (linearOutput == gammaInput || !linearOutput.IsCreated() || !gammaInput.IsCreated() ||
+                linearOutput.width != gammaInput.width || linearOutput.height != gammaInput.height ||
+                !gammaInput.enableRandomWrite || gammaInput.sRGB || gammaInput.format != RenderTextureFormat.ARGBHalf)
+                throw new ArgumentException("Distinct matching linear HDR output targets required.");
+            commands.SetComputeIntParam(_shader, "OutputWidth", linearOutput.width);
+            commands.SetComputeIntParam(_shader, "OutputHeight", linearOutput.height);
+            commands.SetComputeTextureParam(_shader, _outputKernel, "LinearOutput", linearOutput);
+            commands.SetComputeTextureParam(_shader, _outputKernel, "PostProcessInput", gammaInput);
+            commands.DispatchCompute(_shader, _outputKernel, (linearOutput.width + 7) / 8, (linearOutput.height + 7) / 8, 1);
+        }
         private RenderTexture Target(RenderTextureFormat format, string name)
         {
             if (!SystemInfo.SupportsRenderTextureFormat(format) || !SystemInfo.SupportsRandomWriteOnRenderTextureFormat(format))

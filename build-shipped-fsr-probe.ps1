@@ -2,9 +2,16 @@ param()
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Use Windows PowerShell and the Windows .NET SDK.' }
 # Require a fresh GPU pass and matching shader build; never package stale shader output.
+& (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate GameCameraSelection
 & (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate Fsr
 & (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate FsrScene
 & (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate FsrPostProcessing
+& (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate FsrPostProcessing -UseHxFixture
+& (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate PostProcessingAutomatic -UseHxTrial
+& (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate PostProcessingPresentationResize -ColourSpace Gamma -UseFsr
+& (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate PostProcessingPresentationResize -ColourSpace Linear -UseFsr
+& (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate PostProcessingPresentationResize -ColourSpace Gamma -UseFsr -UseHxFixture
+& (Join-Path $PSScriptRoot 'test-upscaling-harness.ps1') -GraphicsApi Direct3D11 -Gate PostProcessingPresentationResize -ColourSpace Linear -UseFsr -UseHxFixture
 $dependency = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fsr-dependency-manifest.json') -Raw | ConvertFrom-Json
 foreach ($file in $dependency.files) {
     if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $file.path)).Hash -ne $file.sha256) { throw "Dependency changed: $($file.path)" }
@@ -28,6 +35,30 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fsr-dependency-manifest.json') 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'FSR-THIRD-PARTY-NOTICES.md') -Destination $package
 $sources = @('src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Performance.Mod/Fsr31ShaderBundle.cs',
     'src/Zeepkist.Performance.Mod/Fsr31InputPreparation.cs', 'src/Zeepkist.Performance.Mod/UpscalingHxOpaqueLease.cs',
+    'src/Zeepkist.Performance.Mod/Fsr31RenderSession.cs', 'src/Zeepkist.Performance.Mod/Fsr31RetirementQueue.cs',
+    'src/Zeepkist.Performance.Mod/Fsr31SessionOwner.cs',
+    'src/Zeepkist.Performance.Mod/Fsr31CameraPipeline.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingPostProcessTransaction.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingPostProcessDriver.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingBackbufferSubmission.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingUiCompatibility.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingUiCameraLease.cs',
+    'experiments/UpscalingHarness/Assets/Editor/GameCameraSelectionHarness.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingGameResetSignals.cs',
+    'src/Zeepkist.Performance.Mod/Fsr31GameplayRuntime.cs',
+    'src/Zeepkist.Performance.Mod/Fsr31GameplayPresenter.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingImageEffectCompatibility.cs',
+    'experiments/UpscalingHarness/Assets/FsrCameraPipelineChecks.cs',
+    'experiments/PostProcessingHookHarness.csproj', 'experiments/PostProcessingRenderChecks.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingHxComposite.cs', 'src/Zeepkist.Performance.Mod/UpscalingHxFrameState.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingHxLateHook.cs', 'src/Zeepkist.Performance.Mod/UpscalingPostProcessContract.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingPostProcessHook.cs', 'experiments/ShippedFsrProbe/HxPostProcessingTrial.cs',
+    'experiments/HxAwakeFixture.cs', 'experiments/UpscalingHarness/Assets/HxCompositeFixture.shader',
+    'experiments/UpscalingHarness/Assets/Editor/HxCompositeChecks.cs',
+    'experiments/UpscalingHarness/Assets/FsrRenderSessionChecks.cs', 'experiments/UpscalingHarness/Assets/FsrSessionOwnerChecks.cs',
+    'experiments/UpscalingHarness/Assets/UpscalingRegistryChecks.cs', 'experiments/UpscalingHarness/Assets/PresentationPlayer.cs',
+    'experiments/UpscalingHarness/Assets/Editor/PresentationPlayerBuilder.cs', 'experiments/UpscalingHarness/Assets/PresentationResizeRunner.cs',
+    'experiments/UpscalingHarness/Assets/BackbufferPresentation.cs',
     'src/Zeepkist.Performance.Mod/UpscalingGameCameraSelection.cs', 'src/Zeepkist.Performance.Mod/UpscalingCameraSelection.cs',
     'src/Zeepkist.Performance.Mod/UpscalingCameraCoordinator.cs',
     'experiments/UpscalingHarness/Assets/FsrPreparationChecks.cs', 'experiments/UpscalingHarness/Assets/FsrPrepare.compute',
@@ -45,4 +76,4 @@ $sources = @('src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Perfo
     sources = @($sources | ForEach-Object { [pscustomobject]@{ path = $_; sha256 = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $_)).Hash } })
 } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $package 'package-manifest.json') -Encoding utf8
 Write-Host "FSR batch built, NOT installed: $package"
-Write-Host 'Close Zeepkist before installing. Diagnostic.Enabled defaults false. F9 explicitly opts into Hx opaque ordering; no resolution changes.'
+Write-Host 'Close Zeepkist before installing. Diagnostic.Enabled defaults false. Startup GPU checks gate F10 gameplay FSR; F11 cycles quality. Gameplay FSR defaults Off. F9 remains Hx-only.'

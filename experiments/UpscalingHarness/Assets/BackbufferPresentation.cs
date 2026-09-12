@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using ZeepCentraal.Optikist;
 
 // Harness-only final camera. Readback happens immediately after its final blit;
 // no WaitForEndOfFrame coroutine (which is unsuitable for this batch harness).
@@ -11,12 +12,19 @@ public sealed class BackbufferPresentation : MonoBehaviour, IDisposable
     private Color32[] _actual;
     private int _prepared = -1, _rendered = -1, _validated = -1;
     private Exception _failure;
+    private Fsr31GameplayPresenter _presenter;
+    private int _beforePresentationFrame = -1;
 
     public static BackbufferPresentation Create(Camera ui, Func<int> uiFrame)
     {
-        var owner = new GameObject("Gate A backbuffer presenter");
-        var presenter = owner.AddComponent<BackbufferPresentation>();
-        presenter._camera = owner.AddComponent<Camera>();
+        BackbufferPresentation presenter = null;
+        var common = Fsr31GameplayPresenter.Create(ui, frame => { },
+            error => presenter._failure = error,
+            () => presenter._beforePresentationFrame = Time.frameCount);
+        presenter = common.gameObject.AddComponent<BackbufferPresentation>();
+        presenter._presenter = common;
+        common.Submitted += presenter.ObserveSubmitted;
+        presenter._camera = common.GetComponent<Camera>();
         presenter._camera.enabled = false;
         presenter._camera.depth = ui.depth + 1;
         presenter._camera.cullingMask = 0;
@@ -34,19 +42,20 @@ public sealed class BackbufferPresentation : MonoBehaviour, IDisposable
         if (_prepared != _validated) throw new InvalidOperationException("Previous presentation frame was not validated.");
         _source = source;
         _prepared = frame;
+        _presenter.Arm(source, frame);
         _camera.enabled = true;
     }
 
-    private void OnRenderImage(RenderTexture unused, RenderTexture destination)
+    private void ObserveSubmitted(RenderTexture destination)
     {
         RenderTexture previous = RenderTexture.active;
         bool previousSrgb = GL.sRGBWrite;
         try
         {
-            if (_prepared != Time.frameCount || _rendered == _prepared || _uiFrame() != _prepared)
+            if (_prepared != Time.frameCount || _rendered == _prepared || _uiFrame() != _prepared || _beforePresentationFrame != _prepared)
                 throw new InvalidOperationException("Presentation must run once after same-frame UI.");
-            if (_camera.targetTexture != null || destination != null)
-                throw new NotSupportedException("Presentation gate requires a real final backbuffer destination, not an intermediate texture.");
+            if (_camera.targetTexture != null)
+                throw new NotSupportedException("Presentation gate requires a backbuffer-bound camera.");
             int width = _camera.pixelWidth, height = _camera.pixelHeight;
             if (width < 32 || height < 32 || width != Screen.width || height != Screen.height)
                 throw new NotSupportedException($"Unexpected backbuffer dimensions: camera={width}x{height}, screen={Screen.width}x{Screen.height}");
@@ -60,8 +69,7 @@ public sealed class BackbufferPresentation : MonoBehaviour, IDisposable
             // to LDR here. This is a copy fixture, not production tone mapping.
             GL.sRGBWrite = QualitySettings.activeColorSpace == ColorSpace.Linear;
             Graphics.Blit(_source, _reference);
-            Graphics.Blit(_source, (RenderTexture)null);
-            _actual = Read(null, width, height);
+            _actual = Read(destination, width, height);
             _rendered = _prepared;
         }
         catch (Exception exception) { _failure = exception; }

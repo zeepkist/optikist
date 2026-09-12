@@ -68,6 +68,18 @@ public static class UpscalingPolicy
         }
         return result;
     }
+
+    // Conservative fallback for alt-tab/stalls and large camera cuts. Explicit
+    // respawn/teleport/scene notifications remain necessary for smaller jumps.
+    public static bool IsCameraDiscontinuity(double elapsedSeconds, double distanceSquared, double angleDegrees)
+    {
+        if (double.IsNaN(elapsedSeconds) || double.IsInfinity(elapsedSeconds) ||
+            double.IsNaN(distanceSquared) || double.IsInfinity(distanceSquared) ||
+            double.IsNaN(angleDegrees) || double.IsInfinity(angleDegrees) ||
+            elapsedSeconds < 0 || distanceSquared < 0 || angleDegrees < 0)
+            return true;
+        return elapsedSeconds > .5 || distanceSquared > 25 * 25 || angleDegrees > 45;
+    }
 }
 
 public readonly struct UpscalingHistoryKey

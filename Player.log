@@ -1,0 +1,1480 @@
+Mono path[0] = 'X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/Managed'
+Mono config path = 'X:/Steam/steamapps/common/Zeepkist/MonoBleedingEdge/etc'
+Fallback handler could not load library X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/MonoBleedingEdge/data-000002332B8147F0.dll
+Fallback handler could not load library X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/MonoBleedingEdge/data-00000233310A0040.dll
+Initialize engine version: 2021.3.10f1 (1c7d0df0160b)
+[Subsystems] Discovering subsystems at path X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/UnitySubsystems
+Forcing GfxDevice: Direct3D 11
+GfxDevice: creating device client; threaded=1; jobified=0
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: NVIDIA GeForce RTX 3060 Ti (ID=0x2489)
+    Vendor:   NVIDIA
+    VRAM:     8024 MB
+    Driver:   32.0.16.1664
+Begin MonoManager ReloadAssembly
+- Completed reload, in  0.174 seconds
+<RI> Initializing input.
+<RI> Input initialized.
+<RI> Initialized touch support.
+UnloadTime: 0.875000 ms
+[Message:   BepInEx] BepInEx 5.4.22.0 - Zeepkist (26/01/2026 18:46:42)
+[Info   :   BepInEx] Running under Unity v2021.3.10.1867021
+[Info   :   BepInEx] CLR runtime version: 4.0.30319.42000
+[Info   :   BepInEx] Supports SRE: True
+[Info   :   BepInEx] System platform: Bits64, Windows
+[Message:   BepInEx] Preloader started
+[Info   :   BepInEx] Loaded 1 patcher method from [BepInEx.Preloader 5.4.22.0]
+[Info   :   BepInEx] 1 patcher plugin loaded
+[Info   :   BepInEx] Patching [UnityEngine.CoreModule] with [BepInEx.Chainloader]
+[Message:   BepInEx] Preloader finished
+[Message:   BepInEx] Chainloader ready
+[Message:   BepInEx] Chainloader started
+[Debug  :   BepInEx] Skipping loading X:\Steam\steamapps\common\Zeepkist\BepInEx\plugins\Mods\2948039_8130420_GTR\discord_game_sdk.dll because it's not a valid .NET assembly. Full error: Format of the executable (.exe) or library (.dll) is invalid.
+[Info   :   BepInEx] 27 plugins to load
+[Info   :   BepInEx] Loading [Zeep SDK 2.7.4]
+Fallback handler could not load library X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/MonoBleedingEdge/data-0000023445F40020.dll
+[Info   :  Zeep SDK] Plugin ZeepSDK is loaded!
+[Info   :   BepInEx] Loading [Toolkist 1.2]
+[Info   :   BepInEx] Loading [Blueprints X 4.2]
+[Info   :   BepInEx] Loading [Chat Utilities 2.4]
+[Info   :Chat Utilities] Chat Utilities loaded.
+[Info   :   BepInEx] Loading [Foundation 1.2]
+[Info   :Foundation] Plugin Foundation is loaded!
+[Info   :   BepInEx] Loading [Grid Scaler 2.0]
+[Info   :Grid Scaler] Plugin GridScaler is loaded!
+[Info   :   BepInEx] Loading [Shpleeble 1.1]
+[Info   : Shpleeble] Plugin Shpleeble loaded
+[Info   :   BepInEx] Loading [Podium Preview 2.2]
+[Info   :Podium Preview] Plugin Podium Preview is loaded!
+[Info   :   BepInEx] Loading [QuickFilter 1.4]
+[Info   :   BepInEx] Loading [RCT 2.0]
+[Info   :       RCT] Plugin RCT is loaded!
+[Info   :   BepInEx] Loading [COTDTracker 0.11.1]
+[Info   :COTDTracker] Plugin COTDTracker is loaded!
+[Info   :   BepInEx] Loading [Level Editor Trails 4.0.3]
+[Info   :Level Editor Trails] Plugin LevelEditorTrails is loaded!
+[Info   :   BepInEx] Loading [LogicLink 2.0.0]
+[Info   : LogicLink] Plugin LogicLink is loaded!
+[Info   :   BepInEx] Loading [Zeepkist GTR 1.7.0]
+[Info   :   BepInEx] Loading [Medal Times 5.3.1]
+[Info   :Medal Times] Plugin net.tnrd.zeepkist.medaltimes is loaded!
+[Info   :   BepInEx] Loading [Object Properties 7.1.0]
+[Info   :Object Properties] Plugin net.tnrd.zeepkist.objectproperties is loaded!
+[Info   :   BepInEx] Loading [Zeepkist RTM 2.1.4]
+[Info   :Zeepkist RTM] 02:06:25 Patching
+[Info   :Zeepkist RTM] 02:06:25 Found 3 eager services
+[Info   :Zeepkist RTM] 02:06:25 Found eager service '"UnhandledExceptionLoggerService"'
+[Info   :Zeepkist RTM] 02:06:25 Found eager service '"ConfigService"'
+[Info   :Zeepkist RTM] 02:06:25 Found eager service '"CommandsService"'
+[Info   :Zeepkist RTM] 02:06:25 Application started. Press Ctrl+C to shut down.
+[Info   :Zeepkist RTM] 02:06:25 Hosting environment: "Production"
+[Info   :Zeepkist RTM] 02:06:25 Content root path: "X:\Steam\steamapps\common\Zeepkist\BepInEx\plugins\Mods\3285481_8137916_Random Track Mode"
+[Info   :Zeepkist RTM] Plugin net.tnrd.zeepkist.rtm is loaded!
+[Info   :   BepInEx] Loading [PursuitZK 1.0.4]
+[Info   : PursuitZK] Plugin PursuitZK is loaded!
+[Info   :   BepInEx] Loading [RoomService 2.3.1]
+[Info   :       Zua] Successfully registered type 'ZeepkistNetworking.LeaderboardItem'.
+[Info   :       Zua] Successfully registered type 'ZeepkistNetworking.LeaderboardOverrideItem'.
+[Info   :       Zua] Successfully registered type 'RoomService.PlayerTime'.
+[Info   :RoomService] Roomservice is loaded! At your service!
+[Info   :   BepInEx] Loading [Block Preview 1.0.3]
+[Info   :Block Preview] Plugin Zeepkist.BlockPreview is loaded!
+[Info   :   BepInEx] Loading [TopOutTournament 1.0.17]
+[Info   :TopOutTournament] Plugin TopOutTournament is loaded!
+[Info   :   BepInEx] Loading [VertexSnapper 3.17.5]
+[Info   :VertexSnapper] Plugin VertexSnapper is loaded!
+[Info   :   BepInEx] Loading [Gate A Camera Probe 0.2.0]
+[Info   :Gate A Camera Probe] Gate A camera probe BEGIN: API=Direct3D11; observation only, no rendering changes.
+[Info   :   BepInEx] Loading [ZeepCentraal Zeepkist Network Trace 0.1.0]
+[Info   :ZeepCentraal Zeepkist Network Trace] Zeepkist network tracer loaded. No network traffic will be modified.
+[Info   :   BepInEx] Loading [Optikist 1.5.1]
+[Info   :  Optikist] Performance mod v1.5.1 loaded. Fast game load=on; level loading budget=50 ms; ghost pooling=on; volumetric sync=on; custom lights=on (48/12/12); realtime probe throttle=on; camera-following racer reflections=on; static mesh combining=off (64 m/50 ms/min 4); dynamic occlusion=off (512px/2048 queries/2 frames/15 m) (experimental).
+[Info   :   BepInEx] Loading [ZeepTourney 0.0.9]
+[Info   :ZeepTourney] Plugin ZeepTourney is loaded!
+[Info   :   BepInEx] Loading [Zsl 1.17.3]
+Fallback handler could not load library X:/Steam/steamapps/common/Zeepkist/Zeepkist_Data/MonoBleedingEdge/data-00000234B461C030.dll
+<#fff><b>${name}</b></color>
+<#ffd700>Zeepkist Super League</color>
+<#87ceeb>level contest submissions</color>
+<#0f0>zeepki.st/super-league</color>
+Welcome <#fff><b>${name}</b></color> to the <#ffd700>Zeepkist Super League</color>! A monthly tournament racing on the <#87ceeb>level contest submissions</color>. See the current season standings on <#0f0>zeepki.st/super-league</color>.
+<i><b><#f80>Breaktime!</color></b></i>
+<#fff0f0><i>eastereggs? </i></color>
+<i><b><#f80>Breaktime!</color></b></i> ZSL will be back after this round! Can you find all the <#fff0f0><i>eastereggs? </i></color><sprite="Zeepkist" name="YannicSmile">
+<#f80>Last chance to respawn!</color>
+<size=75%><#a0a0a0>Type '!mute' to toggle</color></size>
+<#f80>Last chance to respawn!</color><br><size=75%><#a0a0a0>Type '!mute' to toggle</color></size>
+<b><#f00>Last run! Make it count!</color></b>
+<size=75%><#a0a0a0>Type '!mute' to toggle</color></size>
+<b><#f00>Last run! Make it count!</color></b><br><size=75%><#a0a0a0>Type '!mute' to toggle</color></size>
+[Info   :       Zsl] Plugin Zsl is loaded!
+[Message:   BepInEx] Chainloader startup complete
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-74, mode=2
+[Info   :  Optikist] Performance settings tabs registered with ZeepSDK.
+[Info   :  Optikist] Boot IntroScene first update: 12.82 s since Unity startup.
+[Info   :Gate A Camera Probe] Gate A camera state: id=8400, frame=1, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :  Optikist] Consolidated vanilla-style loading UI ready.
+[Info   :  Optikist] Boot IntroScene2 scene request: 0 ms.
+Couldn't create a Convex Mesh from source mesh "Pumpkin Face 2" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+[Info   :  Optikist] Boot audio wait: 482 ms.
+Steam Initialized!
+[Info   :  Optikist] Boot Steam initialization: 147 ms.
+YEAR: 2026
+MONTH: 9
+DAY: 12
+HOUR: 2
+MINUTE: 6
+SECOND: 26
+Check 1208: True
+Couldn't create a Convex Mesh from source mesh "TRIGGER - Sphere" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+[Warning:ModSettingsTabsBuilder] Mod settings tab configuration for 'net.tnrd.zeepkist.gtr' references unknown section '2.3 - Ghosts - Offline Ghosts'. Section was skipped.
+[Info   :Zeepkist GTR] 02:06:28 Start processing HTTP request "GET" https://zeepki.st/cdn-cgi/trace
+[Info   :Zeepkist GTR] 02:06:28 Sending HTTP request "GET" https://zeepki.st/cdn-cgi/trace
+[Info   :Zeepkist GTR] 02:06:28 Received HTTP response headers after 62.8127ms - 200
+[Info   :Zeepkist GTR] 02:06:28 End processing HTTP request after 72.1575ms - 200
+[Error  :ChatCommandApi] Unhandled exception in RegisterLocalChatCommand: System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation. ---> System.InvalidOperationException: No service for type 'TNRD.Zeepkist.GTR.UI.RecordHolderGraphqlService' has been registered.
+  at Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService (System.IServiceProvider provider, System.Type serviceType) [0x0003d] in <4828843d45224d9cbf8c1f7518c8245c>:0 
+  at Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService[T] (System.IServiceProvider provider) [0x0000b] in <4828843d45224d9cbf8c1f7518c8245c>:0 
+  at TNRD.Zeepkist.GTR.Commands.WorldRecordCommand..ctor () [0x0000c] in <4af1a8ee009c43cba88a6bd54fae2a32>:0 
+  at (wrapper managed-to-native) System.Reflection.RuntimeConstructorInfo.InternalInvoke(System.Reflection.RuntimeConstructorInfo,object,object[],System.Exception&)
+  at System.Reflection.RuntimeConstructorInfo.InternalInvoke (System.Object obj, System.Object[] parameters, System.Boolean wrapExceptions) [0x00005] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+   --- End of inner exception stack trace ---
+  at System.Reflection.RuntimeConstructorInfo.InternalInvoke (System.Object obj, System.Object[] parameters, System.Boolean wrapExceptions) [0x0001a] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at System.RuntimeType.CreateInstanceMono (System.Boolean nonPublic, System.Boolean wrapExceptions) [0x00095] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at System.RuntimeType.CreateInstanceSlow (System.Boolean publicOnly, System.Boolean wrapExceptions, System.Boolean skipCheckThis, System.Boolean fillCache) [0x00009] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at System.RuntimeType.CreateInstanceDefaultCtor (System.Boolean publicOnly, System.Boolean skipCheckThis, System.Boolean fillCache, System.Boolean wrapExceptions, System.Threading.StackCrawlMark& stackMark) [0x00027] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at System.Activator.CreateInstance[T] () [0x00015] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at ZeepSDK.ChatCommands.ChatCommandApi.RegisterLocalChatCommand[TChatCommand] () [0x00000] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\ChatCommands\ChatCommandApi.cs:75 
+Couldn't create a Convex Mesh from source mesh "Pumpkin Pure" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+Couldn't create a Convex Mesh from source mesh "Pumpkin Face 3 Angry" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+[Fatal  :Zeepkist GTR] 02:06:29 Unable to load UI assembly
+Couldn't create a Convex Mesh from source mesh "Pakje 2022 - Cylinder" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+Couldn't create a Convex Mesh from source mesh "Monitor" within the maximum polygons limit (256). The partial hull will be used. Consider simplifying your mesh.
+Shader 'Standard (Vercolor)': fallback shader 'VertexLitVertColor' not found
+[Info   :Zeepkist GTR] 02:06:35 Loaded 4 shaders from gtr-shaders asset bundle
+[Info   :Zeepkist GTR] 02:06:35 Patching
+Unloading 11 Unused Serialized files (Serialized files now loaded: 3)
+[Info   :Zeepkist GTR] 02:06:36 Found 36 eager services
+[Info   :Zeepkist GTR] Plugin net.tnrd.zeepkist.gtr is loaded!
+[Info   :  Optikist] Boot IntroScene2 ready: 9561 ms.
+[Info   :  Optikist] Boot IntroScene2 activation/teardown: 75 ms.
+UnloadTime: 7.109700 ms
+UserData Savedfolder: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs
+[UserDataStore] loaded all user data from JSON. 
+ZEEPKIST VERSION 18 PATCH 8 BUILD 2062
+TryWaarden()
+Loaded Global Settings 22 with rawsterring False
+Successfully loaded instellingen!
+Loading waarden!
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=8400, pre=7, post=7, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-746, mode=Single
+Registered Input for Singleplayer (0)
+Registered Input for Player1 (1)
+Registered Input for Player2 (2)
+Registered Input for Player3 (3)
+Registered Input for Player4 (4)
+Registered Input for System (9999999)
+Mod check: BepInEx folder located. Mods are installed.
+[Info   :  Optikist] Boot IntroScene2 first update: 23.47 s since Unity startup.
+[Info   :Gate A Camera Probe] Gate A camera state: id=329264, frame=8, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+Unloading 11 unused Assets to reduce memory usage. Loaded Objects now: 164850.
+Total: 64.614900 ms (FindLiveObjects: 7.080000 ms CreateObjectMapping: 10.496700 ms MarkObjects: 46.781000 ms  DeleteObjects: 0.256600 ms)
+
+Unloading 8 Unused Serialized files (Serialized files now loaded: 3)
+TARGET FOLDER: C:\Users\wopia\AppData\Roaming\Zeepkist
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 165013.
+Total: 58.089100 ms (FindLiveObjects: 7.581000 ms CreateObjectMapping: 11.301400 ms MarkObjects: 38.985600 ms  DeleteObjects: 0.220700 ms)
+
+[Info   :  Optikist] Fast load peak slice: 10.71 ms; active work: Workshop (1/740).
+PlayerManager Start Delay Complete :)
+ProgressionManager (UnityEngine.GameObject)
+CosmeticsV16
+[Info   :  Optikist] Fast game load stage Discovery: 552 ms.
+[Info   :  Optikist] Fast load peak slice: 19.76 ms; active work: Cosmetics (6899/7814).
+[Info   :  Optikist] Fast load peak slice: 20.72 ms; active work: Cosmetics (7813/7814).
+[Info   :  Optikist] Fast game load stage Adventure: 1418 ms.
+[Info   :  Optikist] Adventure preparation: 120 levels, 1420 ms.
+[Info   :  Optikist] Fast load peak slice: 30.43 ms; active work: Cosmetics (7813/7814).
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=329264, pre=257, post=257, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :  Optikist] Fast game load stage CatalogAcquisition: 3966 ms.
+[Info   :  Optikist] Fast game load stage CatalogRegistration: 630 ms.
+[Info   :  Optikist] Fast game load catalog: 5040 files, 5040 cache hits, 0 parsed, 740/740 Workshop items, 0 Steam batches, 5485 ms.
+[Info   :  Optikist] Fast game load stage Finalization: 335 ms.
+PhotonZeepkist: Current Steam User ID: 76561198031919228
+[Info   :  Optikist] Fast game load finished in 5.61 s; maximum scheduled main-thread slice 30.43 ms.
+Unloading 7 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 1.021800 ms
+[Info   :Chat Utilities] Chat Utilities loaded chat commands. Count: 67
+[UserDataStore] loaded all user data from JSON. 
+[Info   :Zeepkist GTR] 02:06:43 Start processing HTTP request "POST" https://backend.zeepki.st/auth/login
+[Info   :Zeepkist GTR] 02:06:43 Start processing HTTP request "POST" https://backend.zeepki.st/auth/login
+[Info   :Zeepkist GTR] 02:06:43 Sending HTTP request "POST" https://backend.zeepki.st/auth/login
+[Info   :Zeepkist GTR] 02:06:44 Received HTTP response headers after 666.7656ms - 200
+[Info   :Zeepkist GTR] 02:06:44 End processing HTTP request after 667.061ms - 200
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=329264, pre=542, post=542, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-12376, mode=Single
+[Info   :VertexSnapper] [VertexSnapper] Config initialized on scene: 3D_MainMenu
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( 3D_MainMenu ) - 02:06:44
+
+
+[Info   :Gate A Camera Probe] Gate A camera state: id=346898, frame=550, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+SKYBOX GOTO: 0
+[Info   :Zeepkist GTR] 02:06:44 End processing HTTP request after 1016.5592ms - 200
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=550, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=346902, frame=550, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=346900, frame=550, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+Unloading 252 unused Assets to reduce memory usage. Loaded Objects now: 180802.
+Total: 78.739800 ms (FindLiveObjects: 8.763500 ms CreateObjectMapping: 13.056300 ms MarkObjects: 56.590400 ms  DeleteObjects: 0.329300 ms)
+
+Unloading 3 Unused Serialized files (Serialized files now loaded: 2)
+--< MESSENGER LOG CUSTOM COLOR >-- ZeepsystemMessenger.Log( [GTR] Logged in! )
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 180805.
+Total: 73.451500 ms (FindLiveObjects: 7.955800 ms CreateObjectMapping: 10.332100 ms MarkObjects: 54.877600 ms  DeleteObjects: 0.285400 ms)
+
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMapKeyboardMap_1_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMap_KnownActionIdsKeyboardMap_1_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMapKeyboardMap_2_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMap_KnownActionIdsKeyboardMap_2_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMapKeyboardMap_3_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMap_KnownActionIdsKeyboardMap_3_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMapKeyboardMap_4_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMap_KnownActionIdsKeyboardMap_4_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMapKeyboardMap_5_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMap_KnownActionIdsKeyboardMap_5_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMapKeyboardMap_6_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMap_KnownActionIdsKeyboardMap_6_0_ae4830f9-63db-4d4c-90b3-1beb46ecaf49.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMapMouseMap_4_0_ad60107c-ea39-4d9c-b906-56d39d07be95.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMap_KnownActionIdsMouseMap_4_0_ad60107c-ea39-4d9c-b906-56d39d07be95.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMapMouseMap_5_0_ad60107c-ea39-4d9c-b906-56d39d07be95.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMap_KnownActionIdsMouseMap_5_0_ad60107c-ea39-4d9c-b906-56d39d07be95.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMapMouseMap_6_0_ad60107c-ea39-4d9c-b906-56d39d07be95.json
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Belangrijk\Inputs\ControllerMap_KnownActionIdsMouseMap_6_0_ad60107c-ea39-4d9c-b906-56d39d07be95.json
+[UserDataStore] loaded all user data from JSON. 
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=346898, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=-13936, pre=1974, post=1974, duplicatePre=1641, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=346902, pre=988, post=988, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=346900, pre=988, post=988, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+Unloading 8 Unused Serialized files (Serialized files now loaded: 2)
+UnloadTime: 7.722400 ms
+[Info   : LogicLink] SelectionManager created!
+[Info   : LogicLink] PlaneManager created!
+[Info   : LogicLink] Entering level editor!
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=346898, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=2910, post=2910, duplicatePre=2421, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=346902, pre=1456, post=1456, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=346900, pre=1456, post=1456, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-19572, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( LevelEditor2 ) - 02:07:01
+
+
+Unloading 2771 unused Assets to reduce memory usage. Loaded Objects now: 178652.
+Total: 75.285700 ms (FindLiveObjects: 6.974900 ms CreateObjectMapping: 10.104300 ms MarkObjects: 56.579900 ms  DeleteObjects: 1.626000 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 178652.
+Total: 74.457800 ms (FindLiveObjects: 7.704000 ms CreateObjectMapping: 10.491000 ms MarkObjects: 56.073100 ms  DeleteObjects: 0.189100 ms)
+
+[Info   :Gate A Camera Probe] Gate A camera state: id=358732, frame=2006, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=2006, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=358730, frame=2006, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera state: id=358728, frame=2006, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera state: id=358726, frame=2006, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+Unloading 1 Unused Serialized files (Serialized files now loaded: 3)
+GeneralLevelLoader.cs: PrimeGeneric() called! Reason: PrimeForLevelEditor()_v15
+Unloading 3 unused Assets to reduce memory usage. Loaded Objects now: 180518.
+Total: 89.011400 ms (FindLiveObjects: 11.316700 ms CreateObjectMapping: 14.085800 ms MarkObjects: 63.371500 ms  DeleteObjects: 0.236900 ms)
+
+LEV_SaveLoad path length: 95
+File we just saved!! : C:\Users\wopia\AppData\Roaming\Zeepkist\Backups\2026-37\TestLevel_Test\TestLevel_Test.zeeplevel
+Folder we just saved into!! : C:\Users\wopia\AppData\Roaming\Zeepkist\Backups\2026-37\TestLevel_Test
+Unloading 6 Unused Serialized files (Serialized files now loaded: 3)
+[Info   : LogicLink] Exiting level editor!
+UnloadTime: 15.348400 ms
+SetupGame.cs: start Awake() sequence
+SetupGame.cs: manager found
+SetupGame.cs: gameMaster located
+SetupGame.cs: calling LoadOfflineLevel (not adventure)
+SetupGame.cs: LoadOfflineLevel usev15: True
+SetupGame.cs: level data loaded: ( LoadOfflineLevel )
+SetupGame.cs: name: TestLevel_Test
+SetupGame.cs: UID: iV8q-7wgeE2htSl_Akane
+SetupGame.cs: lines: 0
+SetupGame.cs: path: \\?\C:\Users\wopia\AppData\Roaming\Zeepkist\Backups\2026-37\TestLevel_Test\TestLevel_Test.zeeplevel
+SetupGame.cs: WID: 0
+GeneralLevelLoader.cs: PrimeGeneric() called! Reason: PrimeForGameplay()_v15
+SetupGame.cs: primed loader for gameplay!
+SetupPersonalBestAndMedals(personalBest: 0 times: 0)
+GameMaster.SetMedalTimes()
+Author 3540
+Gold 3546
+Silver 3552
+Bronze 3558
+Personal Best 0
+[Info   :Gate A Camera Probe] Gate A camera state: id=376562, frame=2393, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+SetupGame.cs: cycling and then disabling Garbage Collector (this is fine trust me)
+SetupGame.cs: Awake() complete, time to load!
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=358732, pre=12, post=12, duplicatePre=10, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=18, post=18, duplicatePre=6, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=358730, pre=387, post=387, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=358728, pre=387, post=387, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=358726, pre=387, post=387, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=376562, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-33016, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( GameScene ) - 02:07:07
+
+
+Unloading 147 unused Assets to reduce memory usage. Loaded Objects now: 187040.
+Total: 74.666500 ms (FindLiveObjects: 7.699100 ms CreateObjectMapping: 9.904100 ms MarkObjects: 56.655200 ms  DeleteObjects: 0.407600 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 187040.
+Total: 77.638600 ms (FindLiveObjects: 8.063000 ms CreateObjectMapping: 10.499400 ms MarkObjects: 58.878600 ms  DeleteObjects: 0.197100 ms)
+
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=2393, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=376552, frame=2393, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=376562, frame=2396, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+SetupGame.cs: DoStart() - amount of players: 1
+SetupGame.cs: Fans: 0
+SetupGame.cs: Starts: 1
+SetupGame.cs: Finishes: 1
+GameMaster.cs: OnEnable()
+GameMaster.cs: Starts: 1
+GameMaster.cs: Finishes: 1
+spawns: leSpawns
+SetupGame.cs: gameMaster enabled!
+SetupGame.cs: DoStartCoroutine() called!
+GameMaster.cs: StartLevelFirstTime()
+GameMaster.cs: Prepare Collider Edge Bug Fixes
+restart checkpoint 1
+[Info   :Zeepkist GTR] 02:07:07 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Sending HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Sending HTTP request "POST" https://graphql.zeepki.st/
+restart checkpoint 2
+restart checkpoint 3
+restart checkpoint 4
+restart checkpoint 5
+SetupPersonalBestAndMedals(personalBest: 0 times: 0)
+GameMaster.SetMedalTimes()
+Author 3540
+Gold 3546
+Silver 3552
+Bronze 3558
+Personal Best 0
+doRestartEventOnFixedUpdate: set to true, waiting for trigger in next fixedUpdate
+restart checkpoint 6
+doRestartEventOnFixedUpdate: restart event triggered
+restart checkpoint 6.1
+[Info   :Zeepkist GTR] 02:07:07 Received HTTP response headers after 101.3575ms - 200
+[Info   :Zeepkist GTR] 02:07:07 End processing HTTP request after 101.5849ms - 200
+[Info   :Zeepkist GTR] 02:07:07 Received HTTP response headers after 98.2487ms - 200
+[Info   :Zeepkist GTR] 02:07:07 End processing HTTP request after 98.4574ms - 200
+restart checkpoint 6.2
+restart checkpoint 6.3
+[Info   :Zeepkist GTR] 02:07:07 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Sending HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Sending HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:07 Stopping existing recorder if any
+restart checkpoint 6.4
+[Info   :Zeepkist GTR] 02:07:07 End processing HTTP request after 213.7293ms - 200
+[Info   :Zeepkist GTR] 02:07:07 End processing HTTP request after 206.8792ms - 200
+[Info   :Gate A Camera Probe] Gate A camera state: id=376552, frame=2400, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=-50824, frame=2400, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=-50798, frame=2400, role=EditorPlaytest, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera pipeline: id=-50798, role=EditorPlaytest, path=DeferredShading, HDR=True, MSAA=False, depth=Depth, colourSpace=Gamma; imageEffect[2]=UnityEngine.Rendering.PostProcessing.PostProcessLayer,active=True; postLayer[2]:active=True,contract=validated-SHA256=3B59A3DA5E8874BF47C070EAAC7A551297B9B0EBA78D375D627AB69348B440A0/temporalIL=476,antialiasingMode=SubpixelMorphologicalAntialiasing,finalBlitToCameraTarget=False,stopNaNPropagation=True,breakBeforeColorGrading=False,shader.copyStd=Hidden/PostProcessing/CopyStd/supported=True,shader.uber=Hidden/PostProcessing/Uber/supported=True,shader.finalPass=Hidden/PostProcessing/FinalPass/supported=True,shader.temporalAntialiasing=Hidden/PostProcessing/TemporalAntialiasing/supported=True,shader.motionBlur=Hidden/PostProcessing/MotionBlur/supported=True; imageEffect[8]=HxVolumetricImageEffect,active=True; postLayers=1,activePostLayers=1,componentsTruncated=False
+restart checkpoint 6.5
+restart checkpoint 6.6
+restart checkpoint 6.7
+restart checkpoint 6.8
+restart checkpoint 6.9
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=2401, role=Unsupported, reason=Callback is not the active player camera., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Zeepkist GTR] 02:07:07 Received HTTP response headers after 87.624ms - 200
+[Info   :Zeepkist GTR] 02:07:07 End processing HTTP request after 87.8331ms - 200
+[Info   :Zeepkist GTR] 02:07:07 End processing HTTP request after 129.6841ms - 200
+[Info   :Zeepkist GTR] 02:07:07 Received HTTP response headers after 140.247ms - 200
+[Info   :Zeepkist GTR] 02:07:07 End processing HTTP request after 140.4626ms - 200
+[Info   :Zeepkist GTR] 02:07:07 End processing HTTP request after 142.6002ms - 200
+[Warning:Zeepkist GTR] 02:07:08 Unable to resolve current level GraphQL ID
+ReleaseTheZeepkists(): CurrentPhysicsTime: 0.000
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=-13936, pre=540, post=540, duplicatePre=441, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=376552, pre=276, post=276, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=376562, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=-50824, pre=269, post=269, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=-50798, pre=269, post=269, duplicatePre=0, unpaired=0, pending=False, role=EditorPlaytest, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=376558, frame=2884, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=376576, frame=2884, role=Photomode, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera pipeline: id=376576, role=Photomode, path=DeferredShading, HDR=True, MSAA=False, depth=Depth, colourSpace=Gamma; imageEffect[1]=UnityEngine.Rendering.PostProcessing.PostProcessLayer,active=True; postLayer[1]:active=True,contract=validated-SHA256=3B59A3DA5E8874BF47C070EAAC7A551297B9B0EBA78D375D627AB69348B440A0/temporalIL=476,antialiasingMode=SubpixelMorphologicalAntialiasing,finalBlitToCameraTarget=False,stopNaNPropagation=True,breakBeforeColorGrading=False,shader.copyStd=Hidden/PostProcessing/CopyStd/supported=True,shader.uber=Hidden/PostProcessing/Uber/supported=True,shader.finalPass=Hidden/PostProcessing/FinalPass/supported=True,shader.temporalAntialiasing=Hidden/PostProcessing/TemporalAntialiasing/supported=True,shader.motionBlur=Hidden/PostProcessing/MotionBlur/supported=True; imageEffect[8]=HxVolumetricImageEffect,active=False; postLayers=1,activePostLayers=1,componentsTruncated=False
+[Info   :Gate A Camera Probe] Gate A camera pipeline: id=376576, role=Photomode, path=DeferredShading, HDR=True, MSAA=False, depth=Depth, colourSpace=Gamma; imageEffect[1]=UnityEngine.Rendering.PostProcessing.PostProcessLayer,active=True; postLayer[1]:active=True,contract=validated-SHA256=3B59A3DA5E8874BF47C070EAAC7A551297B9B0EBA78D375D627AB69348B440A0/temporalIL=476,antialiasingMode=SubpixelMorphologicalAntialiasing,finalBlitToCameraTarget=False,stopNaNPropagation=True,breakBeforeColorGrading=False,shader.copyStd=Hidden/PostProcessing/CopyStd/supported=True,shader.uber=Hidden/PostProcessing/Uber/supported=True,shader.finalPass=Hidden/PostProcessing/FinalPass/supported=True,shader.temporalAntialiasing=Hidden/PostProcessing/TemporalAntialiasing/supported=True,shader.motionBlur=Hidden/PostProcessing/MotionBlur/supported=True; imageEffect[8]=HxVolumetricImageEffect,active=True; postLayers=1,activePostLayers=1,componentsTruncated=False
+Unloading 8 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 78.834900 ms
+[Info   : LogicLink] SelectionManager created!
+[Info   : LogicLink] PlaneManager created!
+[Info   : LogicLink] Entering level editor!
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=1470, post=1470, duplicatePre=1216, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=376552, pre=741, post=741, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=376562, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-50824, pre=484, post=484, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-50798, pre=484, post=484, duplicatePre=0, unpaired=0, pending=False, role=EditorPlaytest, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=376558, pre=250, post=250, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=376576, pre=250, post=250, duplicatePre=0, unpaired=0, pending=False, role=Photomode, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-52956, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( LevelEditor2 ) - 02:07:15
+
+
+Unloading 152 unused Assets to reduce memory usage. Loaded Objects now: 182066.
+Total: 78.651000 ms (FindLiveObjects: 7.193500 ms CreateObjectMapping: 10.663200 ms MarkObjects: 60.327600 ms  DeleteObjects: 0.466100 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 182066.
+Total: 86.399500 ms (FindLiveObjects: 9.216300 ms CreateObjectMapping: 12.506600 ms MarkObjects: 64.432500 ms  DeleteObjects: 0.243300 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+GeneralLevelLoader.cs: PrimeGeneric() called! Reason: PrimeForLevelEditor()_v15
+[Info   :Gate A Camera Probe] Gate A camera state: id=393914, frame=3134, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=3134, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=393912, frame=3134, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera state: id=393910, frame=3134, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera state: id=393908, frame=3134, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+Unloading 67 unused Assets to reduce memory usage. Loaded Objects now: 183814.
+Total: 86.580900 ms (FindLiveObjects: 8.646500 ms CreateObjectMapping: 11.875800 ms MarkObjects: 65.669800 ms  DeleteObjects: 0.388600 ms)
+
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\Roaming\Zeepkist\Autosaves\2026-37\Autosave-2026-9-12_2-7-17\Autosave-2026-9-12_2-7-17.zeeplevel
+SimpleSafeWriteAllTextNoBackup: C:\Users\wopia\AppData\Roaming\Zeepkist\Autosaves\2026-37\Autosave-2026-9-12_2-7-17\Autosave-2026-9-12_2-7-17.zeeplevel
+Unloading 7 Unused Serialized files (Serialized files now loaded: 3)
+[Info   : LogicLink] Exiting level editor!
+UnloadTime: 11.268000 ms
+[Info   :Chat Utilities] Chat Utilities loaded chat commands. Count: 67
+[UserDataStore] loaded all user data from JSON. 
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=393914, pre=12, post=12, duplicatePre=11, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=162, post=162, duplicatePre=131, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=393912, pre=82, post=82, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=393910, pre=82, post=82, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=393908, pre=82, post=82, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=1920x1224
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-66736, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( 3D_MainMenu ) - 02:07:17
+
+
+Unloading 147 unused Assets to reduce memory usage. Loaded Objects now: 185116.
+Total: 77.724200 ms (FindLiveObjects: 7.197300 ms CreateObjectMapping: 10.151300 ms MarkObjects: 59.958900 ms  DeleteObjects: 0.416400 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 185116.
+Total: 83.165500 ms (FindLiveObjects: 9.196200 ms CreateObjectMapping: 11.614000 ms MarkObjects: 62.153400 ms  DeleteObjects: 0.201300 ms)
+
+[Info   :Gate A Camera Probe] Gate A camera state: id=404676, frame=3216, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+SKYBOX GOTO: 0
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=3216, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=404680, frame=3216, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=404678, frame=3216, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+Unloading 7 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 3.996600 ms
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=404676, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=858, post=858, duplicatePre=711, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=404680, pre=430, post=430, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=404678, pre=430, post=430, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-67018, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( SelectLevelScene ) - 02:07:22
+
+
+Unloading 2757 unused Assets to reduce memory usage. Loaded Objects now: 176925.
+Total: 81.256400 ms (FindLiveObjects: 7.036200 ms CreateObjectMapping: 10.061100 ms MarkObjects: 62.704500 ms  DeleteObjects: 1.454200 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 176925.
+Total: 79.154400 ms (FindLiveObjects: 7.536400 ms CreateObjectMapping: 10.719800 ms MarkObjects: 60.695400 ms  DeleteObjects: 0.202200 ms)
+
+Disable Folder Image
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+RedrawLevelSelectMenu:CardEmpty() - Reason 1
+Disable Folder Image
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+RedrawLevelSelectMenu:CardEmpty() - Reason 1
+Disable Folder Image
+[Info   :Gate A Camera Probe] Gate A camera state: id=411864, frame=3646, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=3646, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=411860, frame=3646, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=411862, frame=3646, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=411866, frame=3646, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+Unloading 2 unused Assets to reduce memory usage. Loaded Objects now: 176962.
+Total: 94.134000 ms (FindLiveObjects: 10.290000 ms CreateObjectMapping: 14.520900 ms MarkObjects: 69.091800 ms  DeleteObjects: 0.230700 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+RedrawLevelSelectMenu:CardEmpty() - Reason 1
+Disable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 4
+Disable Folder Image
+Enable Folder Image
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 176962.
+Total: 92.770000 ms (FindLiveObjects: 8.850900 ms CreateObjectMapping: 12.071700 ms MarkObjects: 71.646800 ms  DeleteObjects: 0.200300 ms)
+
+RedrawLevelSelectMenu:CardEmpty() - Reason 1
+Disable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 4
+Disable Folder Image
+Enable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 1
+Disable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 4
+Disable Folder Image
+Enable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 176956.
+Total: 87.512200 ms (FindLiveObjects: 8.026800 ms CreateObjectMapping: 11.238200 ms MarkObjects: 68.031800 ms  DeleteObjects: 0.214900 ms)
+
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=411864, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=-13936, pre=516, post=516, duplicatePre=426, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=411860, pre=258, post=258, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=411862, pre=258, post=258, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=411866, pre=258, post=258, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+Unloading 6 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 1.812800 ms
+SetupGame.cs: start Awake() sequence
+SetupGame.cs: manager found
+SetupGame.cs: gameMaster located
+SetupGame.cs: calling LoadOfflineLevel (not adventure)
+GetOldLevelData(): resource?: True
+SetupGame.cs: LoadOfflineLevel usev15: True
+SetupGame.cs: level data loaded: ( LoadOfflineLevel )
+SetupGame.cs: name: Level A-01
+SetupGame.cs: UID: ea1
+SetupGame.cs: lines: 0
+SetupGame.cs: path: 
+SetupGame.cs: WID: 0
+GeneralLevelLoader.cs: PrimeGeneric() called! Reason: PrimeForGameplay()_v15
+SetupGame.cs: primed loader for gameplay!
+SetupPersonalBestAndMedals(personalBest: 40.60577 times: 2)
+GameMaster.SetMedalTimes()
+Author 40.10766
+Gold 44
+Silver 48
+Bronze 90
+Personal Best 40.60577
+[Info   :Gate A Camera Probe] Gate A camera state: id=418164, frame=3926, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+SetupGame.cs: cycling and then disabling Garbage Collector (this is fine trust me)
+SetupGame.cs: Awake() complete, time to load!
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=411864, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=558, post=558, duplicatePre=461, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=411860, pre=280, post=280, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=411862, pre=280, post=280, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=411866, pre=280, post=280, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=418164, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-67174, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( GameScene ) - 02:07:26
+
+
+Unloading 20 unused Assets to reduce memory usage. Loaded Objects now: 187144.
+Total: 75.370300 ms (FindLiveObjects: 7.371000 ms CreateObjectMapping: 9.650200 ms MarkObjects: 58.080600 ms  DeleteObjects: 0.268100 ms)
+
+Unloading 1 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 187144.
+Total: 76.939100 ms (FindLiveObjects: 8.333600 ms CreateObjectMapping: 10.749000 ms MarkObjects: 57.631600 ms  DeleteObjects: 0.224400 ms)
+
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=3926, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=418154, frame=3926, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=418164, frame=3932, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+SetupGame.cs: DoStart() - amount of players: 1
+SetupGame.cs: Fans: 0
+SetupGame.cs: Starts: 1
+SetupGame.cs: Finishes: 2
+GameMaster.cs: OnEnable()
+GameMaster.cs: Starts: 1
+GameMaster.cs: Finishes: 2
+spawns: leSpawns
+SetupGame.cs: gameMaster enabled!
+SetupGame.cs: DoStartCoroutine() called!
+GameMaster.cs: StartLevelFirstTime()
+GameMaster.cs: Prepare Collider Edge Bug Fixes
+restart checkpoint 1
+[Info   :Zeepkist GTR] 02:07:26 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:26 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:26 Sending HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:26 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:26 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:26 Sending HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:26 Received HTTP response headers after 92.6315ms - 200
+[Info   :Zeepkist GTR] 02:07:26 Received HTTP response headers after 92.0689ms - 200
+[Info   :Zeepkist GTR] 02:07:26 End processing HTTP request after 92.8438ms - 200
+[Info   :Zeepkist GTR] 02:07:26 End processing HTTP request after 92.2368ms - 200
+[Info   :Zeepkist GTR] 02:07:26 End processing HTTP request after 146.5984ms - 200
+[Info   :Zeepkist GTR] 02:07:26 End processing HTTP request after 145.9716ms - 200
+restart checkpoint 2
+restart checkpoint 3
+restart checkpoint 4
+restart checkpoint 5
+SetupPersonalBestAndMedals(personalBest: 40.60577 times: 2)
+GameMaster.SetMedalTimes()
+Author 40.10766
+Gold 44
+Silver 48
+Bronze 90
+Personal Best 40.60577
+doRestartEventOnFixedUpdate: set to true, waiting for trigger in next fixedUpdate
+restart checkpoint 6
+doRestartEventOnFixedUpdate: restart event triggered
+restart checkpoint 6.1
+restart checkpoint 6.2
+restart checkpoint 6.3
+[Info   :Zeepkist GTR] 02:07:27 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:27 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:27 Sending HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:27 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:27 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:27 Sending HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:27 Stopping existing recorder if any
+restart checkpoint 6.4
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=3936, role=Unsupported, reason=Callback is not the active player camera., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=418154, frame=3936, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=-118540, frame=3936, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=-118514, frame=3936, role=Gameplay, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera pipeline: id=-118514, role=Gameplay, path=DeferredShading, HDR=True, MSAA=False, depth=Depth, colourSpace=Gamma; imageEffect[2]=UnityEngine.Rendering.PostProcessing.PostProcessLayer,active=True; postLayer[2]:active=True,contract=validated-SHA256=3B59A3DA5E8874BF47C070EAAC7A551297B9B0EBA78D375D627AB69348B440A0/temporalIL=476,antialiasingMode=SubpixelMorphologicalAntialiasing,finalBlitToCameraTarget=False,stopNaNPropagation=True,breakBeforeColorGrading=False,shader.copyStd=Hidden/PostProcessing/CopyStd/supported=True,shader.uber=Hidden/PostProcessing/Uber/supported=True,shader.finalPass=Hidden/PostProcessing/FinalPass/supported=True,shader.temporalAntialiasing=Hidden/PostProcessing/TemporalAntialiasing/supported=True,shader.motionBlur=Hidden/PostProcessing/MotionBlur/supported=True; imageEffect[8]=HxVolumetricImageEffect,active=True; postLayers=1,activePostLayers=1,componentsTruncated=False
+restart checkpoint 6.5
+restart checkpoint 6.6
+restart checkpoint 6.7
+restart checkpoint 6.8
+restart checkpoint 6.9
+[Info   :Zeepkist GTR] 02:07:27 Received HTTP response headers after 63.5199ms - 200
+[Info   :Zeepkist GTR] 02:07:27 End processing HTTP request after 63.7176ms - 200
+[Info   :Zeepkist GTR] 02:07:27 End processing HTTP request after 72.3285ms - 200
+[Info   :Zeepkist GTR] 02:07:27 Received HTTP response headers after 108.6572ms - 200
+[Info   :Zeepkist GTR] 02:07:27 End processing HTTP request after 108.8427ms - 200
+[Info   :Zeepkist GTR] 02:07:27 End processing HTTP request after 113.7123ms - 200
+ReleaseTheZeepkists(): CurrentPhysicsTime: 0.000
+[Info   :Gate A Camera Probe] Gate A camera state: id=418160, frame=4177, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=418178, frame=4177, role=Photomode, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera pipeline: id=418178, role=Photomode, path=DeferredShading, HDR=True, MSAA=False, depth=Depth, colourSpace=Gamma; imageEffect[1]=UnityEngine.Rendering.PostProcessing.PostProcessLayer,active=True; postLayer[1]:active=True,contract=validated-SHA256=3B59A3DA5E8874BF47C070EAAC7A551297B9B0EBA78D375D627AB69348B440A0/temporalIL=476,antialiasingMode=SubpixelMorphologicalAntialiasing,finalBlitToCameraTarget=False,stopNaNPropagation=True,breakBeforeColorGrading=False,shader.copyStd=Hidden/PostProcessing/CopyStd/supported=True,shader.uber=Hidden/PostProcessing/Uber/supported=True,shader.finalPass=Hidden/PostProcessing/FinalPass/supported=True,shader.temporalAntialiasing=Hidden/PostProcessing/TemporalAntialiasing/supported=True,shader.motionBlur=Hidden/PostProcessing/MotionBlur/supported=True; imageEffect[8]=HxVolumetricImageEffect,active=False; postLayers=1,activePostLayers=1,componentsTruncated=False
+[Info   :Gate A Camera Probe] Gate A camera pipeline: id=418178, role=Photomode, path=DeferredShading, HDR=True, MSAA=False, depth=Depth, colourSpace=Gamma; imageEffect[1]=UnityEngine.Rendering.PostProcessing.PostProcessLayer,active=True; postLayer[1]:active=True,contract=validated-SHA256=3B59A3DA5E8874BF47C070EAAC7A551297B9B0EBA78D375D627AB69348B440A0/temporalIL=476,antialiasingMode=SubpixelMorphologicalAntialiasing,finalBlitToCameraTarget=False,stopNaNPropagation=True,breakBeforeColorGrading=False,shader.copyStd=Hidden/PostProcessing/CopyStd/supported=True,shader.uber=Hidden/PostProcessing/Uber/supported=True,shader.finalPass=Hidden/PostProcessing/FinalPass/supported=True,shader.temporalAntialiasing=Hidden/PostProcessing/TemporalAntialiasing/supported=True,shader.motionBlur=Hidden/PostProcessing/MotionBlur/supported=True; imageEffect[8]=HxVolumetricImageEffect,active=True; postLayers=1,activePostLayers=1,componentsTruncated=False
+[Warning:Zeepkist GTR] 02:07:32 Current-level record subscription failed
+Unloading 7 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 19.372600 ms
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=1134, post=1134, duplicatePre=936, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=418154, pre=572, post=572, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=418164, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-118540, pre=241, post=241, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-118514, pre=241, post=241, duplicatePre=0, unpaired=0, pending=False, role=Gameplay, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=418160, pre=321, post=321, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=418178, pre=321, post=321, duplicatePre=0, unpaired=0, pending=False, role=Photomode, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-121500, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( SelectLevelScene ) - 02:07:33
+
+
+Unloading 156 unused Assets to reduce memory usage. Loaded Objects now: 176943.
+Total: 76.585100 ms (FindLiveObjects: 6.944800 ms CreateObjectMapping: 9.901800 ms MarkObjects: 59.367000 ms  DeleteObjects: 0.370800 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 176943.
+Total: 78.895700 ms (FindLiveObjects: 7.513000 ms CreateObjectMapping: 10.409400 ms MarkObjects: 60.782400 ms  DeleteObjects: 0.190300 ms)
+
+Disable Folder Image
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+LOADIMAGEASYNC SELECTNEXTLEVELMENU
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+[Info   :Gate A Camera Probe] Gate A camera state: id=433052, frame=4498, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=4498, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=433048, frame=4498, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=433050, frame=4498, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=433054, frame=4498, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+Unloading 2 unused Assets to reduce memory usage. Loaded Objects now: 176981.
+Total: 82.667300 ms (FindLiveObjects: 9.173700 ms CreateObjectMapping: 11.114900 ms MarkObjects: 62.167600 ms  DeleteObjects: 0.210900 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 176980.
+Total: 77.307000 ms (FindLiveObjects: 7.609500 ms CreateObjectMapping: 10.589200 ms MarkObjects: 58.909300 ms  DeleteObjects: 0.198600 ms)
+
+RedrawLevelSelectMenu:CardEmpty() - Reason 2
+Disable Folder Image
+Unloading 7 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 2.103100 ms
+[Info   :Chat Utilities] Chat Utilities loaded chat commands. Count: 67
+[UserDataStore] loaded all user data from JSON. 
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=433052, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=168, post=168, duplicatePre=136, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=433048, pre=85, post=85, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=433050, pre=85, post=85, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=433054, pre=85, post=85, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-121656, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( 3D_MainMenu ) - 02:07:34
+
+
+Unloading 16 unused Assets to reduce memory usage. Loaded Objects now: 185143.
+Total: 83.201000 ms (FindLiveObjects: 7.278500 ms CreateObjectMapping: 11.273200 ms MarkObjects: 64.397600 ms  DeleteObjects: 0.251500 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 185143.
+Total: 80.779600 ms (FindLiveObjects: 8.826000 ms CreateObjectMapping: 10.490800 ms MarkObjects: 61.267500 ms  DeleteObjects: 0.194800 ms)
+
+[Info   :Gate A Camera Probe] Gate A camera state: id=438892, frame=4583, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+SKYBOX GOTO: 0
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=4583, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=438896, frame=4583, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=438894, frame=4583, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+Unloading 7 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 4.046100 ms
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=438892, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=390, post=390, duplicatePre=321, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=438896, pre=197, post=197, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=438894, pre=197, post=197, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-121928, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( Online Lobby ) - 02:07:37
+
+
+Unloading 2756 unused Assets to reduce memory usage. Loaded Objects now: 177223.
+Total: 81.718200 ms (FindLiveObjects: 6.674400 ms CreateObjectMapping: 10.093700 ms MarkObjects: 63.746700 ms  DeleteObjects: 1.203000 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 177223.
+Total: 82.098800 ms (FindLiveObjects: 7.455100 ms CreateObjectMapping: 10.631600 ms MarkObjects: 63.824300 ms  DeleteObjects: 0.187100 ms)
+
+[Info   :Gate A Camera Probe] Gate A camera state: id=446208, frame=4780, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=4780, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=446210, frame=4780, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=446206, frame=4780, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[ZeepkistNetwork] time to connect :)
+ConnectToMasterServer. Build: 2062 - masterIP: 65.21.145.131 - masterPort: 26900 - steamID: 76561198031919228 - username: Akane - SteamTicket: System.Byte[] - NetworkClient: 
+[CLIENT] 0000000000000000 InitiatedConnect: user called connect
+[CLIENT] 7877E3B7BCADD6C9 Connected: Connected to 7877E3B7BCADD6C9
+ZeepkistNetworkPlayer() isLocal: True - steamID: 76561198031919228
+Game Build: 2062
+Build Version: v18p8
+Current Culture: en-GB
+Current Player: Akane (Akane)
+Room list got updated!! 02:07:38 -- 7 | firstLoad: True
+SERVER STATS: 9 - 21 - 26
+PLAYERCOUNT: 26
+Game wants me to join Success 65.21.145.131:16002
+[Info   :ZeepCentraal Zeepkist Network Trace] Zeepkist network trace started: 20260912T010740.287Z-ef63dda14bf04e5694fde4ba75840363.jsonl
+[CLIENT] 7877E3B7BCADD6C9 Disconnecting: 
+[CLIENT] 0000000000000000 InitiatedConnect: user called connect
+[CLIENT] 956B7430C59280AA Connected: Connected to 956B7430C59280AA
+ZeepkistNetworkPlayer() isLocal: False - steamID: 76561198679467221
+RequestUsername() isFetching: False
+not fetching, found friend: zeepcentraal - id: 76561198679467221
+OnJoinedRoom() called. Now this client is in a room.
+host ids 0: 76561198041027402
+host ids 0: 76561198041027402
+host ids 1: 76561198259463003
+host ids 0: 76561198041027402
+host ids 1: 76561198259463003
+host ids 2: 76561198031919228
+host ids 0: 76561198041027402
+host ids 1: 76561198259463003
+host ids 2: 76561198031919228
+host ids 3: 76561198117035460
+host ids 0: 76561198041027402
+host ids 1: 76561198259463003
+host ids 2: 76561198031919228
+host ids 3: 76561198117035460
+host ids 4: 76561198070449541
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=446208, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=-13936, pre=552, post=552, duplicatePre=456, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=446210, pre=277, post=277, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=interval, id=446206, pre=277, post=277, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+Unloading 6 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 2.001100 ms
+SetupGame.cs: start Awake() sequence
+SetupGame.cs: manager found
+SetupGame.cs: gameMaster located
+ban check 1
+SetupGame.cs: cycling and then disabling Garbage Collector (this is fine trust me)
+SetupGame.cs: Awake() complete, time to load!
+[NetworkedGhostSpawner] We are Instantiating Player Akane (backup: Akane - UID: 8255 - SteamID: 76561198031919228 - Tag:  )
+[NetworkedGhostSpawner] We are Instantiating Player zeepcentraal (backup: zeepcentraal - UID: 8104 - SteamID: 76561198679467221 - Tag:  )
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=446208, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=708, post=708, duplicatePre=586, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=446210, pre=355, post=355, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=446206, pre=355, post=355, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-122144, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( GameScene ) - 02:07:41
+
+
+Unloading 49 unused Assets to reduce memory usage. Loaded Objects now: 187510.
+Total: 82.036600 ms (FindLiveObjects: 8.502500 ms CreateObjectMapping: 11.566900 ms MarkObjects: 61.643500 ms  DeleteObjects: 0.323300 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 187510.
+Total: 85.739800 ms (FindLiveObjects: 8.864200 ms CreateObjectMapping: 12.065400 ms MarkObjects: 64.611400 ms  DeleteObjects: 0.198200 ms)
+
+[Info   :Gate A Camera Probe] Gate A camera state: id=452952, frame=5135, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+ZEEPGHOST: HELLO WORLD, I AM PLAYER 8255
+ZEEPGHOST: HELLO WORLD, I AM PLAYER 8104
+Updating ghost model! zeepcentraal - Transform Name: zeepcentraal
+OnLevelData #1 - Sticky Slidey 69358 bytes
+v17-debug level UID (is v15): 8in-P6bf6kOqmgd_[CSC]Tommygaming
+v17-debug adventure UID: 
+GetOldLevelData(): resource?: False
+v17-debug GlobalLevel UID: 8in-P6bf6kOqmgd_[CSC]Tommygaming
+SetupGame.cs: level data loaded: ( OnLevelDataReceived UseV15Data )
+SetupGame.cs: name: #1 - Sticky Slidey
+SetupGame.cs: UID: 8in-P6bf6kOqmgd_[CSC]Tommygaming
+SetupGame.cs: lines: 0
+SetupGame.cs: path: 
+SetupGame.cs: WID: 0
+GeneralLevelLoader.cs: PrimeGeneric() called! Reason: PrimeForGameplay()_v15
+SetupGame.cs: primed loader for gameplay!
+SetupPersonalBestAndMedals(personalBest: 0 times: 0)
+GameMaster.SetMedalTimes()
+Author 47.48013
+Gold 48.168
+Silver 49.09
+Bronze 49.165
+Personal Best 0
+ADDOBJECT!! 0
+ADDOBJECT!! 1
+ADDOBJECT!! 2
+ADDOBJECT!! 3
+ADDOBJECT!! 4
+Updating ghost model! Akane - Transform Name: Akane
+GhostHorn: 0 - Boat Horn Min 2 (Object_Horn)
+GhostHorn ID: 6000
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=5135, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=452942, frame=5135, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=True, target=display, size=2560x1440
+ChangeColor Int: 23
+ADDOBJECT!! 0
+ADDOBJECT!! 1
+ADDOBJECT!! 2
+ADDOBJECT!! 3
+ADDOBJECT!! 4
+SetupGame.cs: DoStart() - amount of players: 1
+SetupGame.cs: Fans: 1
+SetupGame.cs: Starts: 1
+SetupGame.cs: Finishes: 1
+GameMaster.cs: OnEnable()
+GameMaster.cs: Starts: 1
+GameMaster.cs: Finishes: 1
+spawns: leSpawns
+SetupGame.cs: gameMaster enabled!
+SetupGame.cs: DoStartCoroutine() called!
+Chat: [02:07:42] - [SERVER]: <color=#FFC531>[<color=#f9cc15>HOST</color>] <size=85%><color=#dedede>Welcome to Track of the Week, Akane<br><br>A time attack tournament featuring a unique level each week.<br><br>View the full tournament leaderboard on <u>zeepki.st/totw</u>!<br><br>You need GTR installed to join the tournament leaderboard.<br><br><size=65%>This is an unattended room, so chat is not monitored. If you find something wrong, please contact Akane on Discord.</size></color></size></color>
+GameMaster.cs: StartLevelFirstTime()
+GameMaster.cs: Prepare Collider Edge Bug Fixes
+restart checkpoint 1
+[Info   :Zeepkist GTR] 02:07:42 Start processing HTTP request "POST" https://backend.zeepki.st/level/request
+[Info   :Zeepkist GTR] 02:07:42 Start processing HTTP request "POST" https://backend.zeepki.st/level/request
+[Info   :Zeepkist GTR] 02:07:42 Sending HTTP request "POST" https://backend.zeepki.st/level/request
+[Info   :Zeepkist GTR] 02:07:42 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:42 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:42 Sending HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:42 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:42 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:42 Sending HTTP request "POST" https://graphql.zeepki.st/
+restart checkpoint 2
+restart checkpoint 3
+restart checkpoint 4
+restart checkpoint 5
+SetupPersonalBestAndMedals(personalBest: 0 times: 0)
+GameMaster.SetMedalTimes()
+Author 47.48013
+Gold 48.168
+Silver 49.09
+Bronze 49.165
+Personal Best 0
+doRestartEventOnFixedUpdate: set to true, waiting for trigger in next fixedUpdate
+restart checkpoint 6
+CYCLE RESTART, BODY[0]: (0.00, 180.00, 77.15)
+doRestartEventOnFixedUpdate: restart event triggered
+restart checkpoint 6.1
+restart checkpoint 6.2
+restart checkpoint 6.3
+[Info   :Zeepkist GTR] 02:07:42 Loading personal best...
+[Info   :Zeepkist GTR] 02:07:42 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:42 Start processing HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:42 Sending HTTP request "POST" https://graphql.zeepki.st/
+[Info   :Zeepkist GTR] 02:07:42 Stopping existing recorder if any
+[Info   :Zeepkist GTR] 02:07:42 Creating new recorder
+restart checkpoint 6.4
+[Info   :Zeepkist GTR] 02:07:42 Received HTTP response headers after 97.3276ms - 200
+[Info   :Zeepkist GTR] 02:07:43 End processing HTTP request after 97.5027ms - 200
+[Info   :Zeepkist GTR] 02:07:43 Received HTTP response headers after 98.9338ms - 200
+[Info   :Zeepkist GTR] 02:07:43 End processing HTTP request after 99.1144ms - 200
+[Info   :Zeepkist GTR] 02:07:43 End processing HTTP request after 101.1028ms - 200
+[Info   :Zeepkist GTR] 02:07:43 End processing HTTP request after 102.5406ms - 200
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=5148, role=Unsupported, reason=Callback is not the active player camera., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=452942, frame=5148, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=-219360, frame=5148, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=-219334, frame=5148, role=Gameplay, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera pipeline: id=-219334, role=Gameplay, path=DeferredShading, HDR=True, MSAA=False, depth=Depth, colourSpace=Gamma; imageEffect[2]=UnityEngine.Rendering.PostProcessing.PostProcessLayer,active=True; postLayer[2]:active=True,contract=validated-SHA256=3B59A3DA5E8874BF47C070EAAC7A551297B9B0EBA78D375D627AB69348B440A0/temporalIL=476,antialiasingMode=SubpixelMorphologicalAntialiasing,finalBlitToCameraTarget=False,stopNaNPropagation=True,breakBeforeColorGrading=False,shader.copyStd=Hidden/PostProcessing/CopyStd/supported=True,shader.uber=Hidden/PostProcessing/Uber/supported=True,shader.finalPass=Hidden/PostProcessing/FinalPass/supported=True,shader.temporalAntialiasing=Hidden/PostProcessing/TemporalAntialiasing/supported=True,shader.motionBlur=Hidden/PostProcessing/MotionBlur/supported=True; imageEffect[8]=HxVolumetricImageEffect,active=True; postLayers=1,activePostLayers=1,componentsTruncated=False
+restart checkpoint 6.5
+restart checkpoint 6.6
+restart checkpoint 6.7
+restart checkpoint 6.8
+restart checkpoint 6.9
+[Info   :Zeepkist GTR] 02:07:43 Received HTTP response headers after 145.4682ms - 200
+[Info   :Zeepkist GTR] 02:07:43 End processing HTTP request after 145.634ms - 200
+[Info   :Zeepkist GTR] 02:07:43 Received HTTP response headers after 63.1976ms - 200
+[Info   :Zeepkist GTR] 02:07:43 End processing HTTP request after 63.3513ms - 200
+[Info   :Zeepkist GTR] 02:07:43 End processing HTTP request after 155.8511ms - 200
+[Info   :Zeepkist GTR] 02:07:43 End processing HTTP request after 64.4596ms - 200
+[Error  :LeaderboardApi] Unhandled exception in InsertTab: System.ArgumentOutOfRangeException: Index must be within the bounds of the List.
+Parameter name: index
+  at System.Collections.Generic.List`1[T].Insert (System.Int32 index, T item) [0x00009] in <9aad1b3a47484d63ba2b3985692d80e9>:0 
+  at ZeepSDK.Leaderboard.LeaderboardHandler.InsertTab (System.Int32 index, ZeepSDK.Leaderboard.ILeaderboardTab tab) [0x00021] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\Leaderboard\LeaderboardHandler.cs:68 
+  at ZeepSDK.Leaderboard.LeaderboardApi.InsertTab (System.Int32 index, ZeepSDK.Leaderboard.ILeaderboardTab tab) [0x00000] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\Leaderboard\LeaderboardApi.cs:98 
+ReleaseTheZeepkists(): CurrentPhysicsTime: 0.000
+[Info   :Zeepkist GTR] 02:07:44 Starting recorder
+[Warning:Zeepkist GTR] 02:07:46 Current-level record subscription failed
+ZeepkistNetwork.Disconnect - reason: Pause Menu Quit
+[CLIENT] 956B7430C59280AA Disconnecting: 
+[CLIENT] 956B7430C59280AA Disconnected: 
+(!!!) DisconnectedFromGame: 
+[Info   :TopOutTournament] The local player left lobby in Top->Out state Inactive
+[Info   :TopOutTournament] Ending Top->Out in state Inactive
+Unloading 7 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 36.953100 ms
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=452952, pre=18, post=18, duplicatePre=16, unpaired=0, pending=False, role=Unsupported, reason=Exactly one local car is required; split-screen and incomplete setup are unsupported., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=918, post=918, duplicatePre=751, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=452942, pre=470, post=470, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-219360, pre=457, post=457, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=Callback is not the active player camera., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-219334, pre=457, post=457, duplicatePre=0, unpaired=0, pending=False, role=Gameplay, reason=eligible, type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-221312, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( Online Lobby ) - 02:07:48
+
+
+Unloading 185 unused Assets to reduce memory usage. Loaded Objects now: 177240.
+Total: 97.612400 ms (FindLiveObjects: 7.274900 ms CreateObjectMapping: 11.309000 ms MarkObjects: 78.592500 ms  DeleteObjects: 0.435500 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 177240.
+Total: 99.397300 ms (FindLiveObjects: 8.089200 ms CreateObjectMapping: 11.219000 ms MarkObjects: 79.804900 ms  DeleteObjects: 0.283200 ms)
+
+[ZeepkistNetwork] time to connect :)
+ConnectToMasterServer. Build: 2062 - masterIP: 65.21.145.131 - masterPort: 26900 - steamID: 76561198031919228 - username: Akane - SteamTicket: System.Byte[] - NetworkClient: 
+[Info   :Gate A Camera Probe] Gate A camera state: id=467958, frame=5605, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[CLIENT] 0000000000000000 InitiatedConnect: user called connect
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=5605, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=467960, frame=5605, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=467956, frame=5605, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[CLIENT] 7877E3B7BCADD6C9 Connected: Connected to 7877E3B7BCADD6C9
+ZeepkistNetworkPlayer() isLocal: True - steamID: 76561198031919228
+Game Build: 2062
+Build Version: v18p8
+Current Culture: en-GB
+Current Player: Akane (Akane)
+Room list got updated!! 02:07:49 -- 7 | firstLoad: True
+SERVER STATS: 9 - 21 - 26
+ZeepkistNetwork.Disconnect - reason: BackToMainMenu()
+Unloading 7 Unused Serialized files (Serialized files now loaded: 3)
+UnloadTime: 2.117000 ms
+[Info   :Chat Utilities] Chat Utilities loaded chat commands. Count: 67
+[UserDataStore] loaded all user data from JSON. 
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=467958, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=-13936, pre=312, post=312, duplicatePre=256, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=467960, pre=156, post=156, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=scene-load, id=467956, pre=156, post=156, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera scene boundary: handle=-221528, mode=Single
+
+
+
+>>>>>> PlayerManager.OnSceneLoaded( 3D_MainMenu ) - 02:07:50
+
+
+Unloading 48 unused Assets to reduce memory usage. Loaded Objects now: 185170.
+Total: 90.370300 ms (FindLiveObjects: 7.015000 ms CreateObjectMapping: 10.225800 ms MarkObjects: 72.827600 ms  DeleteObjects: 0.301500 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 185170.
+Total: 94.621000 ms (FindLiveObjects: 8.045800 ms CreateObjectMapping: 10.406500 ms MarkObjects: 75.966100 ms  DeleteObjects: 0.202200 ms)
+
+[Info   :Gate A Camera Probe] Gate A camera state: id=474242, frame=5761, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[CLIENT] 7877E3B7BCADD6C9 Disconnecting: 
+[CLIENT] 7877E3B7BCADD6C9 Disconnected: 
+(!!!) DisconnectedFromMaster: 
+Resetting lobbyWeWantToJoin
+SKYBOX GOTO: 0
+[Info   :Gate A Camera Probe] Gate A camera state: id=-13936, frame=5761, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera state: id=474246, frame=5761, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera state: id=474244, frame=5761, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+ZeepkistNetwork.Disconnect - reason: OnApplicationQuit()
+Setting up 12 worker threads for Enlighten.
+ZeepkistNetwork.Disconnect - reason: NetworkClientManager OnDestroy()
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=stop, id=474242, pre=6, post=6, duplicatePre=5, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=False, target=texture, size=2048x2048
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=stop, id=-13936, pre=288, post=288, duplicatePre=236, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Reflection, enabled=False, target=texture, size=1024x1024
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=stop, id=474246, pre=146, post=146, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera counts: phase=stop, id=474244, pre=146, post=146, duplicatePre=0, unpaired=0, pending=False, role=Unsupported, reason=No active gameplay master., type=Game, enabled=True, target=display, size=2560x1440
+[Info   :Gate A Camera Probe] Gate A camera probe stopped. No live rendering correctness claim.
+NullReferenceException: Object reference not set to an instance of an object
+  at ZeepSDK.UI.UIApi.RemoveToolbarDrawer (ZeepSDK.UI.IZeepToolbarDrawer drawer) [0x0000e] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\UI\UIApi.cs:200 
+  at RCT.Plugin.OnDestroy () [0x00013] in <8b01d817135d4299b884a9c0e6042b5e>:0 
+
+(Filename: D:/a/ZeepSDK/ZeepSDK/ZeepSDK/UI/UIApi.cs Line: 200)
+
+[Error  :LeaderboardApi] Unhandled exception in RemoveTab: System.NullReferenceException: Object reference not set to an instance of an object
+  at ZeepSDK.Leaderboard.LeaderboardApi.RemoveTab (ZeepSDK.Leaderboard.ILeaderboardTab tab) [0x00000] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\Leaderboard\LeaderboardApi.cs:114 
+NullReferenceException: Object reference not set to an instance of an object
+  at COTDTracker.CupPlayerTracker.EndCup () [0x0008b] in <ff51a1ec4d4f4c14b0042cb1ca466369>:0 
+  at COTDTracker.Plugin.OnDestroy () [0x00001] in <ff51a1ec4d4f4c14b0042cb1ca466369>:0 
+
+NullReferenceException: Object reference not set to an instance of an object
+  at ZeepSDK.UI.UIApi.RemoveZeepGUIDrawer (ZeepSDK.UI.IZeepGUIDrawer drawer) [0x0000e] in D:\a\ZeepSDK\ZeepSDK\ZeepSDK\UI\UIApi.cs:176 
+  at LogicLink.Plugin.OnDestroy () [0x00000] in <1f8f345386ad4370ba6d97ce4794732a>:0 
+
+(Filename: D:/a/ZeepSDK/ZeepSDK/ZeepSDK/UI/UIApi.cs Line: 176)
+
+[Info   :Zeepkist RTM] 02:07:52 Application is shutting down...
+[Info   :Zeepkist RTM] 02:07:52 Unpatching
+Memory Statistics:
+[ALLOC_TEMP_TLS] TLS Allocator
+  StackAllocators : 
+    [ALLOC_TEMP_MAIN]
+      Peak usage frame count: [2.0 KB-4.0 KB]: 539 frames, [4.0 KB-8.0 KB]: 564 frames, [8.0 KB-16.0 KB]: 376 frames, [16.0 KB-32.0 KB]: 3338 frames, [32.0 KB-64.0 KB]: 800 frames, [64.0 KB-128.0 KB]: 6 frames, [128.0 KB-256.0 KB]: 11 frames, [256.0 KB-0.5 MB]: 7 frames, [0.5 MB-1.0 MB]: 240 frames, [2.0 MB-4.0 MB]: 1 frames, [4.0 MB-8.0 MB]: 24 frames
+      Initial Block Size 4.0 MB
+      Current Block Size 7.8 MB
+      Peak Allocated Bytes 7.8 MB
+      Overflow Count 752
+    [ALLOC_TEMP_Job.Worker 18]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Loading.PreloadManager]
+      Initial Block Size 256.0 KB
+      Current Block Size 0.5 MB
+      Peak Allocated Bytes 423.3 KB
+      Overflow Count 266015
+    [ALLOC_TEMP_Background Job.Worker 8]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 10]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 1.5 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 16]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 6]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 4]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 14]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 101.7 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 17]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 3]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 12]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 1]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 1.4 KB
+      Overflow Count 0
+    [ALLOC_TEMP_AssetGarbageCollectorHelper] x 23
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 5]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 13]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 11]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 2]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 3]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 66 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 0]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 485 B
+      Overflow Count 1
+    [ALLOC_TEMP_Job.Worker 20]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 11]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 98.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 4]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_BatchDeleteObjects]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 6]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 0]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 99.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 21]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 5]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 14]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_ReadCacheIndex]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0.5 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 9]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 66 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 13]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 98.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_EnlightenWorker] x 12
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 15]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 2]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 7]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 22]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 101.7 KB
+      Overflow Count 0
+    [ALLOC_TEMP_UnityGfxDeviceWorker]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 25.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 9]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 8]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 96.7 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 7]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 98.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 1]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 99.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 10]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_CloudJob.Worker 0]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 3.4 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 15]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 19]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 98.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 12]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 100.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Loading.AsyncRead]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 61.4 KB
+      Overflow Count 0
+[ALLOC_DEFAULT] Dual Thread Allocator
+  Peak main deferred allocation count 56481
+    [ALLOC_BUCKET]
+      Large Block size 4.0 MB
+      Used Block count 1
+      Peak Allocated bytes 4.0 MB
+      Failed Allocations. Bucket layout:
+        16B: 13 Subsections = 13312 buckets. Failed count: 112699
+        32B: 23 Subsections = 11776 buckets. Failed count: 520662
+        48B: 49 Subsections = 16725 buckets. Failed count: 175494
+        64B: 36 Subsections = 9216 buckets. Failed count: 124963
+        80B: 35 Subsections = 7168 buckets. Failed count: 27760
+        96B: 44 Subsections = 7509 buckets. Failed count: 12414
+        112B: 39 Subsections = 5705 buckets. Failed count: 242500
+        128B: 17 Subsections = 2176 buckets. Failed count: 101846
+    [ALLOC_DEFAULT_MAIN]
+      Peak usage frame count: [8.0 MB-16.0 MB]: 4 frames, [16.0 MB-32.0 MB]: 540 frames, [32.0 MB-64.0 MB]: 4897 frames, [64.0 MB-128.0 MB]: 465 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 5
+      Peak Allocated memory 68.0 MB
+      Peak Large allocation bytes 0 B
+    [ALLOC_DEFAULT_THREAD]
+      Peak usage frame count: [4.0 MB-8.0 MB]: 3 frames, [16.0 MB-32.0 MB]: 1 frames, [64.0 MB-128.0 MB]: 1 frames, [128.0 MB-256.0 MB]: 5901 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 10
+      Peak Allocated memory 194.9 MB
+      Peak Large allocation bytes 64.0 MB
+[ALLOC_TEMP_JOB_1_FRAME]
+  Initial Block Size 2.0 MB
+  Used Block Count 1
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_TEMP_JOB_2_FRAMES]
+  Initial Block Size 2.0 MB
+  Used Block Count 1
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_TEMP_JOB_4_FRAMES (JobTemp)]
+  Initial Block Size 2.0 MB
+  Used Block Count 22
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_TEMP_JOB_ASYNC (Background)]
+  Initial Block Size 1.0 MB
+  Used Block Count 30
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_GFX] Dual Thread Allocator
+  Peak main deferred allocation count 64
+    [ALLOC_BUCKET]
+      Large Block size 4.0 MB
+      Used Block count 1
+      Peak Allocated bytes 4.0 MB
+      Failed Allocations. Bucket layout:
+        16B: 13 Subsections = 13312 buckets. Failed count: 112699
+        32B: 23 Subsections = 11776 buckets. Failed count: 520662
+        48B: 49 Subsections = 16725 buckets. Failed count: 175494
+        64B: 36 Subsections = 9216 buckets. Failed count: 124963
+        80B: 35 Subsections = 7168 buckets. Failed count: 27760
+        96B: 44 Subsections = 7509 buckets. Failed count: 12414
+        112B: 39 Subsections = 5705 buckets. Failed count: 242500
+        128B: 17 Subsections = 2176 buckets. Failed count: 101846
+    [ALLOC_GFX_MAIN]
+      Peak usage frame count: [4.0 MB-8.0 MB]: 7 frames, [8.0 MB-16.0 MB]: 542 frames, [64.0 MB-128.0 MB]: 4298 frames, [128.0 MB-256.0 MB]: 157 frames, [256.0 MB-0.50 GB]: 900 frames, [0.50 GB-1.00 GB]: 2 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 6
+      Peak Allocated memory 0.53 GB
+      Peak Large allocation bytes 476.4 MB
+    [ALLOC_GFX_THREAD]
+      Peak usage frame count: [4.0 MB-8.0 MB]: 4 frames, [64.0 MB-128.0 MB]: 1 frames, [0.50 GB-1.00 GB]: 5901 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 33
+      Peak Allocated memory 0.51 GB
+      Peak Large allocation bytes 0 B
+[ALLOC_CACHEOBJECTS] Dual Thread Allocator
+  Peak main deferred allocation count 389
+    [ALLOC_BUCKET]
+      Large Block size 4.0 MB
+      Used Block count 1
+      Peak Allocated bytes 4.0 MB
+      Failed Allocations. Bucket layout:
+        16B: 13 Subsections = 13312 buckets. Failed count: 112699
+        32B: 23 Subsections = 11776 buckets. Failed count: 520662
+        48B: 49 Subsections = 16725 buckets. Failed count: 175494
+        64B: 36 Subsections = 9216 buckets. Failed count: 124963
+        80B: 35 Subsections = 7168 buckets. Failed count: 27760
+        96B: 44 Subsections = 7509 buckets. Failed count: 12414
+        112B: 39 Subsections = 5705 buckets. Failed count: 242500
+        128B: 17 Subsections = 2176 buckets. Failed count: 101846
+    [ALLOC_CACHEOBJECTS_MAIN]
+      Peak usage frame count: [8.0 MB-16.0 MB]: 5 frames, [16.0 MB-32.0 MB]: 5901 frames
+      Requested Block Size 4.0 MB
+      Peak Block count 6
+      Peak Allocated memory 22.3 MB
+      Peak Large allocation bytes 6.8 MB
+    [ALLOC_CACHEOBJECTS_THREAD]
+      Peak usage frame count: [1.0 MB-2.0 MB]: 4 frames, [64.0 MB-128.0 MB]: 1 frames, [128.0 MB-256.0 MB]: 5901 frames
+      Requested Block Size 4.0 MB
+      Peak Block count 44
+      Peak Allocated memory 187.2 MB
+      Peak Large allocation bytes 24.7 MB
+[ALLOC_TYPETREE] Dual Thread Allocator
+  Peak main deferred allocation count 0
+    [ALLOC_BUCKET]
+      Large Block size 4.0 MB
+      Used Block count 1
+      Peak Allocated bytes 4.0 MB
+      Failed Allocations. Bucket layout:
+        16B: 13 Subsections = 13312 buckets. Failed count: 112699
+        32B: 23 Subsections = 11776 buckets. Failed count: 520662
+        48B: 49 Subsections = 16725 buckets. Failed count: 175494
+        64B: 36 Subsections = 9216 buckets. Failed count: 124963
+        80B: 35 Subsections = 7168 buckets. Failed count: 27760
+        96B: 44 Subsections = 7509 buckets. Failed count: 12414
+        112B: 39 Subsections = 5705 buckets. Failed count: 242500
+        128B: 17 Subsections = 2176 buckets. Failed count: 101846
+    [ALLOC_TYPETREE_MAIN]
+      Peak usage frame count: [256.0 KB-0.5 MB]: 5906 frames
+      Requested Block Size 2.0 MB
+      Peak Block count 1
+      Peak Allocated memory 470.1 KB
+      Peak Large allocation bytes 0 B
+    [ALLOC_TYPETREE_THREAD]
+      Peak usage frame count: [64.0 KB-128.0 KB]: 1 frames, [128.0 KB-256.0 KB]: 4 frames, [256.0 KB-0.5 MB]: 5901 frames
+      Requested Block Size 2.0 MB
+      Peak Block count 1
+      Peak Allocated memory 478.1 KB
+      Peak Large allocation bytes 0 B

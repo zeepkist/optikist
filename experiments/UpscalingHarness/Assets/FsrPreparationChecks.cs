@@ -12,6 +12,8 @@ public static class FsrPreparationChecks
         var opaque = new Texture2D(width, height, TextureFormat.RGBAFloat, false, true);
         var depth = new Texture2D(width, height, TextureFormat.RGBAFloat, false, true);
         var motion = new Texture2D(width, height, TextureFormat.RGBAFloat, false, true);
+        var encoded = new RenderTexture(width, height, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { enableRandomWrite = true };
+        if (!encoded.Create()) throw new Exception("Output conversion test target failed.");
         try
         {
             for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
@@ -29,8 +31,10 @@ public static class FsrPreparationChecks
             {
                 bool gamma = (flags & 8) != 0, flipC = (flags & 1) != 0, flipD = (flags & 2) != 0, flipM = (flags & 4) != 0;
                 commands.Clear(); prepare.Record(commands, colour, opaque, depth, motion, gamma, flipC, flipD, flipM);
+                prepare.EncodePostProcess(commands, prepare.Colour, encoded);
                 Graphics.ExecuteCommandBuffer(commands);
                 Color[] c = Read(prepare.Colour), d = Read(prepare.Depth), m = Read(prepare.Motion), r = Read(prepare.Reactive);
+                Color[] post = Read(encoded);
                 for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
                 {
                     int i = y * width + x;
@@ -38,6 +42,15 @@ public static class FsrPreparationChecks
                     Color original = Linear(opaque.GetPixel(x, flipC ? height - 1 - y : y), gamma);
                     Color rawMotion = motion.GetPixel(x, flipM ? height - 1 - y : y);
                     for (int channel = 0; channel < 3; channel++) Check(c[i][channel], expected[channel], "linear HDR colour");
+                    for (int channel = 0; channel < 3; channel++)
+                    {
+                        float linear = c[i][channel];
+                        float gammaExpected = linear <= .0031308f ? linear * 12.92f : 1.055f * Mathf.Pow(linear, 1f / 2.4f) - .055f;
+                        Check(post[i][channel], gammaExpected, "post-process input encoding");
+                        if (Mathf.Abs(Convert(post[i][channel]) - linear) > .004f * Mathf.Max(1, linear))
+                            throw new Exception("Gamma post-processing boundary changed linear HDR brightness.");
+                    }
+                    Check(post[i].a, c[i].a, "post-process alpha preservation");
                     Check(d[i].r, depth.GetPixel(x, flipD ? height - 1 - y : y).r, "device depth");
                     Check(m[i].r, -rawMotion.r, "signed motion X");
                     Check(m[i].g, rawMotion.g * (flipM ? 1 : -1), "signed motion Y");
@@ -46,8 +59,9 @@ public static class FsrPreparationChecks
                 }
             }
             Debug.Log("FSR input preparation PASSED: 16 gamma/orientation combinations, signed XY motion, raw depth, HDR/opaque-reactive masks, 13x9 bounds.");
+            Debug.Log("FSR post-processing colour boundary PASSED: sRGB encode/decode, dark branch, HDR above one, alpha and non-aligned bounds.");
         }
-        finally { foreach (var texture in new[] { colour, opaque, depth, motion }) UnityEngine.Object.DestroyImmediate(texture); }
+        finally { encoded.Release(); UnityEngine.Object.DestroyImmediate(encoded); foreach (var texture in new[] { colour, opaque, depth, motion }) UnityEngine.Object.DestroyImmediate(texture); }
     }
     private static Color Linear(Color c, bool gamma) => gamma ? new Color(Convert(c.r), Convert(c.g), Convert(c.b), 1) : c;
     private static float Convert(float x) => x <= .04045f ? x / 12.92f : Mathf.Pow((x + .055f) / 1.055f, 2.4f);

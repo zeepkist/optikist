@@ -3,23 +3,41 @@ param(
     [ValidateSet('FsrPostProcessing', 'FsrScene', 'Fsr', 'Depth', 'Temporal', 'Composition', 'Native', 'CameraLifecycle', 'CoordinatorRender', 'GameCameraSelection', 'PostProcessingContract', 'PostProcessingHook', 'PostProcessingRender', 'PostProcessingAntialiasing', 'PostProcessingComposition', 'PostProcessingLoop', 'PostProcessingLoopUi', 'PostProcessingAutomatic', 'PostProcessingPresentation', 'PostProcessingPresentationResize')][string]$Gate = 'Depth',
     [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe',
     [string]$PostProcessingAssembly = 'X:\Steam\steamapps\common\Zeepkist\Zeepkist_Data\Managed\Unity.Postprocessing.Runtime.dll',
-    [ValidateSet('Gamma', 'Linear')][string]$ColourSpace = 'Gamma'
+    [ValidateSet('Gamma', 'Linear')][string]$ColourSpace = 'Gamma',
+    [switch]$UseFsr,
+    [switch]$UseHxFixture,
+    [switch]$UseHxTrial
 )
 $ErrorActionPreference = 'Stop'
 $isPresentation = $Gate -in @('PostProcessingPresentation', 'PostProcessingPresentationResize')
+if ($UseFsr -and (-not $isPresentation -or $GraphicsApi -ne 'Direct3D11')) {
+    throw '-UseFsr requires a Direct3D11 standalone presentation gate.'
+}
+if ($UseHxFixture -and ($GraphicsApi -ne 'Direct3D11' -or (-not $UseFsr -and $Gate -ne 'FsrPostProcessing'))) {
+    throw '-UseHxFixture requires FsrPostProcessing or a DX11 -UseFsr presentation gate.'
+}
+if ($UseHxTrial -and ($UseHxFixture -or $UseFsr -or $GraphicsApi -ne 'Direct3D11' -or (-not $isPresentation -and $Gate -ne 'PostProcessingAutomatic'))) {
+    throw '-UseHxTrial requires a DX11 PostProcessingAutomatic or non-FSR presentation gate.'
+}
 if ($PSBoundParameters.ContainsKey('ColourSpace') -and -not $isPresentation) {
     throw '-ColourSpace applies only to standalone presentation gates.'
 }
 $isPostProcessing = $Gate.StartsWith('PostProcessing') -or $Gate -eq 'FsrPostProcessing'
 $needsHookHarness = $isPostProcessing -and $Gate -ne 'PostProcessingContract'
 $project = Join-Path $PSScriptRoot 'experiments\UpscalingHarness'
-foreach ($sourcePath in @('src/Zeepkist.Performance.Core/UpscalingPolicy.cs', 'src/Zeepkist.Performance.Mod/UpscalingApi.cs', 'src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Performance.Mod/Fsr31ShaderBundle.cs', 'src/Zeepkist.Performance.Mod/Fsr31InputPreparation.cs', 'src/Zeepkist.Performance.Mod/UpscalingHxOpaqueLease.cs')) {
+foreach ($name in @('UpscalingHxComposite', 'UpscalingHxFrameState', 'Fsr31CameraPipeline', 'UpscalingBackbufferSubmission', 'UpscalingUiCompatibility', 'UpscalingUiCameraLease', 'Fsr31GameplayPresenter')) {
+    $source = Join-Path $PSScriptRoot "src/Zeepkist.Performance.Mod/$name.cs"
+    $copy = Join-Path $project "Assets/$name.cs"
+    Copy-Item -LiteralPath $source -Destination $copy -Force
+    if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $copy).Hash) { throw "Hx source copy mismatch: $name" }
+}
+foreach ($sourcePath in @('src/Zeepkist.Performance.Core/UpscalingPolicy.cs', 'src/Zeepkist.Performance.Mod/UpscalingApi.cs', 'src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Performance.Mod/Fsr31ShaderBundle.cs', 'src/Zeepkist.Performance.Mod/Fsr31InputPreparation.cs', 'src/Zeepkist.Performance.Mod/UpscalingHxOpaqueLease.cs', 'src/Zeepkist.Performance.Mod/Fsr31RenderSession.cs', 'src/Zeepkist.Performance.Mod/Fsr31RetirementQueue.cs', 'src/Zeepkist.Performance.Mod/Fsr31SessionOwner.cs')) {
     $source = Join-Path $PSScriptRoot $sourcePath
     $copy = Join-Path $project ('Assets/' + [IO.Path]::GetFileName($source))
     Copy-Item -LiteralPath $source -Destination $copy -Force
     if ((Get-FileHash $source).Hash -ne (Get-FileHash $copy).Hash) { throw "FSR source copy mismatch: $sourcePath" }
 }
-if ($Gate.StartsWith('Fsr')) {
+if ($Gate.StartsWith('Fsr') -or $UseFsr) {
     $dependency = Get-Content (Join-Path $PSScriptRoot 'fsr-dependency-manifest.json') -Raw | ConvertFrom-Json
     foreach ($file in $dependency.files) {
         if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $file.path)).Hash -ne $file.sha256) { throw "Pinned FSR source hash mismatch: $($file.path)" }
@@ -57,7 +75,7 @@ if ($isPostProcessing -and -not (Test-Path -LiteralPath $PostProcessingAssembly)
 $output = Join-Path $PSScriptRoot 'artifacts\upscaling-validation'
 New-Item -ItemType Directory -Force $output | Out-Null
 $log = Join-Path $output ("harness-" + $Gate + '-' + $GraphicsApi + '-' + [Guid]::NewGuid().ToString('N') + '.log')
-if ($isPresentation) { $log = Join-Path $output ("harness-$Gate-$GraphicsApi-$ColourSpace-" + [Guid]::NewGuid().ToString('N') + '.log') }
+if ($isPresentation) { $log = Join-Path $output ("harness-$Gate-$GraphicsApi-$ColourSpace-" + $(if ($UseFsr) { 'Fsr-' } else { '' }) + [Guid]::NewGuid().ToString('N') + '.log') }
 if ($needsHookHarness) {
     # Separate .NET assembly carries pinned Harmony dependencies; no dependency DLLs
     # or replacement post-processing assembly are imported into Unity Assets or the game.
@@ -145,7 +163,14 @@ if ($isPresentation) {
     $arguments = @($graphics, '-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720',
         '-postProcessingAssembly', "`"$PostProcessingAssembly`"", '-hookHarnessAssembly', "`"$hookAssembly`"", '-presentationColourSpace', $ColourSpace, '-logFile', "`"$log`"")
     if ($Gate -eq 'PostProcessingPresentationResize') { $arguments += '-presentationResize' }
+    if ($UseFsr) {
+        $fsrBundle = Join-Path $PSScriptRoot 'artifacts\fsr-assets\ZeepCentraal.Optikist.upscaling'
+        if (-not (Test-Path -LiteralPath $fsrBundle)) { throw 'Build FSR shaders with -Gate Fsr first.' }
+        $arguments += @('-fsrBundle', "`"$fsrBundle`"", '-fsrBundleSha256', (Get-FileHash -LiteralPath $fsrBundle).Hash)
+    }
 }
+if ($UseHxFixture) { $arguments += '-fsrHxFixture' }
+if ($UseHxTrial) { $arguments += '-hxNativeTrial' }
 $process = Start-Process -FilePath $executable -ArgumentList $arguments -PassThru
 $deadline = [DateTime]::UtcNow.AddMinutes(5)
 while (-not $process.WaitForExit(1000)) {
@@ -185,7 +210,42 @@ if ($process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $log -SimpleMat
         Select-Object -First 10 | ForEach-Object { $_.ToString() } | Write-Host
     throw "Upscaling harness failed. Log: $log"
 }
+if (Select-String -LiteralPath $log -SimpleMatch 'Dimensions of color surface does not match dimensions of depth surface') {
+    throw "Unity reported mismatched colour/depth attachments despite completion markers. Log: $log"
+}
 if ($isPresentation -and -not (Select-String -LiteralPath $log -SimpleMatch "Presentation colour-space contract PASSED: $ColourSpace.")) {
     throw "Presentation did not verify requested colour space $ColourSpace. Log: $log"
+}
+if ($UseFsr -or $Gate -eq 'FsrPostProcessing') {
+    $pipelineFrames = if ($Gate -eq 'PostProcessingPresentationResize') { 135 } else { 45 }
+    if (@(Select-String -LiteralPath $log -SimpleMatch 'FSR automatic camera pipeline PASSED:').Count -ne $pipelineFrames) {
+        throw "FSR shared camera pipeline did not verify all $pipelineFrames frames. Log: $log"
+    }
+    if (@(Select-String -LiteralPath $log -SimpleMatch 'Automatic post-process driver PASSED:').Count -ne $pipelineFrames) {
+        throw "Runtime callback driver did not verify all $pipelineFrames frames. Log: $log"
+    }
+}
+if ($UseFsr) {
+    $frames = if ($Gate -eq 'PostProcessingPresentationResize') { 135 } else { 45 }
+    foreach ($evidence in @('FSR moving scene frame PASSED:', 'FSR post-processing insertion/restoration PASSED:', 'Backbuffer presentation PASSED:')) {
+        if (@(Select-String -LiteralPath $log -SimpleMatch $evidence).Count -ne $frames) {
+            throw "FSR presentation requires $frames verified frames for '$evidence'. Log: $log"
+        }
+    }
+}
+if ($UseHxFixture) {
+    $frames = if ($Gate -eq 'PostProcessingPresentationResize') { 135 } else { 45 }
+    if (@(Select-String -LiteralPath $log -SimpleMatch 'Hx automatic handoff PASSED:').Count -ne $frames) {
+        throw "Hx integration did not verify all $frames handoffs. Log: $log"
+    }
+}
+if ($UseHxTrial) {
+    $frames = if ($Gate -eq 'PostProcessingPresentationResize') { 135 } else { 45 }
+    if (@(Select-String -LiteralPath $log -SimpleMatch 'Hx native-resolution trial PASSED:').Count -ne $frames) {
+        throw "Hx trial did not verify all $frames handoffs. Log: $log"
+    }
+}
+if (($UseHxFixture -or $UseHxTrial) -and (Select-String -LiteralPath $log -Pattern '^[A-Za-z_][A-Za-z0-9_.]*Exception:|^Shader error')) {
+    throw "Hx harness logged an exception/shader error despite completion markers. Log: $log"
 }
 Write-Host "$Gate gate passed. Log: $log"

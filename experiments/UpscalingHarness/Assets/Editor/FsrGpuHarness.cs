@@ -25,7 +25,12 @@ public static class FsrGpuHarness
         try
         {
             HxOpaqueLeaseChecks.Run();
+            HxCompositeChecks.Run(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
+            UpscalingRegistryChecks.Run();
             FsrPreparationChecks.Run(AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
+            FsrRenderSessionChecks.Run(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
+            FsrSessionOwnerChecks.Run(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
+            FsrCameraPipelineChecks.Run(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
             foreach (float ratio in new[] { 1.5f, 1.7f, 2f })
             {
                 FsrReconstructionChecks.Run(assets.shaders, ratio);

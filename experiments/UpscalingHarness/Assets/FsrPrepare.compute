@@ -1,4 +1,5 @@
 #pragma kernel Prepare
+#pragma kernel EncodePostProcess
 #pragma only_renderers d3d11
 
 Texture2D<float4> SourceColour;
@@ -10,6 +11,23 @@ RWTexture2D<float> PreparedDepth;
 RWTexture2D<float2> PreparedMotion;
 RWTexture2D<float> ReactiveMask;
 int Width, Height, GammaEncoded, FlipColour, FlipDepth, FlipMotion;
+Texture2D<float4> LinearOutput;
+RWTexture2D<float4> PostProcessInput;
+int OutputWidth, OutputHeight;
+
+// Restore the Gamma project's input convention before the post-processing
+// stack performs its own sRGB-to-linear conversion. Preserve HDR above one.
+[numthreads(8, 8, 1)]
+void EncodePostProcess(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)OutputWidth || id.y >= (uint)OutputHeight) return;
+    float4 c = LinearOutput.Load(int3(id.xy, 0));
+    float3 rgb = max(c.rgb, 0);
+    float3 low = 12.92 * rgb;
+    float3 high = 1.055 * pow(rgb, 1.0 / 2.4) - 0.055;
+    PostProcessInput[id.xy] = float4(rgb.r <= 0.0031308 ? low.r : high.r,
+        rgb.g <= 0.0031308 ? low.g : high.g, rgb.b <= 0.0031308 ? low.b : high.b, c.a);
+}
 
 float3 LinearColour(float3 c)
 {

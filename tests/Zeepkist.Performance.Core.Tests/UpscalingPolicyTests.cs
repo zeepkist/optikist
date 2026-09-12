@@ -6,6 +6,21 @@ namespace ZeepCentraal.Optikist.Tests;
 public sealed class UpscalingPolicyTests
 {
     [Theory]
+    [InlineData(.016, 1, 1, false)]
+    [InlineData(.5, 625, 45, false)]
+    [InlineData(.501, 0, 0, true)]
+    [InlineData(.016, 626, 0, true)]
+    [InlineData(.016, 0, 46, true)]
+    [InlineData(-1, 0, 0, true)]
+    [InlineData(0, -1, 0, true)]
+    [InlineData(0, 0, -1, true)]
+    [InlineData(double.NaN, 0, 0, true)]
+    [InlineData(0, double.PositiveInfinity, 0, true)]
+    [InlineData(0, 0, double.NaN, true)]
+    public void CameraDiscontinuitiesDiscardHistory(double time, double distanceSquared, double angle, bool reset)
+        => Assert.Equal(reset, UpscalingPolicy.IsCameraDiscontinuity(time, distanceSquared, angle));
+
+    [Theory]
     [InlineData(UpscalingGraphicsApi.Direct3D11, UpscalingOwner.Optikist)]
     [InlineData(UpscalingGraphicsApi.Direct3D12, UpscalingOwner.Raykist)]
     public void ApiOwnershipIsFixed(UpscalingGraphicsApi api, UpscalingOwner owner)

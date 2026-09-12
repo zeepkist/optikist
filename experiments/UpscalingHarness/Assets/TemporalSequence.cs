@@ -19,6 +19,10 @@ public sealed class TemporalSequence : MonoBehaviour
     public Action<RenderTexture> RenderPostProcessing;
     public Action ValidatePostProcessing, DisposePostProcessing;
     public Action<RenderTexture> ValidatePreparedInputs;
+    public Action<bool> PrepareReconstructionHistory;
+    public Func<Vector2, int, UpscalingCameraFrame> AcquireReconstructionCamera;
+    public Action<bool> CompleteReconstructionCamera;
+    public Action InvalidateReconstructionCamera;
     public Func<Camera, LoopUiComposition> CreateLoopUi;
     public Func<RenderTexture> GetPostProcessedOutput;
     public Func<RenderTexture> GetRasterSource;
@@ -46,6 +50,9 @@ public sealed class TemporalSequence : MonoBehaviour
     {
         try
         {
+            // Presentation must not silently scale an oversized UI target into a
+            // smaller window. Outer resize runner exercises real window changes.
+            if (PresentBackbuffer) for (int i = 0; i < _widths.Length; i++) _widths[i] = Screen.width / 2;
             var cameraObject = Own(new GameObject("Temporal sequence camera"));
             if (InitializePostProcessing != null) cameraObject.SetActive(false);
             _camera = cameraObject.AddComponent<Camera>();
@@ -128,11 +135,12 @@ public sealed class TemporalSequence : MonoBehaviour
             if (UseCoordinator)
             {
                 // Inputs are final before culling; no manual Camera.Render or second jitter writer.
-                var frame = _coordinator.BeginFrame(_camera, UpscalingCameraRole.Gameplay,
-                    _colour, jitterPixels, false, Time.frameCount);
+                var frame = AcquireReconstructionCamera != null ? AcquireReconstructionCamera(jitterPixels, Time.frameCount) :
+                    _coordinator.BeginFrame(_camera, UpscalingCameraRole.Gameplay, _colour, jitterPixels, false, Time.frameCount);
                 bool expectedReset = _step == 0 || _step == 10; // recreated targets / aborted frame 9
                 if (frame.ResetHistory != expectedReset)
                     throw new InvalidOperationException($"Coordinator history reset FAILED: step={_step}, expected={expectedReset}, actual={frame.ResetHistory}");
+                PrepareReconstructionHistory?.Invoke(frame.ResetHistory);
                 if (_step > 0 && !expectedReset && frame.PreviousView != _previousView)
                     throw new InvalidOperationException("Coordinator previous view differs from the last rendered frame.");
             }
@@ -205,7 +213,8 @@ public sealed class TemporalSequence : MonoBehaviour
             {
                 // Read back while the frame's matrices still apply, then restore before any
                 // next-frame transform changes or resource release. Abort exercises failure cleanup.
-                if (_step == 9) _coordinator.AbortFrame();
+                if (CompleteReconstructionCamera != null) CompleteReconstructionCamera(_step == 9);
+                else if (_step == 9) _coordinator.AbortFrame();
                 else _coordinator.CompleteFrame();
                 CheckCoordinatorRestored();
             }
@@ -405,6 +414,7 @@ public sealed class TemporalSequence : MonoBehaviour
         _readback = new Texture2D(width, height, TextureFormat.RGBAFloat, false, true);
         _camera.targetTexture = UseCoordinator ? null : _colour; _probe.Data = _data;
         if (UseCoordinator) _coordinator.InvalidateHistory();
+        InvalidateReconstructionCamera?.Invoke();
         _camera.transform.position = Vector3.zero;
         if (CameraRotationChecks) _camera.transform.rotation = Quaternion.identity;
         _camera.projectionMatrix = _projection;

@@ -17,6 +17,7 @@ public sealed class PostProcessingLoopSession : IDisposable
     private ScriptableObject _resources;
     private object _context;
     private UpscalingPostProcessHook _hook;
+    private UpscalingPostProcessDriver _driver;
     private IDisposable _aa;
     private RenderTexture _output, _reconstructed, _reference;
     private RenderTexture _rawScene;
@@ -33,6 +34,15 @@ public sealed class PostProcessingLoopSession : IDisposable
     private float _oldWidth, _oldNoise;
     private Action<CommandBuffer, RenderTargetIdentifier, RenderTexture> _reconstruct;
     private Action<RenderTexture, RenderTexture> _validateReconstruction;
+    private bool _useHxTrial;
+    private Component _hxFixture;
+    private Material _hxMaterial;
+    private object _oldHxMaterial;
+    private FieldInfo _hxMaterialField;
+    private HxAwakeFixture _hxAwake;
+    private HxPostProcessingTrial _hxTrial;
+    private int _hxCompleted;
+    public void ConfigureHxTrial() => _useHxTrial = true;
 
     public void ConfigureReconstruction(Action<CommandBuffer, RenderTargetIdentifier, RenderTexture> reconstruct,
         Action<RenderTexture, RenderTexture> validate)
@@ -72,6 +82,18 @@ public sealed class PostProcessingLoopSession : IDisposable
         resourcesType.GetField("blueNoise64").SetValue(_resources, new[] { Texture2D.whiteTexture });
         resourcesType.GetField("blueNoise256").SetValue(_resources, new[] { Texture2D.whiteTexture });
         _layer = camera.gameObject.AddComponent(type);
+        if (_useHxTrial)
+        {
+            var assembly = Assembly.LoadFrom(@"X:\Steam\steamapps\common\Zeepkist\Zeepkist_Data\Managed\HxVolumetricLighting.dll");
+            var hxType = assembly.GetType("HxVolumetricCamera", true);
+            _hxFixture = camera.gameObject.AddComponent(hxType); ((Behaviour)_hxFixture).enabled = false;
+            _hxAwake = new HxAwakeFixture(_hxFixture);
+            var normal = camera.gameObject.AddComponent(assembly.GetType("HxVolumetricImageEffect", true));
+            hxType.GetField("callBackImageEffect").SetValue(_hxFixture, normal);
+            _hxMaterialField = hxType.GetField("ApplyMaterial"); _oldHxMaterial = _hxMaterialField.GetValue(null);
+            _hxMaterial = new Material(Shader.Find("Hidden/Optikist/GateA/HxCompositeFixture"));
+            _hxMaterialField.SetValue(null, _hxMaterial);
+        }
         ((Behaviour)_layer).enabled = false;
         type.GetMethod("Init").Invoke(_layer, new object[] { _resources });
         if (_automatic) return; // First Prepare enables it through Unity's real lifecycle.
@@ -100,7 +122,16 @@ public sealed class PostProcessingLoopSession : IDisposable
         _context.GetType().GetMethod("Reset").Invoke(_context, null);
         Set("camera", _camera);
         _aa = _contract.SuspendAntialiasing(_layer, _context);
-        _hook = new UpscalingPostProcessHook(_contract);
+        if (_useHxTrial) _hxTrial = new HxPostProcessingTrial(_hxFixture, _layer);
+        else if (_automatic)
+        {
+            _driver = new UpscalingPostProcessDriver(_layer, _camera, frame => {
+                if (_prepared != frame || _prepared == _validated) throw new InvalidOperationException("Driver acquired an unprepared fixture frame.");
+                return true;
+            }, context => { BeforeAutomaticRender(_layer, context); return _armed; }, context => AfterAutomaticRender(_layer));
+            _hook = _driver.TemporalHook;
+        }
+        else _hook = new UpscalingPostProcessHook(_contract);
     }
 
     public void Prepare(int width, int height, int frame)
@@ -116,7 +147,7 @@ public sealed class PostProcessingLoopSession : IDisposable
             _automaticHooks = new Harmony("optikist.gatea.automatic-fixture");
             _automaticHooks.Patch(_layer.GetType().GetMethod("BuildCommandBuffers", Flags),
                 prefix: new HarmonyMethod(typeof(PostProcessingLoopSession), nameof(BeforeBuild)));
-            _automaticHooks.Patch(_contract.RenderMethod,
+            if (_driver == null) _automaticHooks.Patch(_contract.RenderMethod,
                 prefix: new HarmonyMethod(typeof(PostProcessingLoopSession), nameof(BeforeAutomaticRender)),
                 postfix: new HarmonyMethod(typeof(PostProcessingLoopSession), nameof(AfterAutomaticRender)));
         }
@@ -157,20 +188,25 @@ public sealed class PostProcessingLoopSession : IDisposable
             throw new InvalidOperationException("Unexpected automatic Render context/frame.");
         var commands = (CommandBuffer)s.Get("command");
         s._destination = s.Get("destination");
-        s.Set("destination", new RenderTargetIdentifier(s._output));
         s._oldWidth = Shader.GetGlobalFloat("_GateOutputWidth");
         s._oldNoise = Shader.GetGlobalFloat("_GateNoiseWidth");
         commands.SetGlobalFloat("_GateOutputWidth", s._output.width);
         commands.SetGlobalFloat("_GateNoiseWidth", Texture2D.whiteTexture.width);
         s._automaticCalls = 0;
-        s._armed = s._hook.Arm(__0, () =>
+        if (s._hxTrial != null)
+        {
+            s.Set("destination", new RenderTargetIdentifier(s._output));
+            commands.Blit((RenderTargetIdentifier)s.Get("source"), s._reference, s._hxMaterial, 2);
+            s._automaticCalls = 1;
+            return; // The actual diagnostic controller owns temporal insertion.
+        }
+        s._armed = new UpscalingPostProcessTransaction(s._contract, s._hook, __0, s._output, (buffer, source) =>
         {
             s._automaticCalls++;
-            var source = (RenderTargetIdentifier)s.Get("source");
             commands.Blit(source, s._reference);
             if (s._reconstruct != null) s._reconstruct(commands, source, s._reconstructed);
             else commands.Blit(source, s._reconstructed);
-            return s._contract.BeginOutput(__0, new RenderTargetIdentifier(s._reconstructed), s._output.width, s._output.height);
+            return new RenderTargetIdentifier(s._reconstructed);
         });
     }
 
@@ -193,9 +229,9 @@ public sealed class PostProcessingLoopSession : IDisposable
         {
             if (_automatic)
             {
-                if (_prepared != Time.frameCount || _rendered == _prepared || _armed == null || _automaticCalls != 1)
+                if (_prepared != Time.frameCount || _rendered == _prepared || (_armed == null && _hxTrial == null) || _automaticCalls != 1)
                     throw new InvalidOperationException("Automatic layer did not render exactly once before image effects.");
-                _armed.Dispose(); _armed = null;
+                _armed?.Dispose(); _armed = null;
                 if ((int)Get("width") * 2 != _output.width || !Equals(Get("destination"), _destination))
                     throw new InvalidOperationException("Automatic context restoration failed.");
                 _rendered = _prepared;
@@ -241,10 +277,18 @@ public sealed class PostProcessingLoopSession : IDisposable
     {
         if (_failure != null) throw new InvalidOperationException("Normal-loop post-processing failed.", _failure);
         if (_rendered != _prepared) throw new InvalidOperationException("Missing loop render callback.");
+        if (_hxTrial != null)
+        {
+            if (_hxTrial.FailureReason != null || _hxTrial.CompletedFrames != _hxCompleted + 1)
+                throw new InvalidOperationException("Hx trial controller failed handoff: " + _hxTrial.FailureReason);
+            _hxCompleted++;
+            Debug.Log("Hx native-resolution trial PASSED: frame=" + _prepared + ", exactly one composite and late bypass.");
+        }
         if (_validateReconstruction != null)
         {
             _validateReconstruction(_output, _reference);
             _validated = _prepared;
+            ConfirmDriver();
             Debug.Log($"FSR post-processing insertion/restoration PASSED: frame={_prepared}, output={_output.width}x{_output.height}");
             return;
         }
@@ -267,13 +311,23 @@ public sealed class PostProcessingLoopSession : IDisposable
                 if (float.IsNaN(a[c]) || float.IsInfinity(a[c]) || float.IsNaN(e[c]) || float.IsInfinity(e[c]))
                     throw new InvalidOperationException("Nonfinite loop output/reference.");
             if (Mathf.Abs(a.r - e.r) > .025f || Mathf.Abs(a.g - e.g) > .025f ||
-                Mathf.Abs(a.b - e.b) > .025f || Mathf.Abs(a.a - 1) > .015f)
+                // The Hx-only controller preserves input dimensions. The fixture's
+                // alpha dimension witness is therefore 1/2 of its oversized target.
+                Mathf.Abs(a.b - e.b) > .025f || Mathf.Abs(a.a - (_hxTrial != null ? .5f : 1f)) > .015f)
                 throw new InvalidOperationException($"Loop pixel mismatch: frame={_prepared}, pixel={i}, actual={a}, expectedRGB={e}");
             peak = Mathf.Max(peak, Mathf.Max(e.r, Mathf.Max(e.g, e.b)));
         }
         if (peak < .1f) throw new InvalidOperationException("Loop reference was empty.");
         _validated = _prepared;
+        ConfirmDriver();
         Debug.Log($"Post-processing loop frame PASSED: frame={_prepared}, output={_output.width}x{_output.height}");
+    }
+
+    private void ConfirmDriver()
+    {
+        if (_driver == null) return;
+        _driver.ConfirmFrameCompleted(_prepared);
+        Debug.Log("Automatic post-process driver PASSED: frame=" + _prepared + ", pre-cull acquisition, Render transaction/finalizer, explicit output-chain acknowledgement.");
     }
 
     private static void ValidateLegacyCopy(Shader shader)
@@ -373,7 +427,12 @@ public sealed class PostProcessingLoopSession : IDisposable
         _armed?.Dispose(); _armed = null;
         _automaticHooks?.UnpatchSelf(); _automaticHooks = null;
         if (ReferenceEquals(_automaticSession, this)) _automaticSession = null;
+        _driver?.Dispose(); _driver = null;
         _hook?.Dispose(); _hook = null;
+        _hxTrial?.Dispose(); _hxTrial = null;
+        _hxAwake?.Dispose(); _hxAwake = null;
+        if (_hxMaterialField != null) _hxMaterialField.SetValue(null, _oldHxMaterial);
+        if (_hxMaterial != null) UnityEngine.Object.DestroyImmediate(_hxMaterial);
         _aa?.Dispose(); _aa = null;
         if (_initialized)
         {
