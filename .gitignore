@@ -8,6 +8,15 @@ TestResults/
 *.snupkg
 level-metadata-cache.json
 artifacts/
+experiments/UpscalingHarness/Library/
+experiments/UpscalingHarness/Logs/
+experiments/UpscalingHarness/Temp/
+experiments/UpscalingHarness/UserSettings/
+experiments/UpscalingHarness/Build/
+experiments/UpscalingHarness/Assets/Plugins/x86_64/*.dll
+experiments/UpscalingHarness/Assets/Plugins/x86_64/*.dll.meta
+experiments/UpscalingHarness/ProjectSettings/*
+!experiments/UpscalingHarness/ProjectSettings/ProjectVersion.txt
 experiments/DxrAssets/Library/
 experiments/DxrAssets/Logs/
 experiments/DxrAssets/Temp/
@@ -33,3 +42,19 @@ experiments/LoadingAssets/Assets/TextMesh Pro/
 experiments/LoadingAssets/Assets/TextMesh Pro.meta
 experiments/LoadingAssets/ProjectSettings/*
 !experiments/LoadingAssets/ProjectSettings/ProjectVersion.txt
+experiments/UpscalingHarness/Assets/UpscalingCameraCoordinator.cs
+experiments/UpscalingHarness/Assets/UpscalingCameraCoordinator.cs.meta
+experiments/UpscalingHarness/Assets/UpscalingPostProcessContract.cs
+experiments/UpscalingHarness/Assets/UpscalingPostProcessContract.cs.meta
+experiments/UpscalingHarness/Assets/UpscalingCameraSelection.cs
+experiments/UpscalingHarness/Assets/UpscalingCameraSelection.cs.meta
+experiments/UpscalingHarness/Assets/UpscalingImageEffectCompatibility.cs
+experiments/UpscalingHarness/Assets/UpscalingImageEffectCompatibility.cs.meta
+experiments/UpscalingHarness/Assets/UpscalingApi.cs
+experiments/UpscalingHarness/Assets/UpscalingApi.cs.meta
+experiments/UpscalingHarness/Assets/UpscalingPolicy.cs
+experiments/UpscalingHarness/Assets/UpscalingPolicy.cs.meta
+experiments/UpscalingHarness/Assets/Fsr31Backend.cs
+experiments/UpscalingHarness/Assets/Fsr31Backend.cs.meta
+experiments/UpscalingHarness/Assets/Fsr31ShaderBundle.cs
+experiments/UpscalingHarness/Assets/Fsr31ShaderBundle.cs.meta

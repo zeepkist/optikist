@@ -9,7 +9,7 @@ namespace ZeepCentraal.Raykist;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 [BepInDependency("ZeepSDK", "2.6.1")]
-[BepInDependency("zeepcentraal.optikist", BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency("zeepcentraal.optikist", "1.6.0")]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.raykist.dxr";

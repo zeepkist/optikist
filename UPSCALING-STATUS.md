@@ -1,0 +1,1365 @@
+# Temporal upscaling — Gate A incomplete
+
+Actual managed FSR 3.1 reconstruction now works in the DX11 GPU harness, including
+the packaged shader bundle. Gameplay upscaling is still NOT enabled: no production
+backend registration or camera takeover. DLSS/XeSS remain blocked separately.
+
+## Current batch: FSR algorithm, backend and packaged runtime validation
+
+The v0.11 live log (SHA256
+`65db4bc229ca3231d9b3ba2b897f8d00621a6e0a423c70828a84a89c790c7158`)
+confirms a photomode horizontal-rotation sample with mean motion-reference error
+0.0173 input pixels, p90 0.0335 pixels; the opposite sign is wrong by 157 pixels.
+This is not evidence for all vertical/object/ghost motion or Hx composition.
+
+Instead of another single camera-probe revision, this batch adds:
+
+- Pinned FSR3Unity commit `71879e71aa72465a79bdf009d7d71f9f7ab83066`, 200
+  per-file SHA256 entries in `fsr-dependency-manifest.json`, retained MIT/AMD notices.
+  No replacement post-processing package; only Common/FSR3 C# enters the managed DLL.
+- Optikist-owned `Fsr31Backend`: DX11-only capability/kernel/UAV checks, recommended
+  quality ratios, HDR dispatch, explicit camera/exposure/jitter input, history reset,
+  malformed-frame rejection, context destruction. No native DLL or Raykist dependency.
+- `Fsr31ShaderBundle`: absolute-path/hash-checked AssetBundle loading and validation
+  of all eleven compute kernels. `FidelityFX.FSR.dll` contains the pinned algorithm.
+- Shared GPU fixture for Quality/Balanced/Performance, two output resolutions,
+  recreation, reset, finite HDR/asymmetric orientation, invalid inputs and disposal.
+  Editor additionally unloads/loads the built bundle and reconstructs from it.
+- `build-shipped-fsr-probe.ps1`: requires a fresh FSR GPU pass, builds with Windows
+  .NET, packages DLLs/bundle/notices and payload/source hashes. No network downloads.
+- `install-shipped-fsr-probe.ps1`: refuses an open game or conflicting FSR assembly,
+  verifies payload hashes, preserves previous diagnostic in a backup, leaves main
+  Optikist/Raykist binaries and injectors unchanged.
+
+Verified locally: Windows Optikist and diagnostic builds (zero warnings/errors),
+234 managed tests, and actual GPU backend/bundle gate:
+`harness-Fsr-Direct3D11-a0ac93e8458c4fbd834724d1d48c6d51.log`.
+That gate executes 84 dispatches across seven contexts, including bundle reload.
+The new diagnostic package is installed, payload hashes verified, and explicitly
+enabled at `BepInEx/plugins/GateA.FsrProbe`. Package build ID:
+`87f8bb1a9a1441368d58eb25c4d664cb`.
+
+### Shipped FSR batch passed; next check needs in-game motion
+
+Zeepkist was launched on DX11 automatically and the packaged batch passed in the
+actual shipped player: six contexts, 72 dispatches, all qualities/resolutions, resets,
+HDR/orientation/finite output and invalid-input/disposal checks. This establishes
+managed algorithm execution and AssetBundle loading without native-plugin access.
+The game was left running. An unrelated existing `LightLOD.Update pattern mismatch:
+enabled=3, shadows=1, random=1` patch error appeared; FSR still completed successfully.
+
+On future DX11 launches, ten seconds after startup, the new diagnostic automatically
+runs 72 real FSR dispatches across all three qualities/two resolutions, then reports
+`Shipped FSR 3.1 reconstruction PASSED` or a failure in Player.log. Diagnostic GPU
+readbacks can briefly hitch; these are test-only, not a proposed per-frame game path.
+It does not modify game cameras or visuals. For the next interactive check, use one
+session: gameplay with moving soapboxes/ghosts; photomode with slow yaw and pitch
+(press F8 before each six-second movement); editor playtest; reload; normal exit.
+The existing v0.11 camera diagnostic is retained unchanged. These captures are still
+needed for shipped camera/material coverage; no further standalone FSR command is
+needed. Do not treat absence of an FSR exception as visual acceptance.
+
+Remaining before actual gameplay FSR: coordinated Hx/post-processing composition,
+real colour/depth/motion and reactive-mask preprocessing, moving/skinned material
+coverage, camera/context resource lifetime and full-resolution UI takeover. Static
+quadrant reconstruction does not validate temporal moving-scene quality or performance.
+Production settings remain Off; FSR is not registered as a usable gameplay option.
+
+Reproduce the full package batch with `./build-shipped-fsr-probe.ps1`.
+No native DLSS/XeSS path was unblocked by this managed FSR result.
+
+Implemented: Optikist contract v1 (registration, capability, context, frame data,
+submission/reset/disposal), strict DX11/Optikist and DX12/Raykist ownership,
+Intel-only XeSS DX11 eligibility, history-key reset classification, Halton helper,
+policy tests, and Raykist's hard dependency on contract-bearing Optikist 1.6.0.
+
+The standalone Unity 2021.3.10f1 harness tests actual sampled depth at off-centre
+points under camera pitch and target recreation. Its pass-through is NOT temporal
+upscaling. The depth-coordinate subgate passed on DX11 and DX12 in user-run logs
+`harness-Direct3D11-aa3ea210905b4e57a1c1553f0cd45b14.log` and
+`harness-Direct3D12-9b592f073739405093a1904e6417009b.log`.
+
+The new optional `-Gate Temporal` runs that depth subgate, enters Play Mode and
+tests one normal enabled-camera render per real frame: static motion, camera translation, rigid-object
+translation, skinned-bone translation, jitter-excluded motion and jittered depth.
+Colour silhouette displacement independently verifies that jitter actually moves
+the raster, avoiding a false pass from never applying jitter. Tests repeat at
+640x360, 960x540 and 640x360 with fresh targets and three history warm-up frames.
+Motion tolerance is 0.2 input pixels per axis; expected raw Unity motion is
+previous-to-current UV, opposite to the public backend contract. No sign
+autodetection or correction is used. Each assertion emits its own marker.
+Inputs are prepared in LateUpdate and captured output is checked in the following
+Update, before any transforms or targets change. Manual Camera.Render is reserved
+for non-temporal gates; it is not used to establish temporal camera history.
+The corrected normal camera-loop temporal subgate passed on both APIs, verified in:
+`harness-Temporal-Direct3D11-a8afd70e14a44c8da16ae997e40224cc.log` and
+`harness-Temporal-Direct3D12-d801f8452d7a4516b56da71fff6eb515.log`.
+These logs include rigid/skinned motion and raster-jitter assertions. The original
+static-motion failure was not bypassed by relaxing tolerances.
+
+The `-Gate Composition` subgate passed on both APIs, verified in
+`harness-Composition-Direct3D11-d26331684b9d477d89271a30e351a510.log` and
+`harness-Composition-Direct3D12-79eb04344da24bb791686659792154b6.log`. It uses a
+bilinear pass-through from a half-resolution scene target to a full-resolution
+target, followed by a separate screen-space-camera Unity Canvas. It checks:
+
+- Linear HDR red value 4 is preserved before and after the copy and UI rendering.
+- Opaque blue versus a known 50% green-over-blue blend proves transparency is in
+  the scene input before upscaling; UI rendering must preserve that scene colour.
+- A 16x16 point-filtered RawImage has one texel per output pixel at fixed (8,8),
+  including asymmetric corner colours and four outside boundary samples.
+- All output RGB values are finite. Input/output sizes are 640x360/1280x720,
+  960x540/1920x1080, then 640x360/1280x720, recreating targets each time.
+
+This adds pinned Unity UGUI 1.0.0 to the harness only. Unity will update its package
+lock on import. It does not test the shipped game's actual Canvas/post-processing
+integration or a temporal upscaler. Shipped-game native registration/device access, Raykist
+coexistence and shipped-game validation remain outstanding. No vendor backend is enabled.
+
+## Native access subgate (Editor passed; shipped-game registration BLOCKED)
+
+Windows Visual Studio 2026 C++ build and both Editor native gates passed in:
+`harness-Native-Direct3D11-aa0d2fd37cf24cf99e054913def3035b.log` and
+`harness-Native-Direct3D12-0b96df3ea1424b739e2b8a732cf7bd5c.log`.
+Both callbacks reported a device; DX12 also reported queue, fence and active
+recording access. Callback thread equalled main thread in both runs (92264 on
+DX11, 113984 on DX12). These establish single-thread graphics coverage only;
+multithreaded graphics remains unverified. New probe logs print that mode explicitly.
+
+`build-native-access-probe.ps1` builds two separate x64 diagnostic DLLs using
+Visual Studio C++ tools and Windows SDK. Unity headers come from the installed
+2021.3.10f1 editor, not a downloaded or modified engine. Headers retain their
+Unity Companion License; see the installed `Data/PluginAPI/LICENSE.md` before
+redistributing derived binaries. No NVIDIA/AMD/Intel SDK or model is included.
+
+- `Optikist.GateA.D3D11.dll` compiles only the DX11 access path.
+- `Raykist.GateA.D3D12.dll` compiles only the DX12 access path (IUnityGraphicsD3D12v7).
+- `-Gate Native` requires UnityPluginLoad registration, two engine-issued native
+  render callbacks, matching graphics API and a non-null Unity device accessor.
+- DX12 additionally requires non-null queue/fence accessors. Active command-list
+  availability is reported, not required: this diagnostic records no GPU commands.
+- Callback thread IDs are compared with the main thread when multithreaded
+  graphics is enabled. ABI is explicitly size/version checked; snapshots contain
+  flags only, not raw device pointers. Native entry points contain C++ exceptions.
+- No manual UnityPluginLoad call, raw engine offset, swapchain modification,
+  vendor initialization, GPU barrier, workload submission or COM-pointer retention.
+
+The native build copies only into the harness's Assets/Plugins/x86_64 directory.
+Close Unity editors first. A build manifest records source/header/binary hashes.
+Nothing is installed in Zeepkist or its BepInEx directories. An Editor native pass
+does NOT prove registration from a plugin-owned folder in the shipped game.
+That loader test and real resource/synchronization tests remain mandatory.
+
+## Shipped-game native loader diagnostic (built; both APIs BLOCKED)
+
+User Windows build succeeded with zero warnings/errors. Package:
+`artifacts/shipped-native-probe/021efe9986d143bba844a1946a83b0b0/GateA.NativeProbe`.
+`Player.dx11.log` and `Player.dx12.log` both verify payload hashes, then report:
+`DLL loaded but UnityPluginLoad was not called. Native registration gate BLOCKED.`
+Neither reaches native render callback submission. DX11 game startup succeeded;
+that is not a native gate pass. DX12 later crashes in D3D12Core/UnityPlayer;
+the log contains no Raykist mod loading entry. Cause remains undetermined.
+Disable the diagnostic after preserving logs. Do not repeat this unchanged loader
+test expecting registration. Native DLSS/XeSS remain blocked; managed camera/FSR
+work can proceed independently. No raw-pointer or manual-registration workaround.
+
+`build-shipped-native-probe.ps1` uses **Windows dotnet.exe** to build an isolated
+BepInEx diagnostic, not an Optikist/Raykist release. It verifies native source and
+binary hashes against the native build manifest, then creates a unique package
+under `artifacts/shipped-native-probe/<id>/GateA.NativeProbe`. It never installs,
+launches the game, or changes production settings. No vendor runtime is included.
+
+The diagnostic defaults disabled. When explicitly enabled it selects only the
+active API's DLL next to its own assembly, verifies SHA256, and creates ordinary
+P/Invoke imports using that **absolute path**. Runtime-specific import metadata
+uses .NET's [DefinePInvokeMethod API](https://learn.microsoft.com/en-us/dotnet/api/system.reflection.emit.typebuilder.definepinvokemethod?view=netframework-4.8.1).
+This tests Unity/Mono's loading path, not an assumed native registration contract.
+It does not pre-load with LoadLibrary, invoke UnityPluginLoad itself, copy into
+Zeepkist_Data/Plugins, replace UnityPlayer, or touch proxy DLLs. A load without
+Unity registration must report BLOCKED, with no native render callback submitted.
+The DLL remains resident until process exit; do not hot-reload this diagnostic.
+
+Original reproduction steps (already run; retained for evidence):
+
+1. Run `./build-shipped-native-probe.ps1` using the Windows .NET SDK.
+2. Close Zeepkist. Copy the printed **GateA.NativeProbe folder** into
+   `X:\Steam\steamapps\common\Zeepkist\BepInEx\plugins`. Do not flatten it or
+   overwrite an existing diagnostic folder; move any older folder outside plugins
+   first as a backup. Do not copy the adjacent `compiled` folder.
+3. Launch once, then exit normally. Confirm the disabled message. Set
+   `Enabled = true` under `[Diagnostic]` in
+   `BepInEx\config\zeepcentraal.gatea.nativeprobe.cfg` while the game is closed.
+4. Launch using `-force-d3d11`, allow startup to complete, then exit normally.
+   Copy Player.log to a distinct DX11 evidence file **before the next launch**.
+5. Repeat with `-force-d3d12` (remove the conflicting launch flag), exit normally,
+   and preserve a distinct DX12 log. Restore your original launch options.
+6. Disable the diagnostic again, or move its entire folder outside plugins while
+   the game is closed. Do not remove any other mod or native library.
+
+Player log: `C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Player.log`.
+Required evidence per run: BEGIN with matching API/hash, two callback records,
+`Gate A shipped-game native-access PASSED: Direct3D11.` or `Direct3D12.`, and
+normal exit without a native crash. `BLOCKED`, an ABI failure, missing callback,
+or a crash is not a pass. Preserve the complete log, including loader errors.
+No level interaction is needed for this read-only device-access diagnostic.
+The managed plugin has no dependency on either mod; DX11 never imports its DX12
+DLL. Testing a full Optikist-only production install remains a separate gate.
+
+Even a shipped-game pass proves no resource barriers, GPU workload ordering,
+deferred destruction, vendor initialization or visual correctness. A loader
+failure blocks this native integration path, not the managed FSR algorithm.
+
+## Camera lifecycle subgate (DX11 passed)
+
+Verified `harness-CameraLifecycle-Direct3D11-860d0041cbfa4ec09ae9ed33c2c491bb.log`:
+camera-lifecycle PASSED, with baseline MSAA=True, dynamicResolution=False,
+depth=DepthNormals and transparentJitter=False. Dynamic-resolution readback explains
+the original hard-coded true assertion failure. Exact baseline restoration passes.
+
+User Windows Optikist build passed with zero warnings/errors. First DX11 lifecycle
+run failed in `harness-CameraLifecycle-Direct3D11-b4fe5cfe981845719d8acf22f46c1622.log`
+at the first combined camera flag/target restoration assertion. That assertion
+did not report the mismatched field, so a coordinator defect is not established.
+The harness now snapshots actual camera state after fixture setup and before any
+ownership, compares each field exactly, and reports expected/actual values.
+Matrix tolerances and restoration requirements are unchanged. Baseline values
+are logged so unsupported or coerced fixture settings remain visible. The old
+assertion incorrectly assumed every requested setter value persisted unchanged.
+In particular, Unity documents Windows dynamic resolution as DX12-only; this is
+a reason to inspect readback, not proof of which field failed in this log.
+[Unity 2021.3 dynamic resolution](https://docs.unity3d.com/cn/2021.3/Manual/DynamicResolution.html).
+No coordinator/rendering code changed for this failure. The corrected user-run
+DX11 harness passes as recorded above; DX12 lifecycle coverage remains pending.
+
+Optikist now contains `UpscalingCameraCoordinator`, an unactivated, frame-scoped
+camera transaction. The harness runner copies and hash-checks that exact source
+before Unity imports it. No alternate harness implementation is maintained.
+Use the runner, not direct Editor executeMethod, to synchronize the source first.
+
+- Explicit gameplay/photomode/editor-playtest roles; unknown, probe/preview,
+  stereo, existing target, split-screen and secondary-display cameras rejected.
+- Caller-owned linear HDR/depth target, single-sample rendering, depth/motion
+  capture flags and subpixel clip-space jitter; no resource allocation/disposal
+  inside the coordinator and no native DLL access.
+- Only one active frame/owner, increasing frame identity; duplicate jitter rejected.
+- Success, abort and disposal restore camera MSAA, dynamic-resolution flag, target,
+  depth flags, transparent-jitter flag and projection state. Automatic projection
+  restoration uses ResetProjectionMatrix; explicit projection uses its snapshot.
+  The caller must know projection ownership; Unity exposes no provenance getter.
+- Previous matrices come only from completed frames. Camera/role, input/output
+  resolution, frame gaps, explicit invalidation and abort invalidate history.
+
+`-Gate CameraLifecycle` tests state mutations/restoration on actual Unity Cameras,
+off-axis jitter math, prior-frame view, failure/resize/switch resets, exclusions,
+duplicate ownership, automatic FOV response and disposal/reacquisition. This is
+not a rendered-pixel or callback-order test. Existing Temporal and Composition
+gates remain separate. Run:
+
+```powershell
+dotnet build ./src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj --configuration Release
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate CameraLifecycle
+```
+
+No production camera selection, Harmony hook or image effect calls the coordinator
+yet. Competing post-process AA must be suspended by the future adapter; camera
+MSAA alone is not sufficient. The shipped PostProcessLayer.Render contains TAA
+before BeforeStack/RenderBuiltins, and context dimensions/descriptor use private
+state. A generic Render prefix would not establish correct insertion or downstream
+resolution. Guarded shipped-assembly integration, role/projection provenance,
+normal-loop coordinator pixel tests, full-resolution UI and Raykist ordering
+remain gates before activation. No production rendering behavior changes here.
+
+## Coordinator render-loop subgate (DX11 passed)
+
+Verified user-run logs:
+`harness-CoordinatorRender-Direct3D11-3efe9f1964414b6e9c100901a2efd286.log` and
+`harness-Temporal-Direct3D11-35c3ff8be20541d9ba5cb396b27591c5.log`.
+Coordinator mode contains 45 restoration checks across three target sizes and
+the raster-jitter checks; both modes reach their own success markers.
+
+`-Gate CoordinatorRender` runs depth validation, then the normal enabled-camera
+Play Mode temporal fixture with the actual Optikist coordinator. No Camera.Render
+calls or vendor backends are used. LateUpdate prepares scene inputs and acquires
+the camera before culling; the following Update checks captured pixels before
+restoring the camera and changing any next-frame state. Thus the test retains
+the rendered frame's matrices during readback, not restored/next-frame matrices.
+
+It reuses the existing static, camera, rigid and skinned motion, jitter-excluded
+motion, jittered depth and raster-silhouette checks without relaxed tolerances.
+The coordinator is the sole jitter/target writer during its owned frame. Each
+frame verifies exact baseline restoration. Frame 9 deliberately aborts after
+capture and frame 10 must reset history. Target sizes repeat 640x360, 960x540,
+640x360; recreated resources must reset history. It checks prior-view continuity
+and requires its own `coordinator-render` success marker, not a legacy gate marker.
+
+Run both new mode and unchanged legacy mode for regression comparison:
+
+```powershell
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate CoordinatorRender
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate Temporal
+```
+
+This does not yet prove full-resolution post-processing/UI, production callback
+order, camera switching during rendered frames, or shipped material motion.
+Those remain separate integration work. No production hooks were enabled.
+
+## Shipped post-processing contract (DX11 passed)
+
+Verified `harness-PostProcessingContract-Direct3D11-6d1753e60c2a4014afaa0d086d7d1661.log`:
+validated assembly hash, TAA predicate IL offset 476, all three resize/rollback
+checks and post-processing-contract PASSED. This validates the corrected internal
+method lookup and context adapter, not full post-processed rendering.
+
+Initial Windows build passed with zero warnings/errors. The first contract run,
+`harness-PostProcessingContract-Direct3D11-9321a05332c24a00a71969b7a6f55153.log`,
+failed method lookup after the assembly hash passed. Cause: shipped
+TemporalAntialiasing.Render is internal, but the original lookup searched only
+public methods. Corrected to an explicit non-public instance lookup. All four
+anchors now validate parameter/return types and report the specific missing
+signature. Hash and unique call-order requirements remain unchanged. Rerun below;
+the corrected contract subsequently passed as recorded above.
+
+Optikist now contains an inactive `UpscalingPostProcessContract`. Before permitting
+context mutation it validates the installed Unity.Postprocessing.Runtime.dll SHA256
+`3B59A3DA5E8874BF47C070EAAC7A551297B9B0EBA78D375D627AB69348B440A0`, required reflected
+members, and unique IsTemporalAntialiasingActive -> TemporalAntialiasing.Render ->
+RenderBuiltins call order within PostProcessLayer.Render. A different assembly or
+ambiguous/missing anchor fails closed. This hash is an explicit supported-layout
+pin, not an automatic SDK/dependency update mechanism.
+
+Its disposable output-context transaction updates source, width/height,
+screenWidth/screenHeight and private source-descriptor dimensions together.
+The destination and other descriptor flags remain untouched. Disposal restores
+the exact original state, including on downstream failure. Contexts must be
+initialized mono instances; invalid dimensions and duplicate ownership are rejected.
+Use on Unity's main thread only. No Harmony patch or backend submission is installed.
+
+The `PostProcessingContract` harness reads the original installed DLL through
+Assembly.LoadFrom and runs the adapter against real shipped context objects.
+It does not copy, redistribute or replace that DLL. The adapter source itself is
+copied/hash-checked like the coordinator. Tests inspect actual GetDescriptor output
+at 640/960/640 input widths, two-times output dimensions, source/destination,
+success/error rollback, repeated disposal, invalid arguments and an unrecognized
+assembly. This is a managed contract test, not a post-processed pixel test.
+
+```powershell
+dotnet build ./src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj --configuration Release
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingContract
+```
+
+Use `-PostProcessingAssembly <path>` only to locate the same validated installed
+DLL elsewhere; it does not bypass the hash check. Next work is the narrowly guarded
+TAA-position hook and rendered post-processing/UI integration, with inactive-path
+equivalence and exception finalization tested before production activation.
+
+## Guarded temporal hook (DX11 installation/protocol passed)
+
+User production and isolated harness builds passed with zero warnings/errors.
+Verified `harness-PostProcessingHook-Direct3D11-79e8ed9ca60c4067bf78a607be95feba.log`
+contains post-processing-hook PASSED. Full render execution was not part of that test.
+
+`UpscalingPostProcessHook` explicitly installs one Harmony transpiler and finalizer
+on the contract-validated PostProcessLayer.Render. No production plugin calls it.
+Installation rejects existing patches or another active hook. The transpiler
+requires exactly one matching temporal predicate call and preserves instruction
+labels/exception blocks while replacing only that call with a dispatch method.
+Unarmed contexts call the original predicate directly, without reflection exception
+wrapping. Armed contexts run reconstruction once and skip vanilla TAA; their
+returned context lease stays active for downstream effects and is restored by the
+Render finalizer. Original exceptions are preserved. Duplicate submissions, missed
+insertion points and unpatching with armed frames fail explicitly.
+
+The new `PostProcessingHook` gate builds an isolated net472 test assembly using
+Windows dotnet.exe and pinned HarmonyX 2.7.0. It links the production hook/contract
+sources, excludes game-library runtime copies, and loads only from its unique
+artifact directory in the Editor. Nothing is installed in Zeepkist or copied over
+its post-processing DLL. Tests install/remove patches on the real shipped Render
+method, then exercise dispatch/finalization directly with real context objects:
+inactive predicate equivalence, one-shot reconstruction, downstream dimensions,
+success/error restoration, callback errors, duplicate ownership and missing anchor
+execution. This is an installation/protocol test: it does NOT execute the full
+Render body, prove finalizer ordering in a rendered frame, or validate AA/UI pixels.
+
+```powershell
+dotnet build ./src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj --configuration Release
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingHook
+```
+
+Next gate must exercise the complete render body with real resources, competing-AA
+ownership and full-resolution UI. Keep production activation disabled until then.
+
+## Full shipped Render with controlled shaders (DX11 passed)
+
+Verified `harness-PostProcessingRender-Direct3D11-addd4091a64c4e17bbf273792f0bc14f.log`:
+all three input orientation/HDR checks, nine render cases and final gate marker pass.
+This covers unpatched/inactive/armed paths across 640/960/640 inputs with the
+corrected fixture shader. It does not establish vanilla effect/UI correctness.
+
+Initial Windows harness build passed with zero warnings/errors. First run
+`harness-PostProcessingRender-Direct3D11-8965cd2401d64b42b2499fd9a1de280d.log`
+failed in the unpatched baseline: lower-left red was upper-left blue, with the
+expected alpha 0.5. The fixture shader applied both its own platform Y flip and
+the shipped layer's _UVTransform. Removed the redundant fixture flip; context.flip,
+expected quadrant colours and tolerances are unchanged. An input orientation/HDR
+preflight and explicit mode markers now distinguish input preparation from output
+failures. Corrected shader still requires a user-run GPU pass; production hook and
+game rendering were not changed.
+
+`PostProcessingRender` invokes the complete original PostProcessLayer.Render body
+with the hook installed, rather than calling hook helpers directly. It initializes
+the shipped layer/context/resources and records/executes real GPU commands.
+Unpatched, installed-but-unarmed and armed paths each run at 640/960/640 input
+widths and two-times output dimensions. The armed path records a bilinear copy,
+not a temporal vendor algorithm. It requires one submission and automatic finalizer
+restoration after actual Render returns.
+
+This uses an explicitly synthetic copy shader in PostProcessResources, not ripped
+or replacement game shaders. All effect settings, competing AA and NaN filtering
+are disabled; colour grading is bypassed. The shipped RenderBuiltins and Dithering
+code still execute. The fixture shader writes RGB from an asymmetric HDR image and
+encodes downstream dithering's screen-width value into alpha. Thus the GPU checks
+orientation/HDR values, finite pixels and downstream use of output dimensions;
+updating context properties alone is insufficient. Alpha must be 0.5 for baseline
+and inactive paths, and 1 for the armed path. These are fixture metadata values,
+not production alpha semantics.
+
+```powershell
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingRender
+```
+
+The runner builds the isolated test with Windows .NET automatically. This gate
+does not establish vanilla effect-shader correctness, competing-AA restoration,
+full-resolution UI composition, a normal camera-loop post-processing integration,
+or shipped-game visuals. Those remain pending. No game artifacts are deployed.
+
+## Post-process AA ownership (DX11 passed)
+
+User production and harness builds passed with zero warnings/errors. Verified
+`harness-PostProcessingAntialiasing-Direct3D11-424f58e998674a4d915f1158d392b03c.log`:
+18 successful pixel cases, 15 AA restorations, three preserved injected failures
+and the post-processing-antialiasing success marker.
+
+The validated contract now provides SuspendAntialiasing(layer, context). Acquire
+before SetupContext and before culling; dispose after downstream rendering or on
+failure. It snapshots and restores the layer and context AA modes independently,
+sets both to None while owned, checks matching camera identity, and rejects nested
+layer/context ownership or acquisition after an output transaction began.
+It does not change global quality, camera MSAA, or vendor settings. Camera MSAA
+remains coordinator-owned. The future sustained camera takeover must explicitly
+reset vanilla temporal history when returning control; this lease only restores
+the saved configuration and is not yet wired into production callbacks.
+
+`PostProcessingAntialiasing` extends the real Render fixture with saved None,
+FXAA, SMAA and TAA modes. Context modes intentionally differ from layer modes to
+test independent restoration. The actual insertion callback must see both disabled;
+the existing HDR/orientation/downstream-dimension checks still run. An additional
+TAA-configured case injects a callback exception through real Render and verifies
+the same exception survives, ownership cleans up and both AA values restore.
+It also rejects duplicate acquisition and checks idempotent disposal. The original
+PostProcessingRender mode remains available as a regression control.
+
+```powershell
+dotnet build ./src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj --configuration Release
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingAntialiasing
+```
+
+This does not test the visual output of the competing AA algorithms themselves;
+they must not run during reconstruction. Normal camera-loop integration, UI and
+production activation remain pending.
+
+## UI after shipped post-processing (DX11 passed)
+
+Verified `harness-PostProcessingComposition-Direct3D11-50a7f88600e0485da9ffdc54a46b25b8.log`
+and shared-builder regression `harness-Composition-Direct3D11-5f02f317321e473d8343365ffafd0635.log`.
+
+`PostProcessingComposition` retains the complete AA/render suite and adds a real
+ScreenSpaceCamera Canvas after GPU execution on every successful armed output.
+All 12 reconstructed outputs (four saved AA modes times three sizes) must receive
+UI composition. The same checker/canvas builder serves the earlier Composition
+gate; it is not independently reimplemented.
+
+The checker stays 16x16 output pixels at (8,8), with asymmetric coloured corners.
+All 256 texels are checked. Every pixel outside its rectangle is compared in RGBA
+against a readback taken before UI; all composed pixels must be finite. At least
+one UI pixel must change, preventing an absent overlay from passing. The output
+target is caller-owned and never released by the UI checker. Existing HDR,
+inactive-path equivalence, dimension and AA failure/restoration checks remain.
+
+```powershell
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingComposition
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate Composition
+```
+
+Second command is the shared UI-builder regression. These are synchronous spatial
+composition checks: the UI camera uses Camera.Render, not a normal camera-loop
+coordinator test. Normal-loop integration and actual game Canvas/material behavior
+still need validation. No production camera selection, deployment or activation.
+
+## Normal-loop shipped post-processing (DX11 passed)
+
+Verified 45 loop frames in
+`harness-PostProcessingLoop-Direct3D11-1571316fdd094b5495f043c093e088eb.log`
+and coordinator regression
+`harness-CoordinatorRender-Direct3D11-33e1aa0d81e34d8db266838dc2d61495.log`.
+
+`PostProcessingLoop` combines the enabled-camera temporal sequence and camera
+coordinator with an isolated shipped-assembly Render session. AA ownership begins
+before the first cull and lasts until teardown. A disabled, explicitly initialized
+PostProcessLayer runs only through the probe image-effect callback; its legacy
+command buffers are detached from this owned fixture camera. No manual Camera.Render
+or second jitter writer is used for scene capture.
+
+All 45 frames (640/960/640 internal widths, 2x output) compare full-resolution RGB
+against a same-frame GPU blit reference, reject nonfinite/empty output, and verify
+output-dimension alpha witness, one insertion per frame and context restoration.
+Existing motion, skinned/rigid movement, jitter, depth and coordinator restoration
+checks run in the same sequence. Diagnostic GPU readbacks are harness-only.
+
+```powershell
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingLoop
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate CoordinatorRender
+```
+
+This remains a controlled copy-shader sidecar, not the game's automatic legacy
+post-processing chain. Output is validated offscreen; normal-loop full-resolution
+UI/presentation, vanilla effect resources, game shader coverage and live camera
+selection remain pending. No production activation or vendor support claim.
+
+## Normal-loop UI after post-processing (DX11 passed)
+
+Verified 45 post-process and 45 UI frames in
+`harness-PostProcessingLoopUi-Direct3D11-9c7652a6aff74312aaaba059ccafb352.log`.
+The sidecar regression also passed:
+`harness-PostProcessingLoop-Direct3D11-36b07decb4434b6ca76402f9298eccd0.log`.
+
+`PostProcessingLoopUi` retains all 45 post-processing/coordinator/temporal frames
+and adds a second enabled camera with explicit later camera depth. The scene
+camera excludes UI layer 5. Each scene image-effect callback copies the completed
+full-resolution post-process output into a separate presentation target before
+the UI camera culls. The UI camera uses depth-only clear and the same asymmetric
+16x16 checker factory used by the synchronous Composition gates.
+
+Frame identity checks reject missing, duplicate or out-of-order scene/UI callbacks.
+Next Update checks all 256 checker RGB pixels, finite output, at least one changed
+UI pixel and unchanged RGBA everywhere outside the checker. Targets follow all
+three resolution phases. Scene post-process output remains separately validated,
+so UI cannot hide a failure there. Both cameras render normally; neither calls
+Camera.Render. UI camera is disabled and detached before targets are released.
+
+```powershell
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingLoopUi
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingLoop
+```
+
+This tests offscreen presentation plus ScreenSpaceCamera UI, not desktop/backbuffer
+presentation or actual game Canvas behavior. The shipped layer still uses explicit
+Render invocation and controlled copy shaders. Automatic legacy callback-chain
+integration, vanilla effect resources and live gameplay remain separate gates.
+No deployment, production camera takeover or vendor backend activation.
+
+## Shipped automatic callback chain (DX11 passed)
+
+The corrected gate passed in
+`harness-PostProcessingAutomatic-Direct3D11-1c84c9c10b764286ad378bb475df5e5f.log`:
+64-pixel HDR copy preflight, 45 independent colour-chain/post-processing/UI frames,
+and all three phases of raster jitter. Earlier failures below document the regression.
+
+`harness-PostProcessingAutomatic-Direct3D11-907c5653fda34893b213b6eeac35256f.log`
+built successfully, then failed with `Red silhouette missing from colour output.`
+at the first raster-jitter check. Earlier callback, motion, post-process/reference
+and UI checks passed, but the latter colour comparisons share an upstream input
+and do not independently prove scene content survived. Do not count this gate passed.
+The sidecar regression passed in
+`harness-PostProcessingLoopUi-Direct3D11-f8d757b4b4454ba692cf6ebae6ab37d2.log`.
+
+An independent AfterForwardAlpha camera-target capture now checks for the known
+red fixture in raw scene, post-process reference, reconstructed output and final
+camera texture on every frame. On failure, counts and RGB ranges identify the first
+stage losing colour. The same threshold as the existing raster test is retained;
+no assertions were relaxed. This diagnostic extension compiled and identified the
+first copy as the failing stage in
+`harness-PostProcessingAutomatic-Direct3D11-70a8521feea34b65a72a36782bd0cacd.log`:
+rawRed=5524, referenceRed=0, outputRed=0, finalCameraRed=0. Downstream pixels were
+uniform RGBA 0.502 before the output alpha witness.
+Its command buffer is detached before resize/destruction of the captured target.
+
+Root cause: LegacyCopyFixture declared a sampler but no `_MainTex` ShaderLab
+material property. Unity 2021.3's CommandBuffer.Blit ignores source when the
+material lacks that property. Added the property and an automatic-gate preflight
+that reproduces the shipped BuiltinBlit sequence (including CurrentActive) with
+an asymmetric HDR pattern. All 64 RGBA pixels must match; material property
+presence is checked explicitly. Existing per-stage colour checks remain enabled.
+The fix/preflight subsequently passed in the automatic-chain log recorded above.
+Reference: https://docs.unity.cn/2021.3/Documentation/ScriptReference/Rendering.CommandBuffer.Blit.html
+
+`PostProcessingAutomatic` enables the shipped PostProcessLayer through Unity's
+normal lifecycle, retaining its legacy camera command buffers. The shipped
+OnPreCull -> BuildCommandBuffers -> Render path must reach the existing guarded
+temporal insertion exactly once before image effects in every prepared frame.
+There is no explicit Render/OnPreCull invocation in this mode. AA ownership begins
+before culling, preventing the shipped callbacks from becoming a second jitter writer.
+
+Harness-only scoped Harmony patches keep synthetic effect settings disabled,
+arm the temporal hook at Render entry and direct the output to the full-resolution
+fixture target. The shipped initial camera-target blit uses a dedicated standard
+blit-quad shader; the existing post-stack shader retains its dimension witness.
+Output is also copied back to the low-resolution camera target for the temporal
+probe. All previous 45-frame motion/depth/jitter, output/reference and automatic
+UI composition assertions remain. Original destination and dimensions must restore.
+Harness patches are removed on teardown; production entry points remain unchanged.
+
+```powershell
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingAutomatic
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingLoopUi
+```
+
+This is still controlled-resource validation, not vanilla effect output or desktop
+backbuffer presentation. The initial version compiled on Windows; the updated
+diagnostic has not. Windows .NET and PowerShell still return `Exec format error`
+here, including an unsandboxed attempt to execute the actual gate script.
+
+## Backbuffer presentation (DX11 Gamma passed)
+
+Standalone player build and 45 backbuffer comparisons passed in
+`harness-PostProcessingPresentation-Direct3D11-70644e50566f4342ac2d985c73699ec1.log`.
+Build log: `presentation-player-1081fc4f91294d43ae358452d08344a2/build.log`.
+Observed display was 1280x720, colour space Gamma. Linear presentation is not
+validated by this run. Earlier batch failure below explains the player route.
+
+The batch Editor attempt compiled but failed with
+`Missing backbuffer presentation callback.` in
+`harness-PostProcessingPresentation-Direct3D11-dcd3f819379f4135a4aefa0082385786.log`.
+Offscreen scene/UI cameras ran; the display camera did not. This is not a pixel
+pass and must not be bypassed with Camera.Render or an offscreen destination.
+
+The same command now builds a standalone Windows x64 Mono development player,
+then launches it windowed at 1280x720 without `-batchmode`. The player initializes
+the existing automatic-chain sequence and uses the shared checker factory moved
+out of Editor code. It loads the same separately built hook assembly and reads the
+shipped post-process DLL through the existing hash-validated contract. It installs
+nothing into Zeepkist. Unity Windows Build Support (Mono) must be available.
+
+Build outputs are unique `artifacts/upscaling-validation/presentation-player-*`
+directories, with `build.log`; runtime logs keep the usual unique harness name.
+Build has a 15-minute timeout and player a 5-minute timeout, each restricted to its
+own launched process. Reflection requires Mono with stripping disabled; shader
+retention is explicit. Builder restores graphics/backend/stripping/shader settings
+in finally and deletes only its GUID-named generated scene. Forced Editor termination
+can bypass finally; inspect project settings after a build timeout/crash.
+The original standalone build/runtime passed; subsequent extensions below remain pending.
+
+`PostProcessingPresentation` extends the automatic-chain/UI sequence with a final
+enabled camera, no target texture and explicit later camera depth. It copies the
+completed UI output to the backbuffer, then captures pixels immediately in the
+same image-effect callback. No manual Camera.Render or WaitForEndOfFrame is used.
+
+All 45 frames must execute after same-frame UI exactly once. A matching ARGB32
+reference checks every RGB pixel within 3/255; platform-owned backbuffer alpha is
+excluded. Linear projects explicitly request sRGB writing. HDR clips to LDR in
+this fixture, not production tone mapping. Global sRGB-write and active-target
+state restore in finally; presenter disables before resource release.
+
+The test rejects a non-null image-effect destination or unexpected screen size.
+An intermediate target is rejected even in the standalone player.
+Display dimensions are logged, not forcibly changed. Existing 1px UI checks remain
+at offscreen output resolution; this presentation step may scale to the window.
+Fullscreen/resize/alt-tab, OS-compositor output and real-game behavior are not proven.
+
+```powershell
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingPresentation
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingAutomatic
+```
+
+Attempting the new gate directly through Windows PowerShell, outside the sandbox,
+still returned `cannot execute binary file: Exec format error`. No local compile
+or GPU pass is claimed. Production code and installed game artifacts are unchanged.
+
+## Window resize and rendering restart (DX11 Gamma passed)
+
+Verified all three window sizes and 135 backbuffer frames in
+`harness-PostProcessingPresentationResize-Direct3D11-e00b87e143504ef3bcd5b091c3b5ac42.log`.
+Build log: `presentation-player-db59eef990ff42688c299dc69b5c229b/build.log`.
+
+`PostProcessingPresentationResize` uses the same standalone player and performs
+three complete automatic-chain/UI/backbuffer sequences: window 1280x720, 960x540,
+then 1280x720. Each sequence still tests internal widths 640/960/640 across 45 frames,
+requiring 135 validated frames overall. Each sequence disposes its rendering session
+and cameras before the next starts, exercising hook removal/reinstallation and
+resource recreation in the same process.
+
+Screen.SetResolution is asynchronous: the runner requires three consecutive
+matching-size frames and windowed mode before creating renderers, with a 15-second
+settlement timeout. Rendering pauses between sequences. This does not claim seamless
+in-flight resize, fullscreen, alt-tab, minimize/device-loss handling or Linear output.
+Only this harness window is resized; game files and configuration are untouched.
+
+```powershell
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingPresentationResize
+```
+
+The script requires a distinct resize-gate marker; a single ordinary presentation
+pass cannot satisfy it. Current local execution still fails with `Exec format error`
+even outside the sandbox. The original resize player passed on Windows; the new
+colour-space selection below remains uncompiled/unrun here.
+
+## Explicit colour-space coverage (DX11 Linear and Gamma passed)
+
+Both 135-frame resize suites and all three colour-space assertions passed:
+`harness-PostProcessingPresentationResize-Direct3D11-Linear-9fa9aa7520cb41b3bb055abcfb07cc80.log`
+and `harness-PostProcessingPresentationResize-Direct3D11-Gamma-5c1ae26e2d3f4652b4a134b3e66f8a2e.log`.
+
+Standalone presentation gates accept `-ColourSpace Gamma|Linear` (default Gamma).
+The builder sets the requested player colour space and restores the previous
+project setting in finally. Each rendering session verifies activeColorSpace against
+the requested value. Script acceptance requires the matching colour-space marker,
+and presentation log names include the requested colour space. Unsupported use of
+this option with Editor-only gates is rejected rather than silently ignored.
+
+```powershell
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingPresentationResize -ColourSpace Linear
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate PostProcessingPresentationResize -ColourSpace Gamma
+```
+
+All existing HDR-copy, geometry, motion, UI and backbuffer checks remain unchanged.
+Gamma success does not establish Linear correctness. The attempted Linear run still
+failed before PowerShell startup with `Exec format error`; both updated variants
+need Windows verification. Forced termination can bypass builder setting restoration.
+
+## Game camera eligibility adapter (compiled; synthetic DX11 gate passed)
+
+User's Windows Release build succeeded with zero warnings/errors. Verified
+`harness-GameCameraSelection-Direct3D11-ca4a6cb6a8d64544a5e430039af2c02a.log`.
+This does not yet establish eligibility in the shipped game.
+
+Optikist now has a read-only camera-selection policy and game-state adapter, with
+no production caller or rendering mutation. Authority is PlayerManager.cameraPlayer1:
+the shipped EnableFlyingCamera2.ToggleFlyingCamera updates this on entering photo
+mode using SetActiveCameraReference. Old camera callbacks are rejected by identity.
+Both configured player count and instantiated car count must be exactly one.
+Roles distinguish gameplay, photomode and editor playtest (GlobalLevel.IsTestLevel).
+The private GameMaster.GlobalLevel field is type-checked and read only; absent or
+uninitialized state fails closed. Reflection/probe cameras, disabled/inactive cameras,
+partial viewports and target textures remain rejected by the coordinator checks.
+
+`GameCameraSelection` copies/hash-verifies the production selection policy into
+the Unity harness, testing roles, photo camera handoff, missing state, player counts,
+disabled/inactive cameras, render textures, partial viewports, reflection cameras
+and successful return to gameplay. Selection must not mutate projection/target/depth.
+These synthetic tests do not validate the game's actual callback sequence or adapter
+field values live. Call selection before acquiring a coordinator frame, not during it.
+
+```powershell
+dotnet build ./src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj --configuration Release
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate GameCameraSelection
+```
+
+Both commands passed when run by the user on Windows; local Windows execution
+still fails to start with `Exec format error`. Live adapter validation remains pending.
+Nothing has been deployed or enabled in gameplay.
+
+## Read-only shipped camera diagnostic (v0.1 and v0.2 live DX11 observed)
+
+User-supplied root `Player.log` shows eligible gameplay, photomode and editor
+playtest cameras at 2560x1440. Final scene-boundary counts for the six eligible
+cameras were 392, 1261, 642, 351, 368 and 324 pre/post pairs, each with duplicatePre=0
+and unpaired=0. Auxiliary/probe callbacks were rejected; repeated reflection-camera
+renders did not acquire eligibility. This validates observation/selection, not
+rendering takeover or temporal shader correctness.
+
+Installed v0.1 DLL and supplied artifact package both hash to
+`43536850739BB5D797E71B2C6E44309BC796579333D0054DFB624395A306B094`, matching
+`artifacts/shipped-camera-probe/1e98f85526a54b4180a880c481ca327e/GateA.CameraProbe/package-manifest.json`.
+
+`build-shipped-camera-probe.ps1` creates a unique `artifacts/shipped-camera-probe/*/GateA.CameraProbe`
+package with only the diagnostic DLL and manifest of binary/source hashes. It does
+not install or launch anything. The project compiles the same selection/adapter/
+coordinator sources without referencing an installed Optikist assembly. This proves
+the built source snapshot only, not which Optikist DLL is installed.
+
+The probe defaults disabled, is restricted to Zeepkist.exe/Windows x64 Unity
+2021.3.10f1, and observes Camera.onPreCull/onPostRender plus scene boundaries.
+It logs changed eligibility states, roles, IDs, target kind, resolution and periodic
+callback counts. Duplicate pre-cull and unpaired events are evidence, not silently
+accepted as valid frame ownership. Records are bounded to 128 cameras and reset at
+scene load. Exceptions stop observation; callbacks unsubscribe on disable/destroy.
+No Harmony patches, coordinator acquisition, targets, jitter, shaders or native
+libraries are activated. Observation never claims a rendering correctness pass.
+
+```powershell
+./build-shipped-camera-probe.ps1
+```
+
+After successful build, close Zeepkist and copy the printed `GateA.CameraProbe`
+folder into `BepInEx/plugins`. Do not replace production mod DLLs. Launch once to
+generate `BepInEx/config/zeepcentraal.gatea.cameraprobe.cfg`, exit, then set
+`[Diagnostic] Enabled = true` and restart. Test local gameplay, enter/exit photomode,
+reload, and editor playtest. Exit normally. Expected evidence: eligible gameplay/
+photo/editor roles on the active camera, old and auxiliary callbacks rejected,
+and callback counts that expose duplicates or missing pairs. Missing level state
+or unsupported-layout reasons must be investigated, not bypassed.
+
+Logs: `C:\Users\wopia\AppData\LocalLow\Steelpan Interactive\Zeepkist\Player.log`
+and `BepInEx/LogOutput.log`. Disable the config or remove only the diagnostic folder
+afterward with the game closed. Probe build was attempted here but PowerShell again
+failed with `Exec format error`; no package build, installation or live pass claimed.
+
+## Live pipeline metadata (v0.2 observed in shipped DX11 game)
+
+Latest supplied root Player.log loads v0.2 and observes gameplay, editor playtest
+and photomode. Each has one active shipped PostProcessLayer, matching the validated
+assembly SHA256 and temporal IL offset 476. Observed settings: DeferredShading,
+HDR enabled, MSAA disabled, Gamma, SMAA, finalBlitToCameraTarget=false,
+stopNaNPropagation=true and breakBeforeColorGrading=false. Required listed shaders
+are present and supported. Depth flags are Depth only, not MotionVectors.
+
+An additional HxVolumetricImageEffect is active in gameplay/editor playtest and
+changes enabled state in photomode. Decompiled OnRenderImage calls the Hx compositor.
+Its ordering with temporal reconstruction is not validated. Component-list metadata
+alone is insufficient to permit takeover while that extra effect is active.
+
+Probe revision v0.2.0 added read-only pipeline metadata for eligible cameras,
+sampled at most every two seconds and logged only on change: rendering path, HDR,
+MSAA, depth flags, colour space, image-effect components in component-list order,
+post-process layer count/enabled state/AA/final-blit settings and shader availability.
+The shared post-process contract validates loaded assembly SHA256/signatures/IL once
+per assembly. Missing or unsupported metadata is reported, never overridden.
+No hook, AA lease or rendering method is invoked. Shader isSupported is availability
+evidence only; component-list order does not prove actual callback execution order.
+
+Rebuild with `./build-shipped-camera-probe.ps1`, replace only the diagnostic DLL
+while Zeepkist is closed, then repeat gameplay/photomode/editor playtest and provide
+Player.log. Existing Diagnostic.Enabled setting persists. The supplied v0.2 live
+observations are recorded above; another metadata-only rerun is not required now.
+
+## Motion-material and Hx inventory (v0.3 built; live check pending)
+
+Probe v0.3.0 adds opt-in `Diagnostic.InspectMotionMaterials = false`. When enabled,
+the first eligible camera in each scene requests one read-only renderer snapshot.
+Update examines up to 32 renderers per tick, with a 4096-renderer scan limit and
+128 detailed groups plus an overflow bucket. Initial renderer discovery allocates
+a scene-wide array and may hitch; this is diagnostic code, not a production
+per-frame operation. Scene changes and shutdown cancel pending work.
+
+Groups report renderer type, motionVectorGenerationMode, skinnedMotionVectors,
+shader support and named MOTIONVECTORS/MotionVectors pass availability. It uses
+sharedMaterials, never material instances, and changes no renderer/camera flags.
+BEGIN/END records expose scan counts and truncation. This snapshot can miss objects
+spawned later, disabled objects and renderers past the limit. A missing named pass
+does not prove missing motion, and a present pass does not prove correct velocities.
+Actual moving/skinned soapbox and ghost pixel validation remains required.
+
+Pipeline metadata now also reports HxVolumetricCamera RenderOrder,
+TransparencySupport, TemporalSampling, resolution and RemoveColorBanding.
+Decompiled Hx EventOnRenderImage performs an ApplyMaterial blit with a pass chosen
+by colour space and RemoveColorBanding. This is not evidence that moving it across
+post-processing is safe; the compatibility guard remains conservative.
+
+Windows .NET Release build passed locally with zero warnings/errors. Built package:
+`artifacts/shipped-camera-probe/f1c0a06fe9ee43c2a36c7b49e6ee68c9/GateA.CameraProbe`.
+The builder now waits for the dotnet process itself, avoiding a wait for persistent
+compiler-server descendants, and includes MotionInventory.cs in source hashes.
+No installation or live v0.3 pass is claimed.
+
+With Zeepkist closed, replace only the diagnostic package and set both options in
+`BepInEx/config/zeepcentraal.gatea.cameraprobe.cfg` before launch:
+
+```ini
+[Diagnostic]
+Enabled = true
+InspectMotionMaterials = true
+```
+
+Use DX11, load gameplay with soapboxes/ghosts, switch photomode, then editor
+playtest and exit normally. Provide Player.log, including motion inventory END
+and changed hxCamera records. No production upscaler or rendering takeover is
+enabled by these options. Remove/disable the diagnostic after collecting evidence.
+
+## Shipped v0.3 evidence and v0.4 callback-order observer
+
+Read the live Windows Player.log on 2026-09-12 (SHA256
+`316674203BCF921EEE5A50A58E57FFDB2F0B7F08B5751D6BFABD5EE87B4044C9`).
+The DX11 run loaded v0.3.0. Two complete inventories each scanned 614 renderers,
+579 active, 696 material slots, no truncation. All listed shaders, including
+Standard and the game's UVFree variants, reported no named motion pass; this is
+not evidence that Unity's actual object/skinned velocity output is absent.
+One skinned material slot had no shader. Eligible roles observed were editor
+playtest and photomode, not standalone Gameplay in this particular log. Final
+eligible callback counts 321, 337 and 203 had matching post counts and zero
+duplicate/unpaired callbacks.
+
+Hx settings: ImageEffect, TransparencySupport=false, TemporalSampling=true,
+resolution=half, RemoveColorBanding=true. Its image effect toggles during photomode.
+An unrelated patched LEV_ReturnToMainMenu path throws MissingFieldException for
+LEV_LevelEditorCentral.manager; this observer does not patch that path. Shutdown
+also logs unrelated null-reference errors. Do not call the whole run error-free.
+
+Probe v0.4.0 adds `Diagnostic.InspectRenderOrder=false`. When explicitly enabled,
+it validates the shipped post-processing contract and Hx assembly SHA256
+`11D5D90A99AA20EE05AB92B404A281BA72067D46A3D0E2C2B5E203EC0DCA5366`, validates
+callback signatures, rejects previously patched targets, then installs observational
+prefix/finalizer pairs on PostProcessLayer.Render/OnRenderImage, Hx image-effect
+callbacks (normal/opaque) and HxVolumetricCamera.EventOnRenderImage. No arguments,
+rendering settings or return values are replaced. Original exceptions retain
+identity. These diagnostic hooks must be disabled before production takeover.
+
+Trace includes component camera, authoritative role, Camera.current, dimensions
+and nested entry/exit/throw order. It drains on a subsequent Update (not prematurely
+at onPostRender), samples at least 120 frames apart, limits each scene to 16 samples
+and each sample to 64 events, and explicitly reports truncation. Scene changes flush
+partial evidence and reset limits. Exceptions inside observation stop the observer;
+shutdown removes only its own patches. CPU callback order is NOT GPU execution
+order or proof that relocating the Hx compositor is safe.
+
+Validation performed locally with Windows tools:
+
+- 234 Core tests passed, including five new trace-order/bounds/reset tests.
+- PostProcessingHook DX11 gate passed, log
+  `harness-PostProcessingHook-Direct3D11-e468d8e0b2b949fe8df083bed2c72a59.log`.
+  This now installs/removes hooks on all five real shipped methods and checks
+  original exception identity, normal return and duplicate-observer rejection,
+  then runs the existing temporal-hook tests. No live execution order claimed.
+- v0.4 Release diagnostic built with zero warnings/errors; package
+  `artifacts/shipped-camera-probe/3625ad12dc184128aea62ef0b095fc6d/GateA.CameraProbe`.
+- Harness compiler launch now waits only for dotnet, not persistent descendants.
+
+With Zeepkist confirmed closed, installed only the v0.4 diagnostic DLL/manifest,
+verified installed SHA256
+`685F9193707B893237538A3DB79E94E4570DCECE9CDCDB95FC08874F91EC0600`, and enabled
+InspectRenderOrder in the existing diagnostic config. Existing Enabled and
+InspectMotionMaterials remain true. Previous diagnostic, config and supplied log
+are backed up in the same build directory under `pre-install-backup`.
+Production Optikist/Raykist DLLs and rendering settings were not changed.
+
+**Next required in-game validation:** launch DX11, enter a regular local race
+(not only editor playtest), drive briefly, switch photomode and rotate, reload,
+then editor playtest and exit. Spend roughly 10 seconds in each mode to sample it.
+Inspect Player.log for `render-order observer installed` and `Gate A render order`
+with PP/Hx entry/exit sequences and changing roles. Missing assemblies, patch
+conflicts, truncation and missing stages require investigation, not bypasses.
+Keep rendering takeover disabled until this order is understood and GPU motion
+coverage is validated. No vendor upscaler has been activated.
+
+## v0.4 live order evidence and v0.5 motion-pixel diagnostic
+
+Live Player.log SHA256:
+`CBC6D97BF0FE7724E8117CE18F8F4E9F702EDD81D4623B77BBCA95B473463CA0`.
+v0.4 observer installed successfully. All 11 samples were untruncated: five editor
+playtest and six photomode. Each showed PostProcessLayer.Render enter/exit, then
+PostProcessLayer.OnRenderImage enter/exit, then HxVolumetricImageEffect.OnRenderImage
+wrapping HxVolumetricCamera.EventOnRenderImage. Camera.current matched each sampled
+component camera. No regular Gameplay sample was present. Existing GTR registration
+and patched editor-return exceptions remain unrelated errors, not a probe pass.
+
+This establishes observed CPU callback order: the Hx final composite follows PP.
+It does not validate moving Hx across PP or establish all GPU command ordering.
+Temporal-point takeover remains blocked while Hx is uncoordinated.
+
+v0.5 adds disabled-by-default `Diagnostic.InspectMotionPixels`. It temporarily
+requests Depth|MotionVectors during eligible camera renders and restores the exact
+recorded flags after the matching onPostRender callback, on shutdown or on a missing
+callback. Overlap/camera-frame mismatch, absent/wrong-size motion textures and
+readback failures stop capture. Reflection/unsupported cameras never acquire it.
+This option is NOT read-only: it requests additional GPU motion rendering, but does
+not change scene colour, projection, resolution, materials or post-process settings.
+
+After at least four eligible renders, it reads a 64x64 linear float copy of the
+current camera motion texture. Samples are at least 120 frames apart, at most three
+per camera per scene, with a 16-camera limit. A synchronous diagnostic readback can
+hitch; it is not a production per-frame path. Scratch graphics state and resources
+are restored/released. Logs report signed component counts, invalid/nonzero samples,
+mean and peak values. Downsampling can miss small objects or cancel opposite motion;
+nonzero statistics do not prove correct moving/skinned soapbox or ghost velocities,
+camera-coordinate signs or source provenance beyond callback/dimension checks.
+
+Locally validated with Windows tools:
+
+- 234 Core tests passed.
+- Expanded PostProcessingHook DX11 GPU gate passed:
+  `harness-PostProcessingHook-Direct3D11-5ce0181490164992b65745316d21f813.log`.
+  New checks verify signed float copy/readback, graphics-state restoration, existing
+  motion flags, unsupported-role no-op and unrelated-camera isolation. The first
+  run incorrectly asserted requested flag bits instead of Unity's actual baseline;
+  corrected fixture compares actual pre-acquisition state (Unity adds Depth).
+- v0.5 Windows Release build: zero warnings/errors; diff check clean.
+
+With Zeepkist closed, installed diagnostic package
+`artifacts/shipped-camera-probe/199b338bb2fd4981b602bcfc88c06095/GateA.CameraProbe`;
+installed SHA256 verified:
+`1E2F94C24655CA9BC7988C3D875477E31A54A61DB9E2078FB9956755B5B1645C`.
+Previous diagnostic, config and supplied log are retained under that build's
+`pre-install-backup`. Enabled InspectMotionPixels; existing diagnostic options remain
+enabled. Production Optikist/Raykist files are untouched, no vendor backend enabled.
+
+**Next required live validation:** DX11 regular local race (outside editor), drive
+immediately after spawn for several seconds; switch photomode and rotate immediately
+for several seconds, then editor playtest and drive. Include ghosts if available.
+Exit and provide Player.log. Expected evidence is `Gate A motion pixels` by role,
+or an explicit capture-stopped reason. Samples happen near initial camera activation,
+not on demand; standing still for the first few hundred frames can exhaust them.
+This pass checks texture availability and finite/nonzero data only. Object-specific
+motion correctness, Hx coordination and rendering takeover still need later gates.
+
+## v0.5 live motion evidence, projection history fix and v0.6 diagnostic
+
+Live Player.log SHA256:
+`757B97F27A89DFF7E8C62D886FA88DFF6E25BC75EA3E7259C4F1C7D2D3FBD348`.
+v0.5 captured nine 2560x1440 motion textures: three each in regular Gameplay,
+Photomode and EditorPlaytest. All 64x64 sampled grids had invalid=0 and nonzero
+motion (2777-4096 moving cells). No motion-capture stop was logged. This establishes
+sampled availability and finiteness in all three roles, not correct object motion.
+Photomode's first sample peaked at 1157 UV units, with subsequent peaks 1.3613 and
+0.9658. Treat this as an unresolved outlier, not a pass or proof of a specific cause.
+
+Production camera coordinator now resets history when unjittered projection changes
+(absolute element tolerance 1e-6), and rejects nonfinite view/projection matrices
+before acquiring a camera. Jitter alone does not trigger this reset. This closes a
+code-level FOV/projection discontinuity gap; it is not claimed to fix the observed
+vanilla photomode motion texture, and production takeover still has no active caller.
+CameraLifecycle tests cover FOV reset, current previous-projection on reset,
+jitter continuity and nonfinite-matrix rejection without ownership.
+
+v0.6 pixel diagnostic adds counts above 1 and 10 UV units, p99 magnitude (unavailable
+if any invalid value), peak grid-cell index, and previous-render frame gap, camera
+translation/rotation/FOV deltas. Values are never clamped; thresholds are diagnostic
+buckets, not SDK validity rules. Samples now require both 120 frames and five real
+seconds between captures, retaining the three-sample/camera/scene cap. Motion flags
+are still requested/restored per eligible render during that capture window.
+
+Windows validation passed:
+
+- CameraLifecycle DX11:
+  `harness-CameraLifecycle-Direct3D11-a6b9d23f0cec48bdaef3203d51afdf06.log`.
+- PostProcessingHook DX11, including signed motion/outlier GPU readback checks:
+  `harness-PostProcessingHook-Direct3D11-354bd7d36bf54d8fae7a7f22282fe2a9.log`.
+- CoordinatorRender DX11 regression:
+  `harness-CoordinatorRender-Direct3D11-3cdec660acac44d88b3aed2b7dc41e44.log`.
+- Optikist Release and v0.6 diagnostic builds: zero warnings/errors. Diff check clean.
+
+Installed ONLY diagnostic package, with Zeepkist closed:
+`artifacts/shipped-camera-probe/ccd9dd511d9b468286d7820f70dfa4fa/GateA.CameraProbe`.
+Installed SHA256 verified:
+`26AE3E03A2CB0814AD159D82D0BD758C62BC1ACC2076FF3FD822F94B3EC081A7`.
+Previous diagnostic/config/live log backed up in that build's `pre-install-backup`.
+Existing diagnostic options remain enabled. Production Optikist/Raykist DLLs were
+not deployed; coordinator fix is built/tested source only.
+
+**Next required live validation:** DX11 regular race, then photomode. On entering
+photomode, keep the camera completely still for three seconds, then rotate slowly
+without translation for at least ten seconds. Repeat editor playtest if convenient.
+Exit and provide Player.log. This separates near-stationary initialization from
+continuous rotation and records whether extreme values affect isolated cells or
+most of the image. Hx coordination and object/skinned motion correctness remain
+unresolved; this diagnostic does not enable an upscaler.
+
+## v0.6 stationary anomaly and v0.7 camera-local capture
+
+Read live v0.6 log (SHA256
+`5B18B18A84338D7FFA39DEF40765E8FF8772F1730591C9FB3808A0A32BA30721`).
+Only one sample per role was recorded. Gameplay/editor samples were finite with
+no cells exceeding 1 UV unit. Photomode had zero position, rotation and FOV deltas,
+but peak=489.25, over1UV=1656, over10UV=91 and p99=24.203125. This is not explained
+by the recorded transform movement. It does not alone establish a motion shader
+bug: v0.6 still read a process-global shader texture, whose dimensions and current
+callback camera did not prove resource ownership. Rotation comparison is absent.
+
+v0.7 replaces that global lookup with CameraMotionCopy: a diagnostic command buffer
+attached only to the sampled camera at BeforeImageEffects copies
+BuiltinRenderTextureType.MotionVectors to an owned 64x64 linear float target. The
+target is initialized to a recognizable sentinel; readback before command execution
+fails explicitly. Successful readbacks log capture=BeforeImageEffects/BuiltinMotionVectors.
+The buffer and target are removed/released after capture or abort; only this
+diagnostic's command buffer is removed. Existing flag restoration and bounded
+readback limits remain. Source dimensions in statistics are now the 64x64 owned
+copy; cameraSize separately reports the actual camera dimensions.
+
+With InspectMotionPixels enabled, F8 clears sampling history and rearms capture
+after four eligible renders. It does not consume the game's key event. Failed
+capture remains stopped until restart. Three samples per camera, at least five
+seconds/120 frames apart, apply again after each explicit F8 request. No key action
+enables an upscaler or alters materials, projection or scene colour.
+
+Local Windows validation:
+
+- Expanded PostProcessingHook DX11 GPU gate passed:
+  `harness-PostProcessingHook-Direct3D11-ffe2ccbe0a074432b35042b5c8095245.log`.
+  Tests verify buffer attachment/removal, sentinel rejection before execution,
+  actual camera.Render command-buffer execution, plus existing signed readback,
+  outlier and restoration checks. This is not shipped-game source correctness.
+- v0.7 Release diagnostic build passed with zero warnings/errors; diff check clean.
+
+Installed only diagnostic package with Zeepkist closed:
+`artifacts/shipped-camera-probe/fcf8369460c4466fab61226dc1d7ef3b/GateA.CameraProbe`.
+Installed SHA256 verified:
+`EC26C5B3ACC04465AB1AA8F7429E3EF69F9F4CB56E6FE3D007E611AB9A363564`.
+Previous diagnostic/config/log retained under that build's pre-install-backup.
+Existing diagnostic settings remain enabled; production mod DLLs unchanged.
+
+**Next required in-game validation:** DX11 local race then photomode. Press F8 and
+stay still for at least six seconds. Press F8 again and rotate slowly without
+translation for at least six seconds. Exit and provide Player.log. This checks
+whether outliers persist with camera-local capture and supplies a rotation contrast.
+If capture stops because its copy event has not executed, preserve that evidence;
+do not treat a missing sample as zero motion. Hx coordination and object/skinned
+motion correctness remain unresolved, with production upscaling disabled.
+
+## v0.7 timing failure and v0.8 deferred readback
+
+Live v0.7 log SHA256:
+`19B7B22F1075C0B6BBD16E5528B3B4A081F954C3B435F04BC2544F52736EA5CE`.
+Capture stopped with `Camera-local motion copy event did not execute before readback.`
+No camera-local motion sample was produced. The sentinel remained at onPostRender;
+this proves the diagnostic read too early or the event had not executed, not that
+motion was zero/corrupt. The earlier fixture read only after camera.Render returned,
+so it did not cover the diagnostic's actual callback timing.
+
+v0.8 changes After to record frame/camera metadata only. It retains the command
+buffer, target and requested depth/motion flags until a later-frame Update. Tick
+then reads the completed capture and restores/reclaims resources in finally.
+Same-frame Tick cannot read. Missing/duplicate post callbacks and destroyed cameras
+fail closed and release ownership. Scene teardown, F8 rearm and disable cancel
+pending work; cancelled samples are not motion evidence. Readback logs now include
+both captured frame and readbackFrame. No global-texture fallback was added.
+
+Windows PostProcessingHook DX11 gate passed:
+`harness-PostProcessingHook-Direct3D11-65206a0e4c7c452e97c7aa058c025ed9.log`.
+Expanded fixture subscribes the real Camera.onPostRender callback, warms four renders,
+asserts no callback/same-frame readback, retains the copy buffer until a simulated
+later-frame Tick after camera.Render returned, then verifies one readback and exact
+flag/buffer cleanup. Missing callback and destroyed-camera cleanup are covered.
+This verifies lifecycle logic with a real GPU copy, not shipped-game timing success.
+
+v0.8 Release diagnostic build passed with zero warnings/errors; diff check clean.
+Installed only diagnostic package after confirming Zeepkist closed:
+`artifacts/shipped-camera-probe/7e56415d631c4219a496c229d81c4b25/GateA.CameraProbe`.
+Installed SHA256 verified:
+`BB2B3DB4505D72AC355B00DEC1E6BE420BA9AD5C5FF01E9E83621E657D2D1542`.
+Previous diagnostic/config/live log retained under that build's pre-install-backup.
+Existing diagnostic settings remain enabled; production mod DLLs unchanged.
+
+**Next required live validation:** DX11 local race then photomode. F8 while stationary
+for six seconds, then F8 while rotating slowly without translation for six seconds.
+Exit and provide Player.log. Success for this step means deferred camera-local
+samples actually appear (readbackFrame greater than frame); any retained sentinel or
+other capture-stopped reason remains a blocker. Motion-vector correctness and Hx
+coordination are not declared solved by this timing change.
+
+## v0.8 camera-local capture validated; v0.9 rotation reference
+
+Live v0.8 log SHA256:
+`C3DE2A177F48F3B209C56B76AD4F0737E13484DC2627D05BBCED102375969A5A`.
+Deferred camera-local captures completed with readbackFrame=frame+1. Five stationary
+photomode captures were exactly zero throughout the sampled grid. Two captures
+with 0.555317-degree rotation and zero translation had finite motion, peaks below
+0.01 UV and no cells above 1 UV. Gameplay also produced finite nonzero motion.
+The earlier extreme photomode values are not reproduced on this capture path;
+the data supports a prior diagnostic ownership/timing issue, not a confirmed game
+motion bug. This still does not establish exact signs, alignment or skinned motion.
+
+v0.9 adds a camera-only reprojection reference to the same GPU readback (no extra
+readback). It compares currentUV-minus-previousUV from consecutive actual GPU-RT
+view/projection matrices against each sampled vector, reporting mean/p90 error in
+output pixels and the opposite-sign mean error. Only consecutive frames with
+stationary view-matrix camera centres (1e-5 distance tolerance) and perspective
+projection qualify. Points outside the previous viewport or behind the camera,
+and invalid vector samples, are excluded. Translation/history gaps report unavailable.
+The reference assumes static scene points; moving objects, depth disocclusions,
+sample filtering and camera conventions can affect error. No automatic vector flip,
+clamp, backend selection or pass decision is made from these statistics.
+
+Windows PostProcessingHook DX11 GPU gate passed:
+`harness-PostProcessingHook-Direct3D11-35a4c22e2d80467696b6b63248df661c.log`.
+New fixture checks stationary identity, a known signed clip-space offset read back
+through the GPU (zero direct error and nonzero opposite-sign error), and singular
+matrix rejection. Existing deferred capture/restoration checks also passed.
+v0.9 Release build passed with zero warnings/errors; diff check clean.
+
+Installed diagnostic only, with game closed:
+`artifacts/shipped-camera-probe/99e7bcf5b66a40d4b61887d0a4dbe3f8/GateA.CameraProbe`.
+Verified installed SHA256:
+`15325E912F51EC9EF4CA3F2F0B6F4239FB70A0560037B930E97B5651F301A7B1`.
+Old diagnostic/config/log retained under that build's pre-install-backup. Existing
+diagnostic config remains enabled. Production mod DLLs unchanged.
+
+**Next required live validation:** DX11 photomode in a mostly static scene. Press F8
+and stay still for six seconds; then F8 and rotate slowly left/right without moving
+position for six seconds; repeat F8 with slow up/down rotation for six seconds.
+Exit and provide Player.log. This validates the reference against actual horizontal
+and vertical camera motion, not just fixture data. Object/skinned motion coverage,
+Hx integration and production takeover remain later work.
+
+## v0.9 reference precision issue and v0.10 camera-relative math
+
+Live v0.9 log SHA256:
+`794C932020347A1804A10856A6109B5D6B4CCEBA56B894E4D2ED754C6A779045`.
+Motion captures remained finite, with stationary motion near/exactly zero. Reference
+stationary errors ranged roughly 0.05-0.19 pixels mean. The rotating sample with
+0.555317-degree rotation and zero Transform translation reported reference unavailable.
+Thus v0.9 did not establish rotation alignment. Its world-space VP inversion and
+inverse-view centre comparison are numerically fragile at large coordinates; this
+is a diagnostic defect/risk, not evidence of a game motion-vector defect.
+
+v0.10 cancels view translation analytically before constructing the pure-rotation
+reference. Identical input matrices use exact identity after validity checks. It
+uses the actual view rotation/projection and Transform-position equality for the
+stationary-centre condition, rather than an inverse-float-view centre comparison.
+The log explicitly labels this camera-relative/Transform-centre assumption. Custom
+translated view overrides are not validated by this reference. No game vectors
+are changed, flipped or clamped, and no renderer takeover is enabled.
+
+Windows PostProcessingHook DX11 gate passed:
+`harness-PostProcessingHook-Direct3D11-177db21472a44b53aca6e59ab41a3d6f.log`.
+Added tests require identical rotation-reference results with near-origin and large
+world translations, plus exact stationary identity at large coordinates. Prior GPU
+signed-offset, deferred-copy and lifecycle checks also pass. v0.10 Release build:
+zero warnings/errors; diff check clean.
+
+Installed diagnostic only after confirming game closed:
+`artifacts/shipped-camera-probe/ce2efb165fd14cada712270f071e0d68/GateA.CameraProbe`.
+Installed SHA256 verified:
+`AE13A8E93FC5E0623ACAA1F6B1EB9B4A2923D073B9B817EB68B344CE02EF2E31`.
+Old diagnostic/config/live log preserved under that build's pre-install-backup.
+Production mod DLLs unchanged; existing diagnostic options remain enabled.
+
+**Next required live validation:** DX11 photomode, mostly static scene. F8 then stay
+still six seconds; F8 then continuously rotate slowly horizontally six seconds;
+F8 then continuously rotate slowly vertically six seconds, without translation.
+Keep rotation going through the five-second sample. Exit and provide Player.log.
+Need evaluated rotating reference samples, not unavailable/history samples, before
+judging motion alignment. Hx coordination and object/skinned motion remain open.
+
+## v0.10 axis-convention evidence and v0.11 viewport reference
+
+Live v0.10 log SHA256:
+`F619CF41BE5EB9AFA5E8A321B158D57177F1BBACC9C32925E8AF0624A3BFBCD0`.
+Stationary reference errors were zero or negligible after camera-relative math.
+Pitch at 0.555317 degrees produced 26.7847 px direct mean error versus 0.0978 px
+opposite-sign error. A combined-axis 3.513-degree sample also disagreed. This is
+not sufficient to flip game vectors: the reference still used GPU RT projection,
+whereas the existing temporal harness projects raw motion in camera viewport UV.
+
+v0.11 uses camera.projectionMatrix for the camera-relative reference and labels
+the convention camera-viewport-projection. The data is unchanged. Added real Unity
+yaw and pitch motion tests to the Temporal gate only: at steps 5 and 7, normal
+frame-loop camera rotation is checked on static geometry and a rigid mesh against
+viewport-projected previous/current positions with the existing 0.2-pixel tolerance.
+Other gate sequences retain their prior camera motion. Rotation resets on each
+target-size cycle. This tests actual GPU motion, not only synthetic matrix arithmetic.
+
+Windows validation passed:
+
+- Temporal DX11:
+  `harness-Temporal-Direct3D11-920F0C34BFC544D2A32EE337D8B3B4F8.log`
+  (filename on disk uses lowercase GUID). Yaw/pitch checks passed at 640, 960, 640
+  input widths alongside the existing static, translation, skinned and jitter checks.
+- PostProcessingHook DX11:
+  `harness-PostProcessingHook-Direct3D11-5c1104ec70a449b3a4f33832cebd8149.log`.
+- v0.11 Windows Release diagnostic build: zero warnings/errors; diff check clean.
+
+Installed diagnostic only, with Zeepkist closed:
+`artifacts/shipped-camera-probe/b9ad279754db46708636d9e6311f6fc2/GateA.CameraProbe`.
+Installed SHA256 verified:
+`DB4D4C67F89D04F1508C23D4A322CC8365CCF8F168CFE05F99FE2854D1094541`.
+Previous diagnostic/config/log preserved under that build's pre-install-backup.
+Production mod DLLs unchanged; no vendor upscaler enabled.
+
+**Next required live validation:** DX11 photomode. F8 then remain still six seconds;
+F8 then continuously rotate slowly horizontally six seconds; F8 then continuously
+rotate slowly vertically six seconds, without translation. Exit and provide log.
+Need low direct reference error for actual rotating samples before considering
+camera-only alignment validated. Object/skinned motion and Hx coordination remain.
+
+## Image-effect compatibility guard (compiled; DX11 synthetic checks passed)
+
+Added production-source read-only UpscalingImageEffectCompatibility guard. The
+caller must separately validate the nominated post-process layer's assembly/layout.
+Any other active OnRenderImage effect blocks takeover, including private callbacks
+in base classes. Missing scripts, foreign-camera or disabled nominated layers also
+fail closed. Disabled extra effects do not block; no effect is disabled/reordered
+by this check. Opaque effects are not automatically approved without coordination.
+
+GameCameraSelection now tests inherited callbacks, disabled/reenabled effects,
+foreign layers, additional effects and unchanged camera state. Windows execution
+became available again: Release Optikist build passed without warnings/errors;
+the expanded gate passed in
+`harness-GameCameraSelection-Direct3D11-9e9e22b029b442a9aa79a54ba2a43fef.log`.
+All 229 Core tests passed. Automatic-render regression also passed locally in
+`harness-PostProcessingAutomatic-Direct3D11-f25dc342aa1140f28c6fed3eb763659d.log`.
+No production caller activates rendering takeover yet.
+
+
+## Progress estimate
+
+Scope-weighted engineering estimate, not a count of passing test commands:
+
+- Gate A: approximately 75% (roughly +/-10 percentage points). Coordinate,
+  temporal, coordinator, post-stack insertion, AA and normal-loop offscreen UI
+  fixtures, the automatic callback chain and Gamma backbuffer are DX11-validated.
+  Live presentation lifecycle, real game shader/camera integration and
+  shipped native registration remain.
+- Full approved upscaling plan: approximately 20% (roughly +/-10 points).
+  Contracts and rendering foundations exist; none of the six API/backend pairs
+  is release-ready. Vendor algorithms/bridges, licensing/packaging, live-game,
+  hardware coverage and performance acceptance remain substantial work.
+
+Native registration remains a blocker for native DLSS/XeSS paths; it does not
+prevent independent managed FSR work. A passing fixture does not resolve Raykist's
+existing visual defects. New unrun code is not counted as a passed gate.
+
+## Validation environment
+
+Windows .NET and Unity execution now work in this session. The harness compiler
+launch uses Start-Process with an explicit process exit code: PowerShell's native
+call operator produced no compiler exit code in this host, while explicit launch
+succeeded. Earlier Exec format failures below are historical, not the current state.
+
+Earlier both `pwsh.exe` and `cmd.exe` failed in this environment with
+`cannot execute binary file: Exec format error`. No Linux .NET compiler was found.
+That previously prevented local managed builds/GPU checks. Current build, synthetic
+ordering gate and 229-test Core results are recorded above. Other suites are not
+implicitly validated by those results. Additional Windows checks:
+
+```powershell
+dotnet test ./Zeepkist.Performance.Mod.sln --configuration Release
+dotnet build ./src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj --configuration Release
+dotnet test ./Zeepkist.Performance.DxrSpike.sln --configuration Release
+dotnet build ./src/Zeepkist.Performance.DxrSpike.Mod/Zeepkist.Performance.DxrSpike.Mod.csproj --configuration Release
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D12
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate Temporal
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D12 -Gate Temporal
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate Composition
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D12 -Gate Composition
+./build-native-access-probe.ps1
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D11 -Gate Native
+./test-upscaling-harness.ps1 -GraphicsApi Direct3D12 -Gate Native
+```
+
+Harness logs: `artifacts/upscaling-validation`. Only the unique current log and
+matching graphics-API success marker establish a pass.
+Temporal mode omits `-quit`, exits explicitly after Play Mode assertions, and
+requires its own `temporal-sequence` marker. A five-minute timeout kills only the
+editor launched by that invocation. No game process is launched or terminated.
+Composition mode requires its own `composition` success marker and also reruns
+the depth gate. It does not replace the separate temporal gate.
+Native mode enters Play Mode without `-quit` and requires `native-access`, not a
+depth or composition marker. Status codes: 2 = no active registered device,
+3 = API mismatch, 4 = Unity API interface absent, 5 = required accessor null.
+Do not bypass a missing-interface failure with fabricated pointers or offsets.
+
+## Resume order
+
+1. Establish explicit Hx compositor ordering and real shader motion-vector coverage
+   before enabling any rendering takeover; do not bypass the compatibility guard.
+   Keep native DLSS/XeSS blocked until a supported registration path is proved.
+2. Extend registry/context-lifetime tests; callers must dispose active contexts
+   before unregistering backends. Registry is main-thread-only.
+3. Add camera coordinator, guarded post-processing integration, input capture,
+   settings/status, restoration and discontinuity detection.
+4. Pin/license-review FSR3Unity and vendor SDKs; implement complete Optikist DX11
+   FSR, NGX and XeSS backends, then Raykist-owned DX12 adapters.
+5. Implement artifact manifests/install validation and complete GPU, live-game,
+   hardware and performance gates before deployment.
+
+Keep defaults Off, preserve existing rendering behavior and working-tree changes.
+Frame generation, unofficial DLSSG, ray reconstruction and dynamic resolution stay
+out of scope. No passing source/unit test establishes live GPU correctness.

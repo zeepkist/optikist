@@ -1,0 +1,809 @@
+{
+  "repository": "https://github.com/ndepoel/FSR3Unity",
+  "commit": "71879e71aa72465a79bdf009d7d71f9f7ab83066",
+  "packageVersion": "1.0.1",
+  "algorithm": "FSR 3.1",
+  "license": "MIT; upstream and AMD notices retained in source",
+  "files": [
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/LICENSE.md",
+      "sha256": "2a4184146b2a66d63e4ae502f4386654f4907ac4497847244e39b733c1877baa"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/LICENSE.md.meta",
+      "sha256": "98be5cdc5edae0a01ec47d0e313cb09eec04a8151416ad891594a5998df200ee"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime.meta",
+      "sha256": "229cd6352022dcda132bf0b44ff404d87b15ba3bd8d062352f79f312e0a31acf"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/Common.meta",
+      "sha256": "1659e8dfe77146b4ca819e706d78e296cee5caf68a754fb4b4ef2cdd85bf7253"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/Common/ResourceView.cs",
+      "sha256": "bdbe86a86029a78c32f2f85fc39625eb09ee8921e9e3f80e5797b31ff146259a"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/Common/ResourceView.cs.meta",
+      "sha256": "53f54859a913b2891264ad7e93545210b474f211649c80f8bedb7ad69f1ec645"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2.meta",
+      "sha256": "35e6ef970ae761412668b4be1011806518ff7ce7a05166d2d93a765bf774c208"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2.cs",
+      "sha256": "976b68d90e1c86f490eb2e16e9e11e11c4199106960ca5ea8fe9af0c2ce86540"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2.cs.meta",
+      "sha256": "2d1a0a64be0679fe074bb82ed2d18eb040ead8314cf8b95ef8565f784f262401"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Assets.cs",
+      "sha256": "ca4395c055d6f7fda1d5950f7bdcc42339c16d6aea3e823ec650009f7dba611e"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Assets.cs.meta",
+      "sha256": "88dee01bb08f7cc72c2beca178caceaff0d865c7d80baf230d70ba94c6567c46"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Callbacks.cs",
+      "sha256": "4c7e91d7f3993f3d9cdbdf1b9a117b6674a17f8f34ef0892526ba8469646c720"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Callbacks.cs.meta",
+      "sha256": "08ba597dba4b6ac0bbf84ab08e48b8a7470837862a9e5f559eee8c40d7edd726"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Context.cs",
+      "sha256": "ca8a923c0af79bcfe4c768b0f0c0ae9206639f52c698ccb59de2c250a32f67ba"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Context.cs.meta",
+      "sha256": "cab85a308330e77edb46750b8762dd7714be1b86f697151af20825f3394c6457"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Pass.cs",
+      "sha256": "af33c65db846125f03f2b57d4d33b4827854eb53a7c5d66b54d20fde22b5334c"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Pass.cs.meta",
+      "sha256": "fba1d391bee2d94ea3deebff82c731fa2d59100d8adbcf4ba4e1ae25da8157da"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Resources.cs",
+      "sha256": "74dd2fe0104f17377dd39d427d2b05b6cc4ebbf53f0efc144b3acfeb3fbdbfd2"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2Resources.cs.meta",
+      "sha256": "0afd6e9113a9d18c2ac731e443a3babebe77a12d1101f0cb89a4ef87084fa449"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2ShaderIDs.cs",
+      "sha256": "6e924eb3a9000ba3127d7893c18ae2647b8580bbf59d2d238f3bb77bb68b2512"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR2/Fsr2ShaderIDs.cs.meta",
+      "sha256": "193c1786c6329425e7cbdc1b71fbe283e92711831337abc5b5f4844792bad780"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3.meta",
+      "sha256": "3103cecc7ddb08581b36237f678d2c24a0667b0fe1b4bb3f8d58272564a1e3f1"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3ShaderIDs.cs",
+      "sha256": "860871bc106879ebbc8720096fc891d5e1f088234f1d112e4024842584e411e8"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3ShaderIDs.cs.meta",
+      "sha256": "8911f4813fff00cf4148aff1aa9cfc3f750a9d3aa2bf1d8ab75e9215366d0561"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3Upscaler.cs",
+      "sha256": "32520435e4a8cadaf9eb18d8873a983ff06fdb5ea2981a0788b18b9ea91a7262"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3Upscaler.cs.meta",
+      "sha256": "cd702b9ac01d7da4664b2cc59c43c16f9c5315bf817ba266fd7e5e8815c74f7c"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerAssets.cs",
+      "sha256": "da7b6cff40591466e6a5dfc46316f74cbdfb613016041262f80e047586d25832"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerAssets.cs.meta",
+      "sha256": "2302fb207e3b7854e632ad709659b31fd061d0560ef4cdaf65854ba661653b42"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerCallbacks.cs",
+      "sha256": "ca53221afb66f5fe048e7080d47e7a6def9b0ced01c80ceaa525719683a71aa5"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerCallbacks.cs.meta",
+      "sha256": "122cbcdc8e7a08e0a8979a7a13c4391bf09a130843e1a4492b48db2280176540"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerContext.cs",
+      "sha256": "883190864ab1cf3bc7b17ebad1499f5f481b70ef8c2bf3de550772f3df777126"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerContext.cs.meta",
+      "sha256": "bb05ee7bfd4db3781328c440073e33f686d05ade9621ea2ab9f8c2c57ba344bd"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerPass.cs",
+      "sha256": "57e90578723c048d24d5d57ad919cbe691713167656b1202c5543f28f23927ea"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerPass.cs.meta",
+      "sha256": "e3d3538230771a5fef2c04184cd3cc46d75bd6a4ef8a1e8fb544d34e2de45c28"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerResources.cs",
+      "sha256": "77cc29758bc533f17a7399f744790e0232a9ca615b8301588d8f3e966f6c53d5"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FSR3/Fsr3UpscalerResources.cs.meta",
+      "sha256": "a9a6b78e89d74a902eecaf59643504dd6a67f7be4241a948dccf3c79284b58ff"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FidelityFX.FSR.asmdef",
+      "sha256": "3197f8fc182e7039334eed74057257fe762f2b7b8f9ff049f3a7c398b3ebda5b"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Runtime/FidelityFX.FSR.asmdef.meta",
+      "sha256": "012b2d0d525dbd3e6725de9812471085070926f474db6639064c056ad3c9ec07"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders.meta",
+      "sha256": "69be122d1c3be3bae3e4157c07c5dcf3970409586a5dadc6792d54ccfdb80718"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_accumulate_pass.compute",
+      "sha256": "52daca0154a503979d9bceb2fbdb1ba1ab1c5d55d5e0d8824069d1f557def59f"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_accumulate_pass.compute.meta",
+      "sha256": "6f90dac92d82edec04fa3385a3ba7e06126ac606e655c2b8a7cea523381e1a95"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_autogen_reactive_pass.compute",
+      "sha256": "6a632c3f5a6624107739375313999c1d0dc71ee01d49df977c9642d119ed60ae"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_autogen_reactive_pass.compute.meta",
+      "sha256": "a2a9b88a202cc2aff6f91cccffd4d6cfd27bede906b993d913a656e8bb0f1aeb"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_compute_luminance_pyramid_pass.compute",
+      "sha256": "3056266b566b8652371b6216920acbcff6f73c2e514940bdd184d6f20aeb0ae2"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_compute_luminance_pyramid_pass.compute.meta",
+      "sha256": "3cdaf342c30ad94f012ebe646342586cd3d0b7cf4a974567917332b2584b2692"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_depth_clip_pass.compute",
+      "sha256": "a289540891d615f6c6ef2ec4a2d61a6a2e61bfa9d72bd76f0fd4a9bfecc87b65"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_depth_clip_pass.compute.meta",
+      "sha256": "8599acb35bd74e0e8cdc4d5e43b45b5b63c52112ca49c62cf04bb4bce1888abe"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_lock_pass.compute",
+      "sha256": "3d4aa80b2c9dfbb18612c4f43dd9ff65833362095fb353d021ad85d57f6de3b5"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_lock_pass.compute.meta",
+      "sha256": "03e4173dc404e91a14c061d9bb90bb0d16227f41d503335ff417714d3d24f269"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_rcas_pass.compute",
+      "sha256": "0856374f33704abc497423ec379d7134b63ee922b8640f66bc095c94138afb5b"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_rcas_pass.compute.meta",
+      "sha256": "7850492302f5ba35ff6345e90b25205bbac55f1fe7ef24a0a46f4417f74080b7"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_reconstruct_previous_depth_pass.compute",
+      "sha256": "4de9a47f46501f4ed1787533dfc9ef30bce7dce2af4fe838ab0c85295092e774"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_reconstruct_previous_depth_pass.compute.meta",
+      "sha256": "baaf2a2605b62f57ad78a941951fdcf5c14951cdaf0b8982cfcfa36082e8997f"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_tcr_autogen_pass.compute",
+      "sha256": "2de54c99c4c31036f7b104620402b44e14295c157eccafae69b538db1251498f"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr2_tcr_autogen_pass.compute.meta",
+      "sha256": "19ea703fbf92ccd5ebfee239e851eb67d3eb72e8b684acd5b3f022946859ab03"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_accumulate_pass.compute",
+      "sha256": "914c756977a82cfe51ad9f9a6f6b84c2fa21d835ffd6509bb57fd5180d34849d"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_accumulate_pass.compute.meta",
+      "sha256": "22a2785bac4e7ecf59bbed62965f386799b9b64659aa78d854a5907186702bc5"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_autogen_reactive_pass.compute",
+      "sha256": "6ccbf9509c52dc09d168ca474e1707f5d3130cf2d684ed9b836a6d322867d9bf"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_autogen_reactive_pass.compute.meta",
+      "sha256": "7eaca6219273f3bb0adc4ad684d2f6c1dda7a4f09c1a90bd8a2a7aaf34bf3b63"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_debug_view_pass.compute",
+      "sha256": "cceb08a812f2e9a633e6104756bfbe84804f1e950d1026c56ce7a3117ca8f41c"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_debug_view_pass.compute.meta",
+      "sha256": "8a4e6d71902be2a5cf51028b1a121943aae8f5bcee79426bcc65a8f1e95ccccd"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_luma_instability_pass.compute",
+      "sha256": "6f8e5511a10dd2a20fc0c137efe89c00b24c4c5e3db2431c720b67dce4753909"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_luma_instability_pass.compute.meta",
+      "sha256": "f13b09ec8e6dfe7f9b3f848d8be545f1de5bcdc60f65eecaeb4c6c311b319cd1"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_luma_pyramid_pass.compute",
+      "sha256": "c4f311f3994b8711c431169aa8a40b93d45c7f2c73f87da3a0eb6cdef41e5b54"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_luma_pyramid_pass.compute.meta",
+      "sha256": "bfadb6a033c73cebc107b93d7223e839227118deadbbfffe417b88183fb841ca"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_prepare_inputs_pass.compute",
+      "sha256": "060262f60a53f35a8ff1bd200f8f3b3754d73d2c4d98d45e3afbee12f9327e38"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_prepare_inputs_pass.compute.meta",
+      "sha256": "6ac60ae7127af8567b56aea604c3a7f438067e7731f4a4285ef0932ef3d6e749"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_prepare_reactivity_pass.compute",
+      "sha256": "732c5a0adce0ba46be9f96ae9f0cda792430f4f804c1360f0427fd0795123e85"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_prepare_reactivity_pass.compute.meta",
+      "sha256": "3f6125a80ccaf9e7db9f6a8c4b55b79151d9d00889c429e57ca6d980b87d458f"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_rcas_pass.compute",
+      "sha256": "a6b53bc4a2b7948ffdcb532acd60900796566f312c3e20e7e633f533db951d6b"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_rcas_pass.compute.meta",
+      "sha256": "49764a9a8b5eb4f0bdb88791fcf137c60f3292c15ad6a99237fbd7bfa8b743be"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_shading_change_pass.compute",
+      "sha256": "8098cdab18922afed96ff585f7f092bd5d9cbfc07d90a5bcbf17963602e55413"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_shading_change_pass.compute.meta",
+      "sha256": "bc2e8dcd1b966006b7c8f0acee7a15b280050de844a9f93b0e29dff7d815adf7"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_shading_change_pyramid_pass.compute",
+      "sha256": "e158b5582f3a5036fe4bf1dedf2e3d2afe0b0f2a4fcbbd219bea9c79f3d92e66"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_shading_change_pyramid_pass.compute.meta",
+      "sha256": "48d7acf38ab74af990288613aa08116b3405c350383132d8695032cac521be01"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_tcr_autogen_pass.compute",
+      "sha256": "180ad925e7deef4d2dc31d555ec360543b7aa757f16ae6a8404f2f8119486117"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr3upscaler_tcr_autogen_pass.compute.meta",
+      "sha256": "038e66ec3684f319d19c65648995923adb2d3c5e12143af5cd182d4b15e24d23"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr_unity_common.cginc",
+      "sha256": "33e23f4192aae5afe8ad5aa2bd2bf46ef11d63eb0867a31bfca09b94f80d7a42"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/ffx_fsr_unity_common.cginc.meta",
+      "sha256": "a77d7d3bb5b58bbfad279e23a1411eaccb4cf3cd03bd87aac7e2220d86fe69cd"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders.meta",
+      "sha256": "c93cac2730709ea0d60805f48d29a4c4840c562b563100fca4df8c99e0fdff8d"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_common_types.h",
+      "sha256": "9b97011ebf4c377726f8c04dc9844364cae30b7862a72c523941ce86e3105bb8"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_common_types.h.meta",
+      "sha256": "7804294b22ec4b41c56a17d08eed85c7614b4644f0e26c6341b7c995830eb601"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core.h",
+      "sha256": "e439aa5f516b2d2ebf070ff1d24561f04fa5f00262a2e4f760764a7d07de7997"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core.h.meta",
+      "sha256": "41615723ce6f9afb9230c355595a3586e8cb272876b69557724ad89168dfe428"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core_gpu_common.h",
+      "sha256": "d1a9c8b0a77592047f354bd8caf0f775690e8e8399892a36f7934c52e5bc5deb"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core_gpu_common.h.meta",
+      "sha256": "4bf4bcbb96efa262715a2eb91940a1286deffede6812197b4341145b25995c67"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core_gpu_common_half.h",
+      "sha256": "5b99b31864a7afe6d5c19064c3c261d9ff77ce7deaf0ae9903fdda64cb48fa8e"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core_gpu_common_half.h.meta",
+      "sha256": "77feb032b3376ee6af96a13d45a42c0e8005b07b26d0e7c5dede57da58284a34"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core_hlsl.h",
+      "sha256": "98722d4b1331c437f5aee645e6f12ed722b721f2ffcb0ec523ee817857f394c7"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core_hlsl.h.meta",
+      "sha256": "2813a89e9721c07d81244ff7fd0b9fb80625437e975e5a38f43e9693365963f7"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core_portability.h",
+      "sha256": "a7c3a1c213ec083bec401181036cffe7a222af2c430c0bab6bd8c14e83e8a567"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_core_portability.h.meta",
+      "sha256": "0a5b56173965b693594922f816dbe8c6d0c010e3797487b744c6086991d1923a"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_accumulate_pass.hlsl",
+      "sha256": "0c98bbaa114bc716c6cdfb6a2ae2592d5c2cf544f95844d88196ad8a869e467a"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_accumulate_pass.hlsl.meta",
+      "sha256": "650a6a42182bdb3a2fe66177d65d111d8f0dd0bbb0c4ff1a52010e6b5ee91fcd"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_autogen_reactive_pass.hlsl",
+      "sha256": "b14c5a8df4711e35e9e5700bb44c40ffea28757ee61eea2e280570e133f4ffbc"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_autogen_reactive_pass.hlsl.meta",
+      "sha256": "9865a94c17800cbb6e2228b574db432bfa40d1e3b02628f92057607ed4294450"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_compute_luminance_pyramid_pass.hlsl",
+      "sha256": "0509081cfd8f437f7caaddb469f87313dca8ab2192b22cd9a9ea89e2809fb5c2"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_compute_luminance_pyramid_pass.hlsl.meta",
+      "sha256": "c168a7cd78290411b30ea4e3f9aeb8c595b871e8750bab3ac5327c7f775acd49"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_depth_clip_pass.hlsl",
+      "sha256": "8b0942525f211c4715c78bf1bf80d309970791f7f5645c24df34090c347ac54b"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_depth_clip_pass.hlsl.meta",
+      "sha256": "618ca8f7dc6877841ae8a8fe7ce91e62751d6eace3a110414f4a18cb4c64a992"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_lock_pass.hlsl",
+      "sha256": "0e27d59583dd84be90c40f26fbda51568549037d53fb0591a0bf4f2750559630"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_lock_pass.hlsl.meta",
+      "sha256": "346e5c980b88bbe16f6eac5b3ad4901afbf6bb63e90c632c8b00a4006589dad0"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_rcas_pass.hlsl",
+      "sha256": "2f62afc4f3a74fbebd3fc20c1212b5e0ec57c1b66060b04f483f7fc9d726ae23"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_rcas_pass.hlsl.meta",
+      "sha256": "b152b16c9cd85138b894cbad4fd994d922964d4dc342d2ad547cf09fb375dc92"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_reconstruct_previous_depth_pass.hlsl",
+      "sha256": "25fc431ab8143a39e19438ff1e55c843e6ec1179966f881b9e6cac0b4dad1b67"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_reconstruct_previous_depth_pass.hlsl.meta",
+      "sha256": "35b65d4e8833e7e8f5f04f7e3d17eecb0483614383a6a5a76867545fffebc3bb"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_tcr_autogen_pass.hlsl",
+      "sha256": "7c4d47e3f92b6ae9c295119a4d40b6f3558f54213821abdb9bdcb5b428ed60f8"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr2_tcr_autogen_pass.hlsl.meta",
+      "sha256": "e2f09fbe505daa243264e6779529792b964d74b721b07f7cf8913d686eadb2ed"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_accumulate_pass.hlsl",
+      "sha256": "8b6ec90940ef477dee3d9aa7d5f49b95ab2fb4632e490284fe8c86fe4d440a25"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_accumulate_pass.hlsl.meta",
+      "sha256": "2560c1a6d875d7ad79bcaeae85260b44d8d5714e7aad015f3b7124a32ad0dd59"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_autogen_reactive_pass.hlsl",
+      "sha256": "b71d32a30464fd2828f319c8edbda9bc9f619d03daca12a2ad004471f8141603"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_autogen_reactive_pass.hlsl.meta",
+      "sha256": "89d0a55431fbc284a5b9a3c3c3d20952f6175edae6252946b0df9bb2159ddff6"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_debug_view_pass.hlsl",
+      "sha256": "2745d5f95fcb43344efbd3d43d54a6f9b8c4bacdc00f2c0ecd3840a30274bc45"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_debug_view_pass.hlsl.meta",
+      "sha256": "d37cdaa03d3090c1b7130e03c59111ad1b416478d073da7665f57d3b65319bf0"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_luma_instability_pass.hlsl",
+      "sha256": "1e1fbd9b8294c309115e33e844088fe7d779a13aa11dbc4721420c942cb0b187"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_luma_instability_pass.hlsl.meta",
+      "sha256": "37ac5e902da368ba6a51dd40486455b804d7181adec2eea0d72dc05412d69961"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_luma_pyramid_pass.hlsl",
+      "sha256": "96c53e3e90f3e433d2eae6c51a58e3dd512129c29e653b5d0230e3e9838b541d"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_luma_pyramid_pass.hlsl.meta",
+      "sha256": "6e0484b61f4ab23fde565bda6f58d6fd87eb3c8e19240dd8f1c0bdc7fe806c65"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_prepare_inputs_pass.hlsl",
+      "sha256": "5510c1ce4ffb4b32db3f08bba50260c786f3c5e4df961e54209f15e191f26a31"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_prepare_inputs_pass.hlsl.meta",
+      "sha256": "58e3376f25707d7c118c419593e4e92f73e2f15003c9f5d7fc5ae6cda3d83bee"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_prepare_reactivity_pass.hlsl",
+      "sha256": "ab8d862707007733c9fb603d6b093bc7429c52e1713c5a63baddb1440dc158ae"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_prepare_reactivity_pass.hlsl.meta",
+      "sha256": "6d0a70c520e4490db7471ed2f65d04f14c63b487c30d11b0828e9fd6d8e319ad"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_rcas_pass.hlsl",
+      "sha256": "b015e84520b3e2e3b0e0b621857dd2fa201fd37c7f5eff8437200d1f7eabf594"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_rcas_pass.hlsl.meta",
+      "sha256": "a451223557c845a8ae447619d4bce3824963ed48e184d8cc20ab4661c39fcb1f"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_shading_change_pass.hlsl",
+      "sha256": "4465a7cd440192e864981e72ce7994c27d1285f6df703fcb210e6288a048f6a7"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_shading_change_pass.hlsl.meta",
+      "sha256": "6f31aafc990c4f33c0d5979172d3b6ab14a8ebe174213e02beb12216b7aea56f"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_shading_change_pyramid_pass.hlsl",
+      "sha256": "2e714c164fd7cfd3d3e125e30e0216a15500ba96f2260677f7f80a5fdbdc2c25"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_shading_change_pyramid_pass.hlsl.meta",
+      "sha256": "df9cc40e7a06898623f9ff6d6f264fa6ff74d29d1699ef38944583dac0f8cb30"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_tcr_autogen_pass.hlsl",
+      "sha256": "2dbb7bf9107bcb561c766f99c873dff6c65a9245d1b12da3e61c0e520937aef7"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/ffx_fsr3upscaler_tcr_autogen_pass.hlsl.meta",
+      "sha256": "afa2400a2637ad44a5815ebf232014a1b4130333c192b032d60d0a22acc87c85"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr1.meta",
+      "sha256": "1e591ad144cccb37faa1fb92680e1628298ab9578f3fb07c0b7d64fbbfa7b2b7"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr1/ffx_fsr1.h",
+      "sha256": "5d608d9d0645da03a3aa6c729c5ad990c6f222053eab850b8e218607c1baaa9d"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr1/ffx_fsr1.h.meta",
+      "sha256": "49c2415e7eb56fbc937351025d5ffe69253f09d1f5154af379cba41b6f6dd854"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2.meta",
+      "sha256": "424b160daac603f9703aeff58d4dc4c26f2235f4744ac7d0d54c7d31831f0ca0"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_accumulate.h",
+      "sha256": "19e9f49df9e3073d32e0a8524765ffd7436665bdacecefbef867fd0c3467ba93"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_accumulate.h.meta",
+      "sha256": "b35dfe1d5e35f92a8b003d4127c27c17f233c95abd5350f0ff1eb66b2f17b578"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_callbacks_hlsl.h",
+      "sha256": "c989210c44a32ccb49466dc6c5fc62507b9183b506e2e1c0af343c10e58ae29a"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_callbacks_hlsl.h.meta",
+      "sha256": "f4595596e675137962c1f2e01593ee11a83db75fe2bd92d9db4050164083b8a0"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_common.h",
+      "sha256": "2484fe2581ed80c91c1e8ac99925e7a248d41ff0d08f57847b79d107f8c98705"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_common.h.meta",
+      "sha256": "e796d93e6585304214046c5ab8d6491f20d4e6057ed4724401f4d41982fa2f80"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_compute_luminance_pyramid.h",
+      "sha256": "4aa9aaec44609e3314410cdc516bd24c41c4d1ff21639ed55063cd90e2c84417"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_compute_luminance_pyramid.h.meta",
+      "sha256": "5297d71ff8a5dd728097fb36a7deafdfc2e7324f7b1145e3acf761865a9e69b3"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_depth_clip.h",
+      "sha256": "4f62a42f536bb1e95478d79d0453570eb3f5a441815a85ab704419f5223ccb6c"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_depth_clip.h.meta",
+      "sha256": "dae94ca05e08db675297bc57271a8704ade4865df07ee385f4545d4b2c4b31e9"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_lock.h",
+      "sha256": "edb80dcfa07945739474df63a52c1918f1a139025196f5607008e2878f4d8b06"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_lock.h.meta",
+      "sha256": "4ec4da1a5931e4d09c4e5787e793eaa5a90399c03cd0a72e52492b00b168d242"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_postprocess_lock_status.h",
+      "sha256": "b948a369ecc3defe8a281a3da2054fc6322198e4a08124c8983313b6bb6f3d16"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_postprocess_lock_status.h.meta",
+      "sha256": "e5acbb28cfde6ba75fd6139fc55dc9eec32acb1277e05970798ad8371eaee1ce"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_rcas.h",
+      "sha256": "84068b4a6139507cdab663300074e59ce36e3989a819008b10149dd1157bd432"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_rcas.h.meta",
+      "sha256": "7241263beec39633b194139bc9261133158fc456e388532cb7a28ad85a97b79c"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_reconstruct_dilated_velocity_and_previous_depth.h",
+      "sha256": "add219af8c224fb9cfb2cb02965b64ba556ab054cb056286d82197d05c241d42"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_reconstruct_dilated_velocity_and_previous_depth.h.meta",
+      "sha256": "85227a6b4728bd412f13a1f7dd0b5044cc99f1b4c1d31270b23d7f999b881338"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_reproject.h",
+      "sha256": "605775b45c9b910344c2312d4a33495655a54fe443c1281c68bf1dc4c205a551"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_reproject.h.meta",
+      "sha256": "4671b8746334127d091c526958f1bf2a9de7fe6b5bbb47824126dc444a70b54a"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_resources.h",
+      "sha256": "455fda0de148f4e2d31f3a10151d0d5312e811fc7f5e5ebdd3acba192abfac0a"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_resources.h.meta",
+      "sha256": "1524b6ff2ffafa84d1a1e5e5d68a2294542f699e9ec6405b153f1786b0ea3e22"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_sample.h",
+      "sha256": "89ca830ab9969f13906c9df036b2b6cc6df09e088e7bfa0a9644801227c0779e"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_sample.h.meta",
+      "sha256": "58c41c4564e9a75d2e68f124bd5b1ece1dfa288cde9e14bcca884276c6f19477"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_tcr_autogen.h",
+      "sha256": "a5cd1d07012d6d8c13809ca7a0df653bd37e749fdf009ca660f2268b360503b0"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_tcr_autogen.h.meta",
+      "sha256": "469a76ff49ca940b54b51a6593bfcc445491f62862441872d162ce7222bed007"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_upsample.h",
+      "sha256": "8c51585df573d58efb4213e693f1ae453b3103d50680e092db65e10e7da60549"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr2/ffx_fsr2_upsample.h.meta",
+      "sha256": "adf4ba708be27a2df4f91aedf776559264e4c675817a39a05dd9e8a703fd09da"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler.meta",
+      "sha256": "a9a589b7caa3793ecc005cc44edb5b60bdb27901e6f8ad19de21834137506eb9"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_accumulate.h",
+      "sha256": "8597af14b7418e47df893205a4994f97eae246eb8149be801c90d1d5cbec7846"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_accumulate.h.meta",
+      "sha256": "0ca2227bca30b0715f6f58bc877d7a44dbcf96dee22ea6aff241b86c7e07bf55"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_callbacks_hlsl.h",
+      "sha256": "9f8413249ff0ad5991e155fb417bcf328cfb91fd411a839ee619c9ff19961e3f"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_callbacks_hlsl.h.meta",
+      "sha256": "ee5cac3a135d2492a6603fe3910539a4a43b9fd15a6068cbe2bf541b6c767919"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_common.h",
+      "sha256": "4898aa014fef875d3644b9b3bed03f31a963349e17ad553198f87ae8af82cb3f"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_common.h.meta",
+      "sha256": "9e545b9f47f2475170ab3fe9e59874ca703adfce6dbd966fc96d8a8faee125cc"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_debug_view.h",
+      "sha256": "51849bd2f758e2b15375c6a21633fea2f7433a19eb3d74d1d07f8ead36a695ba"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_debug_view.h.meta",
+      "sha256": "8f6052ad64d32c7ecc61ccd0cd8615ae84cad4e9ad4315588602a131f216fc85"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_luma_instability.h",
+      "sha256": "82d13d21e161732e48b267d28906f067a8df306ead5aeeed65a1ef66b3e06003"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_luma_instability.h.meta",
+      "sha256": "50c8d8d05e507ead5d0b9eef07e4f1ea17a58159e63073a8fa42113eb3ecf501"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_luma_pyramid.h",
+      "sha256": "1b1b748b0f25e819285a41eb11621b9758de4ca5e221b2f51956e46026d02dce"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_luma_pyramid.h.meta",
+      "sha256": "1b0a94a5d2f7b992b99f1bcd424e79cf457ca957796d1c4e93e6cbeaf0bd64be"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_prepare_inputs.h",
+      "sha256": "acae0499b8805c363c105895afc28fc90e549b38c8bffdcbec1cf9e2f842abb0"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_prepare_inputs.h.meta",
+      "sha256": "89c2b530560352164098c87f5e276200e830b94dee12b768068274363d44bd06"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_prepare_reactivity.h",
+      "sha256": "d2702f63403d5b9f71d24af2453a4cde9569e547ab760d846e8f9f3240ff7edd"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_prepare_reactivity.h.meta",
+      "sha256": "ce98a1dc744820c1fef4cb8f0621cd41e9d775672236352d2cfb63ccee5598ce"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_rcas.h",
+      "sha256": "134a97a1df6d0e9a6604fa3597306093c5393cf5a1d5783c45ff30875fe865bf"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_rcas.h.meta",
+      "sha256": "40984afeaf4e5d649a70320fa63216c9cabcc8ee75ee6288c901dfc05427d4f4"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_reproject.h",
+      "sha256": "59d22d4b67e314cdbef424ae85b600682321be7169471f48dd9e83c20202ed22"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_reproject.h.meta",
+      "sha256": "a0d14b4aaed61bc603074e9273d40bb07ebfe53c5b80aba67717f58d778b52d5"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_resources.h",
+      "sha256": "10c6f7619a6c1ff9983fdff9bac565789b1cda52f97ef60b491498223e7b7097"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_resources.h.meta",
+      "sha256": "d9df017c115ea624fe763e06866e968488c70a0bf45e5a621831b2ce78242243"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_sample.h",
+      "sha256": "e8de656c71b15537ddd891b7485492b7829e6aec1dea96256fbc246c9a7c7366"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_sample.h.meta",
+      "sha256": "b9b8764f75bbd3ef8c369ba68467afa806c3bba08dee5ac1f8569cc262ad9f4c"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_shading_change.h",
+      "sha256": "13e772ff9bd32244fb990704055040f8dbb945c014cc6f0fdbf553188b300e7e"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_shading_change.h.meta",
+      "sha256": "f48461b1eac0a3ba8fce96eb18f48b73b19d87779411981a5dca0fc0e884ecda"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_shading_change_pyramid.h",
+      "sha256": "426d92de9d46b326d33b835159c0af3405305f1d10880d10cfa51cc0bb710f94"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_shading_change_pyramid.h.meta",
+      "sha256": "a949d5323e509e5bd342b50a35586adebc04551305e5bd7fdf1c1409455007d3"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_tcr_autogen.h",
+      "sha256": "6bf02c502440ca2acda2f53ab28ff2b04e71720fb586949031bd03fcb1ac05d1"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_tcr_autogen.h.meta",
+      "sha256": "365fcf4bb020c4542463630f69b1ea14aafc85d65461ecf6b07157acb83c1340"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_upsample.h",
+      "sha256": "c51f3af61b43fd779a6685202886dbb5dab3bfea989f8b5060c8c9ab4a93207b"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/fsr3upscaler/ffx_fsr3upscaler_upsample.h.meta",
+      "sha256": "2c742505bf72321275256a5bebe10635f48ef491c64e33d8018f1392fb2a6ce0"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/spd.meta",
+      "sha256": "99c8be481c2742b820a49a93c8b620b204f7498904757d6f9de70272cf999588"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/spd/ffx_spd.h",
+      "sha256": "925a317548ee5d50fc36373f1cb0ef1bf21c5892577eebb85b67186bc04a6d79"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/Shaders/shaders/spd/ffx_spd.h.meta",
+      "sha256": "cd23d53206515f4a1abf2b60d82a2c31e309114185fa46065fb32429a170a500"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/package.json",
+      "sha256": "94bfbc7546e8ce89483fbdf6f6be35d06f3f810500c89db40960a4f79a246eb2"
+    },
+    {
+      "path": "experiments/UpscalingHarness/Packages/fidelityfx.fsr/package.json.meta",
+      "sha256": "757ece7bbf6bc65ac4dcdcc41b7f9336dea8cb4b7fdc227757b33c11b9aa9a61"
+    }
+  ]
+}

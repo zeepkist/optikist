@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>Optikist.GateA.PostProcessingHook</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="PostProcessingHookChecks.cs" />
+    <Compile Include="RenderOrderObservationChecks.cs" />
+    <Compile Include="MotionCaptureChecks.cs" />
+    <Compile Include="ShippedCameraProbe/MotionTextureProbe.cs" />
+    <Compile Include="ShippedCameraProbe/MotionCameraObservation.cs" />
+    <Compile Include="ShippedCameraProbe/CameraMotionCopy.cs" />
+    <Compile Include="ShippedCameraProbe/RotationMotionReference.cs" />
+    <Compile Include="ShippedCameraProbe/RenderOrderObservation.cs" />
+    <Compile Include="ShippedCameraProbe/RenderOrderTrace.cs" />
+    <Compile Include="PostProcessingRenderChecks.cs" />
+    <Compile Include="PostProcessingLoopSession.cs" />
+    <Compile Include="../src/Zeepkist.Performance.Mod/UpscalingPostProcessContract.cs" Link="UpscalingPostProcessContract.cs" />
+    <Compile Include="../src/Zeepkist.Performance.Mod/UpscalingPostProcessHook.cs" Link="UpscalingPostProcessHook.cs" />
+    <PackageReference Include="HarmonyX" Version="2.7.0" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

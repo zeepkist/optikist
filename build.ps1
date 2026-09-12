@@ -93,6 +93,16 @@ Copy-Item -Force $artifact $artifactOutput
 Copy-Item -Force $bundle $artifactOutput
 $loadingBundle = Join-Path $root 'experiments\LoadingAssets\Build\ZeepCentraal.Optikist.loading'
 $installFiles = @($artifact, $bundle)
+# The managed Optikist assembly references the pinned FSR algorithm library even
+# while gameplay registration remains gated off. Ship its dependency and notices.
+$fsrLibrary = Join-Path $root 'src\Zeepkist.Performance.Mod\bin\Release\net472\FidelityFX.FSR.dll'
+if (-not (Test-Path -LiteralPath $fsrLibrary)) { throw 'Optikist FSR managed dependency missing.' }
+Copy-Item -LiteralPath $fsrLibrary -Destination $artifactOutput -Force
+$fsrLicense = Join-Path $artifactOutput 'FSR3Unity-LICENSE.md'
+Copy-Item -LiteralPath (Join-Path $root 'experiments\UpscalingHarness\Packages\fidelityfx.fsr\LICENSE.md') -Destination $fsrLicense -Force
+$fsrNotices = Join-Path $root 'FSR-THIRD-PARTY-NOTICES.md'
+Copy-Item -LiteralPath $fsrNotices -Destination $artifactOutput -Force
+$installFiles += @($fsrLibrary, $fsrLicense, $fsrNotices)
 if (Test-Path $loadingBundle) {
     $loadingLog = Join-Path $root 'experiments\LoadingAssets\Build\unity-loading-build.log'
     if (!(Select-String -Path $loadingLog -SimpleMatch 'Loading AssetBundle validated:')) {

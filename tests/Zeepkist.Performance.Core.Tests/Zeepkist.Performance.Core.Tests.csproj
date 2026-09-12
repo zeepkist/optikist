@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../experiments/ShippedCameraProbe/RenderOrderTrace.cs" Link="RenderOrderTrace.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\FastLoadText.cs" Link="FastLoadText.cs" />
     <ProjectReference Include="..\..\src\Zeepkist.Performance.Core\Zeepkist.Performance.Core.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

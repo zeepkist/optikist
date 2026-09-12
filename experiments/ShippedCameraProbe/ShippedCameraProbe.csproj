@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>ZeepCentraal.GateA.CameraProbe</AssemblyName>
+    <Version>0.11.0</Version>
+    <Nullable>disable</Nullable>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingCameraSelection.cs" Link="UpscalingCameraSelection.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingGameCameraSelection.cs" Link="UpscalingGameCameraSelection.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingCameraCoordinator.cs" Link="UpscalingCameraCoordinator.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingPostProcessContract.cs" Link="UpscalingPostProcessContract.cs" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+    <PackageReference Include="HarmonyX" Version="2.7.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
