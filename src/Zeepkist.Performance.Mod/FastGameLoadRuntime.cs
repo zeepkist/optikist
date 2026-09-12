@@ -271,6 +271,7 @@ internal static class FastGameLoadRuntime
         Task? catalogTask = null;
         Task? progressionTask = null;
         Task? replayTask = null;
+        Task? pruningTask = null;
         try
         {
             if (loader != null)
@@ -282,12 +283,14 @@ internal static class FastGameLoadRuntime
             }
             FastCatalogLoader.StartAdventurePreparation(LevelManager.Instance, token);
             await MigrateLooseFilesAsync(token);
+            pruningTask = PruneBackupsAsync(token);
             catalogTask = LevelManager.Instance.LoadAllLevels(OnCatalogProgress);
             progressionTask = FastProgressionLoader.LoadAsync(token);
             replayTask = LoadAndMigrateReplaysAsync(token);
             await progressionTask;
             await FastCosmeticLoader.InitializeAsync(token);
             await replayTask;
+            await pruningTask;
 
             while (!catalogTask.IsCompleted)
                 await NextFrame();
@@ -317,6 +320,7 @@ internal static class FastGameLoadRuntime
         }
         catch (OperationCanceledException)
         {
+            ObserveBackgroundFailure(pruningTask);
             ObserveBackgroundFailure(catalogTask);
             ObserveBackgroundFailure(progressionTask);
             ObserveBackgroundFailure(replayTask);
@@ -328,6 +332,7 @@ internal static class FastGameLoadRuntime
         {
             if (token != LaunchToken || token.IsCancellationRequested)
             {
+                ObserveBackgroundFailure(pruningTask);
                 ObserveBackgroundFailure(catalogTask);
                 ObserveBackgroundFailure(progressionTask);
                 ObserveBackgroundFailure(replayTask);
@@ -345,7 +350,7 @@ internal static class FastGameLoadRuntime
             SetUi(loader, Progress.Displayed, "Using standard loader");
             // Cancellation alone does not stop continuations already queued on Unity's context.
             // Drain owned tasks before restoring vanilla's mutable dictionaries.
-            foreach (Task? task in new[] { catalogTask, progressionTask, replayTask })
+            foreach (Task? task in new[] { catalogTask, progressionTask, replayTask, pruningTask })
             {
                 if (task == null) continue;
                 try { await task; } catch { }
@@ -373,9 +378,21 @@ internal static class FastGameLoadRuntime
         }
     }
 
+    private static async Task PruneBackupsAsync(CancellationToken token)
+    {
+        Report(FastLoadProgressEventKind.StageStarted, FastLoadStage.Backups, 0, 1, "Backups");
+        await BackupPruner.RunBackupPrune(bytes =>
+        {
+            if (!token.IsCancellationRequested && token == LaunchToken)
+                Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.Backups, 0, 1, "Backups");
+        });
+        token.ThrowIfCancellationRequested();
+        Report(FastLoadProgressEventKind.StageCompleted, FastLoadStage.Backups, 1, 1, string.Empty);
+    }
+
     private static void ObserveBackgroundFailure(Task? task)
     {
-        if (task == null || task.IsCompletedSuccessfully)
+        if (task == null || task.Status == TaskStatus.RanToCompletion)
             return;
         _ = task.ContinueWith(
             failed => _ = failed.Exception,
@@ -655,6 +672,9 @@ internal static class FastGameLoadRuntime
                 FastLoadProgressTracker.FormatCount("Launcher", index + 1, count));
             if (SliceExpired) await NextFrame();
         }
+        if (loader != null && !SkipIntroForLaunch)
+            foreach (var character in loader.launcherCharacters)
+                if (character.launcher != null) character.launcher.Launch();
         Report(FastLoadProgressEventKind.StageCompleted, FastLoadStage.Finalization, 1000, 1000,
             loader == null ? "Menu data ready" : "Launcher racers ready");
     }

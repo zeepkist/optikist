@@ -6,7 +6,7 @@ namespace ZeepCentraal.Optikist;
 // Presentation is independent of weighted progress. Hidden rows retain their weight.
 public sealed class FastLoadRows
 {
-    private readonly string?[] _rows = new string?[10];
+    private readonly string?[] _rows = new string?[11];
     private string _notice = string.Empty;
     private int _noticeFrame = -1;
 

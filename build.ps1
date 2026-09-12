@@ -1,6 +1,7 @@
 param(
     [string]$ZeepkistPath,
-    [string]$LoadingSourceAssets,
+    [string]$LoadingSourceAssets = 'X:\Unity Asset Ripper\v18_1\Zeepkist\ExportedProject\Assets',
+    [string]$BetaGameAssembliesPath = 'X:\Unity Asset Ripper\v18_1\Zeepkist\AuxiliaryFiles\GameAssemblies',
     [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe',
     [switch]$ValidateGpu
 )
@@ -32,6 +33,7 @@ if (-not (Test-Path $UnityPath)) {
 }
 
 Invoke-ModDotNet $dotnet @('test', $solution, '--configuration', 'Release')
+& (Join-Path $root 'tests\PackageValidation.Tests.ps1')
 if ($LoadingSourceAssets) {
     & (Join-Path $root 'build-loading-ui.ps1') -SourceAssets $LoadingSourceAssets -UnityPath $UnityPath
 }
@@ -53,6 +55,7 @@ $unityProcess = Start-Process `
     -NoNewWindow `
     -PassThru
 # Wait for the editor, not its persistent compiler-server descendants.
+$null = $unityProcess.Handle
 $unityProcess.WaitForExit()
 if ($unityProcess.ExitCode -ne 0) {
     if (Test-Path -LiteralPath $unityLog) { Get-Content -LiteralPath $unityLog -Tail 200 }
@@ -77,7 +80,7 @@ if (-not (Select-String -Path $unityLog -SimpleMatch 'Occlusion AssetBundle buil
 if (-not (Select-String -Path $unityLog -SimpleMatch 'Occlusion AssetBundle validated:')) {
     throw 'Occlusion AssetBundle did not pass typed load validation.'
 }
-Invoke-ModDotNet $dotnet @('build', $plugin, '--configuration', 'Release', '--no-restore')
+Invoke-ModDotNet $dotnet @('build', $plugin, '--configuration', 'Release', '--no-restore', "-p:BetaGameAssembliesPath=$BetaGameAssembliesPath")
 
 $artifact = Join-Path $root 'src\Zeepkist.Performance.Mod\bin\Release\net472\ZeepCentraal.Optikist.dll'
 if (-not (Test-Path $bundle)) {
@@ -88,9 +91,6 @@ $bundleHeader = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($bundle
 if (-not $bundleHeader.Contains($requiredUnityVersion)) {
     throw "Occlusion AssetBundle does not target required Unity $requiredUnityVersion."
 }
-New-Item -ItemType Directory -Force -Path $artifactOutput | Out-Null
-Copy-Item -Force $artifact $artifactOutput
-Copy-Item -Force $bundle $artifactOutput
 $loadingBundle = Join-Path $root 'experiments\LoadingAssets\Build\ZeepCentraal.Optikist.loading'
 $installFiles = @($artifact, $bundle)
 if (Test-Path $loadingBundle) {
@@ -98,11 +98,16 @@ if (Test-Path $loadingBundle) {
     if (!(Select-String -Path $loadingLog -SimpleMatch 'Loading AssetBundle validated:')) {
         throw 'Loading UI bundle exists but has not passed validation.'
     }
-    Copy-Item -Force $loadingBundle $artifactOutput
     $installFiles += $loadingBundle
 } else {
-    Write-Warning 'Loading UI bundle absent. Consolidated loading will use vanilla fallback. Build with -LoadingSourceAssets to enable it.'
+    throw 'Required Loading UI bundle absent. Build with -LoadingSourceAssets.'
 }
+if (!(Test-Path $artifact)) { throw 'Required Optikist DLL absent.' }
+$loadingHeader = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($loadingBundle), 0, 80)
+if (!$loadingHeader.Contains($requiredUnityVersion)) { throw 'Loading UI bundle Unity version mismatch.' }
+Assert-OptikistPackage $installFiles
+New-Item -ItemType Directory -Force -Path $artifactOutput | Out-Null
+foreach ($file in $installFiles) { Copy-Item -Force $file $artifactOutput }
 Write-Host "Built performance mod artifacts in $artifactOutput"
 
 if ($ZeepkistPath) {

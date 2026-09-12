@@ -32,11 +32,10 @@ internal static class BootSceneLoadRuntime
             if (preparation == 0) return false;
             state.UiPreflightComplete = true;
             state.UiReadyFrame = Time.frameCount;
-            return false;
         }
-        if (state.Operation == null && Time.frameCount == state.UiReadyFrame) return false;
         if (ConsolidatedLoadingView.Ready && loader.gameObject.scene.name == "IntroScene2" && loader.sceneName == "IntroScene3")
         {
+            if (!PrepareBetaObjects(loader, state)) return false;
             state.StartupStarted = true;
             FastGameLoadRuntime.BeginInBootstrap(loader);
             return false;
@@ -44,8 +43,6 @@ internal static class BootSceneLoadRuntime
         if (state.Operation == null)
         {
             SetText(loader, "Preparing scene");
-            // Give the existing vanilla loading text a frame before native loading work.
-            if (Time.frameCount == state.CreatedFrame) return false;
             state.PreviousPriority = Application.backgroundLoadingPriority;
             Application.backgroundLoadingPriority = ThreadPriority.High;
             state.SceneStartedAt = Time.realtimeSinceStartup;
@@ -100,6 +97,7 @@ internal static class BootSceneLoadRuntime
             state.SteamStarted = true;
         }
 
+        if (!PrepareBetaObjects(loader, state)) return false;
         if (state.Operation.progress < 0.9f)
         {
             ConsolidatedLoadingView.Show(.25f * Mathf.Clamp01(state.Operation.progress / .9f),
@@ -123,6 +121,25 @@ internal static class BootSceneLoadRuntime
             States.Remove(id);
         }
         return false;
+    }
+
+    private static bool PrepareBetaObjects(LoadIntroScene2 loader, State state)
+    {
+        // A frame barrier lets Start run on the object activated in the preceding Update.
+        GameObject[] objects = loader.preloadObjects;
+        int count = objects == null ? 0 : objects.Length;
+        while (state.Preloads.TryNext(Time.frameCount, count, out int index))
+        {
+            GameObject target = objects![index];
+            if (target == null || target.activeSelf) continue;
+            SetText(loader, FastLoadLabel.Count("Preload", index + 1, count));
+            float started = Time.realtimeSinceStartup;
+            target.SetActive(true);
+            state.Preloads.Activated(Time.frameCount);
+            PerformanceRuntime.Logger.LogInfo($"Preload {target.name}: {(Time.realtimeSinceStartup - started) * 1000f:F0} ms.");
+            return false;
+        }
+        return state.Preloads.Ready(Time.frameCount, count);
     }
 
     public static void SceneUnloaded(Scene scene)
@@ -199,5 +216,6 @@ internal static class BootSceneLoadRuntime
         public int UiReadyFrame { get; set; } = -1;
         public bool UiPreflightComplete { get; set; }
         public bool StartupStarted { get; set; }
+        public BetaPreloadSequence Preloads { get; } = new BetaPreloadSequence();
     }
 }

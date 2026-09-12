@@ -25,6 +25,7 @@ internal static class FastLoadText
         {
             case FastLoadStage.Discovery: return "Discovery";
             case FastLoadStage.StartupData: return "Folders";
+            case FastLoadStage.Backups: return "Backups";
             case FastLoadStage.Progression: return "Progression";
             case FastLoadStage.Replays: return "Replays";
             case FastLoadStage.Cosmetics: return "Cosmetics";

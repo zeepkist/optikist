@@ -10,16 +10,6 @@ namespace ZeepCentraal.Optikist;
 
 internal static class GhostRuntime
 {
-    private sealed class InterpolationState
-    {
-        public readonly BoundedObjectPool<NetworkedZeepkistGhost.TrackedPosition> Pool =
-            new BoundedObjectPool<NetworkedZeepkistGhost.TrackedPosition>(
-                () => new NetworkedZeepkistGhost.TrackedPosition(),
-                64);
-        public readonly List<NetworkedZeepkistGhost.TrackedPosition> BeforeUpdate =
-            new List<NetworkedZeepkistGhost.TrackedPosition>();
-        public NetworkedZeepkistGhost.TrackedPosition? PreviousBeforeUpdate;
-    }
 
     private sealed class FadeState
     {
@@ -70,8 +60,6 @@ internal static class GhostRuntime
         public bool LastPhysicsDisabled;
     }
 
-    private static readonly ConditionalWeakTable<NetworkedZeepkistGhost, InterpolationState> InterpolationStates =
-        new ConditionalWeakTable<NetworkedZeepkistGhost, InterpolationState>();
     private static readonly ConditionalWeakTable<FadeGhostModel, FadeState> FadeStates =
         new ConditionalWeakTable<FadeGhostModel, FadeState>();
     private static readonly ConditionalWeakTable<GeneralParticles, ParticleState> ParticleStates =
@@ -105,73 +93,6 @@ internal static class GhostRuntime
     private static readonly FieldInfo WheelPreviousPowerupField = RequireField(typeof(Ghost_AnimateWheel_v16), "previousPowerup");
     private static int _nextWheelPhase;
 
-    public static NetworkedZeepkistGhost.TrackedPosition RentTrackedPosition(NetworkedZeepkistGhost ghost)
-        => InterpolationStates.GetOrCreateValue(ghost).Pool.Rent();
-
-    public static void ReturnTrackedPosition(NetworkedZeepkistGhost ghost, NetworkedZeepkistGhost.TrackedPosition? value)
-    {
-        if (value == null)
-            return;
-
-        value.State = default;
-        value.StatePosition = default;
-        value.StateRotation = default;
-        value.StateRunTime = 0f;
-        value.StateVelocity = 0;
-        value.StateZeepkistSteer = 0;
-        value.StateInputSteer = 0;
-        InterpolationStates.GetOrCreateValue(ghost).Pool.Return(value);
-    }
-
-    public static void ClearTrackedPositions(
-        NetworkedZeepkistGhost ghost,
-        List<NetworkedZeepkistGhost.TrackedPosition> tracked,
-        NetworkedZeepkistGhost.TrackedPosition? previous)
-    {
-        var returned = new HashSet<NetworkedZeepkistGhost.TrackedPosition>();
-        foreach (NetworkedZeepkistGhost.TrackedPosition value in tracked)
-        {
-            if (returned.Add(value))
-                ReturnTrackedPosition(ghost, value);
-        }
-
-        if (previous != null && returned.Add(previous))
-            ReturnTrackedPosition(ghost, previous);
-    }
-
-    public static void BeforeGhostUpdate(
-        NetworkedZeepkistGhost ghost,
-        List<NetworkedZeepkistGhost.TrackedPosition> tracked,
-        NetworkedZeepkistGhost.TrackedPosition? previous)
-    {
-        InterpolationState state = InterpolationStates.GetOrCreateValue(ghost);
-        state.BeforeUpdate.Clear();
-        state.BeforeUpdate.AddRange(tracked);
-        state.PreviousBeforeUpdate = previous;
-    }
-
-    public static void AfterGhostUpdate(
-        NetworkedZeepkistGhost ghost,
-        List<NetworkedZeepkistGhost.TrackedPosition> tracked,
-        NetworkedZeepkistGhost.TrackedPosition? previous)
-    {
-        InterpolationState state = InterpolationStates.GetOrCreateValue(ghost);
-        foreach (NetworkedZeepkistGhost.TrackedPosition value in state.BeforeUpdate)
-        {
-            if (!tracked.Contains(value) && !ReferenceEquals(value, previous))
-                ReturnTrackedPosition(ghost, value);
-        }
-        NetworkedZeepkistGhost.TrackedPosition? oldPrevious = state.PreviousBeforeUpdate;
-        if (oldPrevious != null &&
-            !state.BeforeUpdate.Contains(oldPrevious) &&
-            !tracked.Contains(oldPrevious) &&
-            !ReferenceEquals(oldPrevious, previous))
-        {
-            ReturnTrackedPosition(ghost, oldPrevious);
-        }
-        state.BeforeUpdate.Clear();
-        state.PreviousBeforeUpdate = null;
-    }
 
     public static void BeforeGhostModelSetup(NetworkedZeepkistGhost ghost)
     {
@@ -824,87 +745,6 @@ public sealed class FadeMaterialOwner : MonoBehaviour
 
 internal static class GhostPatches
 {
-    public static bool AddInterpolatedStatePrefix(
-        NetworkedZeepkistGhost __instance,
-        double sentTime,
-        ZeepkistNetworking.NetworkTransformState newState,
-        List<NetworkedZeepkistGhost.TrackedPosition> ___TrackedPositions,
-        ref NetworkedZeepkistGhost.TrackedPosition ___PreviousPosition,
-        ref bool ___firstTake)
-    {
-        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableInterpolationPooling)
-            return true;
-
-        Quaternion stateRotation = __instance.ghostModel.transform.rotation;
-        Vector3 eulerAngles = stateRotation.eulerAngles;
-        NetworkedZeepkistGhost.TrackedPosition tracked = GhostRuntime.RentTrackedPosition(__instance);
-        tracked.SentTime = sentTime;
-        tracked.State = newState;
-
-        if (___TrackedPositions.Count > 0)
-        {
-            NetworkedZeepkistGhost.TrackedPosition last = ___TrackedPositions[___TrackedPositions.Count - 1];
-            tracked.StatePosition = last.StatePosition;
-            tracked.StateRunTime = last.StateRunTime;
-            tracked.StateVelocity = last.StateVelocity;
-            tracked.StateZeepkistSteer = last.StateZeepkistSteer;
-            tracked.StateInputSteer = last.StateInputSteer;
-        }
-        else
-        {
-            tracked.StatePosition = __instance.player.Zeepkist.ghostModel.transform.position;
-            tracked.StateRunTime = 0f;
-            tracked.StateVelocity = 0;
-            tracked.StateZeepkistSteer = 0;
-            tracked.StateInputSteer = 0;
-        }
-
-        if (newState.HasPositionX) tracked.StatePosition.x = newState.PositionX;
-        if (newState.HasPositionY) tracked.StatePosition.y = newState.PositionY;
-        if (newState.HasPositionZ) tracked.StatePosition.z = newState.PositionZ;
-        if (newState.HasRunTime) tracked.StateRunTime = newState.RunTime;
-        if (newState.HasVelocity) tracked.StateVelocity = newState.Velocity;
-        if (newState.HasZeepkistSteer) tracked.StateZeepkistSteer = newState.ZeepkistSteer;
-        if (newState.HasInputSteer) tracked.StateInputSteer = newState.InputSteer;
-        if (newState.HasRotAngleX) eulerAngles.x = newState.RotAngleX;
-        if (newState.HasRotAngleY) eulerAngles.y = newState.RotAngleY;
-        if (newState.HasRotAngleZ) eulerAngles.z = newState.RotAngleZ;
-        stateRotation.eulerAngles = eulerAngles;
-        tracked.StateRotation = stateRotation;
-        ___TrackedPositions.Add(tracked);
-        if (___PreviousPosition == null)
-            ___PreviousPosition = tracked;
-        if (___firstTake)
-            ___firstTake = false;
-        return false;
-    }
-
-    public static void GhostUpdatePrefix(
-        NetworkedZeepkistGhost __instance,
-        List<NetworkedZeepkistGhost.TrackedPosition> ___TrackedPositions,
-        NetworkedZeepkistGhost.TrackedPosition ___PreviousPosition)
-    {
-        if (PerformanceRuntime.Active && PerformanceRuntime.Options.EnableInterpolationPooling)
-            GhostRuntime.BeforeGhostUpdate(__instance, ___TrackedPositions, ___PreviousPosition);
-    }
-
-    public static void GhostUpdatePostfix(
-        NetworkedZeepkistGhost __instance,
-        List<NetworkedZeepkistGhost.TrackedPosition> ___TrackedPositions,
-        NetworkedZeepkistGhost.TrackedPosition ___PreviousPosition)
-    {
-        if (PerformanceRuntime.Active && PerformanceRuntime.Options.EnableInterpolationPooling)
-            GhostRuntime.AfterGhostUpdate(__instance, ___TrackedPositions, ___PreviousPosition);
-    }
-
-    public static void GhostResetPrefix(
-        NetworkedZeepkistGhost __instance,
-        List<NetworkedZeepkistGhost.TrackedPosition> ___TrackedPositions,
-        NetworkedZeepkistGhost.TrackedPosition ___PreviousPosition)
-    {
-        if (PerformanceRuntime.Active && PerformanceRuntime.Options.EnableInterpolationPooling)
-            GhostRuntime.ClearTrackedPositions(__instance, ___TrackedPositions, ___PreviousPosition);
-    }
 
     public static void GhostModelSetupPrefix(NetworkedZeepkistGhost __instance)
         => GhostRuntime.BeforeGhostModelSetup(__instance);

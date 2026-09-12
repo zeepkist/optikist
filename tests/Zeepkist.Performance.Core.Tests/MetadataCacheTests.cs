@@ -13,6 +13,24 @@ public sealed class MetadataCacheTests : IDisposable
     public MetadataCacheTests() => Directory.CreateDirectory(_directory);
 
     [Fact]
+    public void AssemblyChangeRetainsWorkshopButInvalidatesLevels()
+    {
+        FileInfo level = CreateLevel("beta-update", "abc");
+        string path = Path.Combine(_directory, "beta-cache.json");
+        MetadataCache cache = MetadataCache.Empty("old");
+        cache.Capture(level, ValidMetadata("uid"));
+        cache.CaptureWorkshop(level.DirectoryName!, ValidWorkshop(1, "Workshop"));
+        cache.Save(path);
+        string reason = "";
+        MetadataCache next = MetadataCache.Load(path, "new", message => reason = message);
+        Assert.False(next.TryGet(level, out _));
+        Assert.True(next.TryGetWorkshop(1, level.DirectoryName!, out _));
+        Assert.Contains("Workshop records retained", reason);
+        File.WriteAllText(Path.Combine(level.DirectoryName!, "metadata.json"), "changed");
+        Assert.False(next.TryGetWorkshop(1, level.DirectoryName!, out _));
+    }
+
+    [Fact]
     public void CacheRoundTripAndLevelMutationInvalidation()
     {
         FileInfo level = CreateLevel("one", "abc");

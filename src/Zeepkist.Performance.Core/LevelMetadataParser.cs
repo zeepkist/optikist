@@ -9,6 +9,68 @@ public static class LevelMetadataParser
 {
     private const string IndexFileName = "indexdata.zeepindex";
 
+    public sealed class Input
+    {
+        public string Text = string.Empty;
+        public bool Index;
+        public bool Legacy;
+        public bool Failed;
+        public RawLevelMetadata? StreamingMetadata;
+        public long StreamingTicks;
+    }
+
+    public static Input ReadInput(FileInfo file, bool skipIndex)
+    {
+        try
+        {
+            using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite, 4096, FileOptions.SequentialScan);
+            using var reader = new StreamReader(stream);
+            int first = PeekFirstNonWhitespace(reader);
+            reader.DiscardBufferedData();
+            stream.Position = 0;
+            if (first != '{' && first != '[')
+                return new Input { Legacy = true, Text = reader.ReadLine() + "\n" + reader.ReadLine() + "\n" + reader.ReadLine() };
+            string index = Path.Combine(file.DirectoryName ?? string.Empty, IndexFileName);
+            if (!skipIndex && File.Exists(index))
+            {
+                try { return new Input { Index = true, Text = File.ReadAllText(index) }; }
+                catch (IOException) { }
+            }
+            // Avoid retaining several huge level payloads in the bounded worker queue.
+            if (stream.Length > 8 * 1024 * 1024)
+            {
+                long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                bool valid = TryReadCurrentJson(reader, out RawLevelMetadata streamed);
+                return new Input { StreamingMetadata = valid ? streamed : null, Failed = !valid,
+                    StreamingTicks = System.Diagnostics.Stopwatch.GetTimestamp() - started };
+            }
+            return new Input { Text = reader.ReadToEnd() };
+        }
+        catch (Exception) { return new Input { Failed = true }; }
+    }
+
+    public static bool ParseInput(Input input, out RawLevelMetadata metadata)
+    {
+        metadata = new RawLevelMetadata { LoadingFailed = true };
+        if (input.Failed) return false;
+        if (input.StreamingMetadata != null) { metadata = input.StreamingMetadata; return true; }
+        using var reader = new StringReader(input.Text);
+        if (input.Legacy) return TryReadLegacy(reader, out metadata);
+        if (!input.Index) return TryReadCurrentJson(reader, out metadata);
+        try
+        {
+            LevelIndexDto? index = JsonConvert.DeserializeObject<LevelIndexDto>(input.Text);
+            if (index == null || index.IndexVersion != 2 || string.IsNullOrWhiteSpace(index.UID)) return false;
+            metadata = index.ToMetadata();
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
+    public static void WriteReplacementIndex(FileInfo file, RawLevelMetadata metadata)
+        => WriteIndex(Path.Combine(file.DirectoryName ?? string.Empty, IndexFileName), metadata);
+
     public static bool TryRead(FileInfo levelFile, bool writeReplacementIndex, out RawLevelMetadata metadata)
     {
         metadata = new RawLevelMetadata();

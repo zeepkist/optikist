@@ -34,7 +34,7 @@ internal static class LoadingRuntime
         _cacheLoadTask = Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
-            return MetadataCache.Load(_cachePath, _mvid);
+            return MetadataCache.Load(_cachePath, _mvid, message => PerformanceRuntime.Logger.LogInfo(message));
         }, token);
     }
 
