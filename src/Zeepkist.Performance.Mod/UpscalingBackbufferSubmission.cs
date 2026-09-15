@@ -24,6 +24,11 @@ namespace ZeepCentraal.Optikist
         public void Submit(Camera finalCamera, RenderTexture destination, int frame)
         {
             if (!Pending || frame != _frame || frame != Time.frameCount) throw new InvalidOperationException("Presentation source is not from this frame.");
+            // Built-in Graphics.Blit(null) follows Camera.main.targetTexture.
+            // Never silently redirect final output into another camera's RT.
+            var main = destination == null ? Camera.main : null;
+            if (main != null && main.targetTexture != null)
+                throw new NotSupportedException("Main camera still targets a RenderTexture; backbuffer presentation would be redirected.");
             if (finalCamera == null || finalCamera.targetTexture != null || finalCamera.stereoEnabled ||
                 finalCamera.targetDisplay != 0 || finalCamera.rect != new Rect(0, 0, 1, 1) ||
                 finalCamera.pixelWidth != Screen.width || finalCamera.pixelHeight != Screen.height ||

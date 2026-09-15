@@ -35,6 +35,15 @@ public static class PresentationPlayer
 
     public static void StartSequence(Action<bool> completed)
     {
+        GameplayPresentationOrderCheck.Run(success =>
+        {
+            if (success) StartValidatedSequence(completed);
+            else completed(false);
+        });
+    }
+
+    private static void StartValidatedSequence(Action<bool> completed)
+    {
         object session = null;
         try
         {

@@ -17,6 +17,7 @@ namespace ZeepCentraal.Optikist
         private readonly Component _hx;
         private readonly Camera _camera;
         private readonly FieldInfo _order, _transparency, _normal, _opaque, _material, _banding;
+        private readonly System.Collections.Generic.Dictionary<string, FieldInfo> _attachments = new System.Collections.Generic.Dictionary<string, FieldInfo>();
         public MethodInfo LateMethod { get; }
         public Component Component => _hx;
         public Behaviour NormalCallback { get { Validate(out _); return (Behaviour)_normal.GetValue(_hx); } }
@@ -35,6 +36,9 @@ namespace ZeepCentraal.Optikist
             _normal = type.GetField("callBackImageEffect"); _opaque = type.GetField("callBackImageEffectOpaque");
             _material = type.GetField("ApplyMaterial", BindingFlags.Static | BindingFlags.Public);
             _banding = type.GetField("RemoveColorBanding");
+            foreach (string name in new[] { "Active", "ActiveCamera", "resolution", "VolumetricTexture", "ScaledDepthTexture", "VolumetricTextureRTID", "ScaledDepthTextureRTID", "FullBlurRT", "FullBlurRT2", "VolumetricUpsampledBlurTextures", "UpSampledblurCount", "TemporalSampling", "TemporalTexture", "ParticleDensitySupport", "densityResolution", "DensityBufferDepth", "VolumetricDensityTextures", "VolumetricDensity" })
+                _attachments.Add(name, type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+                    ?? throw new NotSupportedException("Hx attachment layout changed: " + name));
             LateMethod = type.GetMethod("EventOnRenderImage", new[] { typeof(RenderTexture), typeof(RenderTexture) });
             if (_order == null || _transparency == null || _normal == null || _opaque == null ||
                 _material == null || _material.FieldType != typeof(Material) || _banding == null || LateMethod == null || LateMethod.ReturnType != typeof(void))
@@ -62,6 +66,66 @@ namespace ZeepCentraal.Optikist
                 throw new ArgumentException("Hx composition requires distinct valid source/destination and a command buffer.");
             var material = Validate(out int pass);
             commands.Blit(source, destination, material, pass);
+        }
+
+        // Run after the shipped Hx pre-cull rebuild, before Unity executes its
+        // camera buffers. Descriptors and RT identifiers only: no native pointers,
+        // GPU readbacks, GPU allocation, or changes to Hx settings/materials.
+        public string ValidateAttachments(bool describe = false)
+        {
+            if (!ReferenceEquals(Read("Active"), _hx) || Read("ActiveCamera") as Camera != _camera)
+                throw new InvalidOperationException("Hx buffer owner differs from the FSR scene camera.");
+            int resolution = Convert.ToInt32(Read("resolution"));
+            if (resolution < 0 || resolution > 3) throw new NotSupportedException("Unknown Hx resolution.");
+            int width = _camera.pixelWidth, height = _camera.pixelHeight;
+            int scaledWidth = Mathf.CeilToInt(width / (float)(1 << resolution));
+            int scaledHeight = Mathf.CeilToInt(height / (float)(1 << resolution));
+            var volume = (RenderTexture)Read("VolumetricTexture");
+            var depth = ((RenderTexture[])Read("ScaledDepthTexture"))[resolution];
+            RequireSize(volume, scaledWidth, scaledHeight, "VolumetricTexture");
+            RequireSize(depth, scaledWidth, scaledHeight, "ScaledDepthTexture", 16);
+            if (!((RenderTargetIdentifier)Read("VolumetricTextureRTID")).Equals(new RenderTargetIdentifier(volume)) ||
+                !((RenderTargetIdentifier[])Read("ScaledDepthTextureRTID"))[resolution].Equals(new RenderTargetIdentifier(depth)))
+                throw new InvalidOperationException("Hx scaled colour/depth identifiers reference stale textures.");
+            if (resolution != 0)
+            {
+                var full = (RenderTexture)Read("FullBlurRT");
+                RequireSize(full, width, height, "FullBlurRT", 16);
+                if ((int)Read("UpSampledblurCount") > 0)
+                {
+                    var second = (RenderTexture)Read("FullBlurRT2");
+                    RequireSize(second, width, height, "FullBlurRT2");
+                    var mrt = (RenderTargetIdentifier[])Read("VolumetricUpsampledBlurTextures");
+                    if (!mrt[0].Equals(new RenderTargetIdentifier(full)) || !mrt[1].Equals(new RenderTargetIdentifier(second)))
+                        throw new InvalidOperationException("Hx full-resolution MRT identifiers reference stale textures.");
+                }
+            }
+            if ((bool)Read("TemporalSampling")) RequireSize((RenderTexture)Read("TemporalTexture"), width, height, "TemporalTexture", 16);
+            if ((bool)Read("ParticleDensitySupport"))
+            {
+                int densityResolution = Math.Max(resolution, Convert.ToInt32(Read("densityResolution")));
+                int count = Convert.ToInt32(Read("DensityBufferDepth")) + 1;
+                var textures = (RenderTexture[])Read("VolumetricDensityTextures");
+                var ids = ((RenderTargetIdentifier[][])Read("VolumetricDensity"))[count - 1];
+                for (int i = 0; i < count; i++)
+                {
+                    RequireSize(textures[i], Mathf.CeilToInt(width / (float)(1 << densityResolution)),
+                        Mathf.CeilToInt(height / (float)(1 << densityResolution)), "VolumetricDensityTextures[" + i + "]", i == 0 ? 16 : 0);
+                    if (!ids[i].Equals(new RenderTargetIdentifier(textures[i]))) throw new InvalidOperationException("Hx density MRT identifier is stale.");
+                }
+            }
+            return describe ? "camera=" + width + "x" + height + ", scaled=" + scaledWidth + "x" + scaledHeight +
+                ", resolution=" + resolution + ", upsample blur=" + Read("UpSampledblurCount") + ", temporal=" + Read("TemporalSampling") +
+                ", density=" + Read("ParticleDensitySupport") + "; colour/depth descriptors and identifiers match" : string.Empty;
+        }
+        private object Read(string name) => _attachments[name].GetValue(_hx);
+        private static void RequireSize(RenderTexture texture, int width, int height, string name, int minimumDepth = 0)
+        {
+            // Hx creates native storage lazily when its command buffer first binds.
+            if (texture == null || texture.width != width || texture.height != height || texture.depth < minimumDepth || texture.antiAliasing != 1)
+                throw new InvalidOperationException("Hx attachment mismatch: " + name + "=" +
+                    (texture == null ? "null" : texture.width + "x" + texture.height + "/depth=" + texture.depth + "/samples=" + texture.antiAliasing) +
+                    ", expected=" + width + "x" + height + "/depth>=" + minimumDepth + "/samples=1");
         }
     }
 }

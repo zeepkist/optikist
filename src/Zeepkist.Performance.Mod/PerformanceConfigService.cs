@@ -14,6 +14,8 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    internal ConfigEntry<Upscaler> UpscalerSetting { get; }
+    internal ConfigEntry<UpscalingQuality> UpscalingQualitySetting { get; }
 
     private readonly ConfigEntry<bool> _enableFastGameLoad;
     private readonly ConfigEntry<bool> _skipIntro;
@@ -66,6 +68,10 @@ internal sealed class PerformanceConfigService : IDisposable
         config.SaveOnConfigSet = false;
         try
         {
+            UpscalerSetting = config.Bind("Upscaling", "Upscaler", Upscaler.Off,
+                "Experimental temporal upscaling. Off by default. FSR 3.1 supports DX11 here; unavailable choices retain vanilla rendering. No automatic API switching.");
+            UpscalingQualitySetting = config.Bind("Upscaling", "Quality", UpscalingQuality.Quality,
+                "Internal resolution preset. Applies at a safe frame boundary. Gains depend on GPU workload.");
             _enabled = Bind(config, "General", "Enable Mod", true,
                 "Enable all optimisations.");
 
@@ -224,6 +230,11 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_enableCameraOriginRacerReflections, "Accurate Reflections");
 
             builder.Tab("Experimental")
+                .Drawer(new ZeepSettingsHeaderDrawer("Temporal Upscaling (experimental)"))
+                .Drawer(new PerformancePresetDrawer<Upscaler>(UpscalerSetting, "Upscaler",
+                    new[] { Upscaler.Off, Upscaler.Fsr31, Upscaler.Dlss, Upscaler.XeSS }, new[] { "Off", "FSR 3.1", "DLSS (unavailable)", "XeSS (unavailable)" }))
+                .Entry(UpscalingQualitySetting, "Quality")
+                .Drawer(new UpscalingStatusDrawer(() => plugin.UpscalingStatus))
                 .Drawer(new ZeepSettingsHeaderDrawer("Reflection Updates"))
                 .Entry(_enableRealtimeProbeThrottling, "Throttle Reflections")
                 .Entry(_realtimeProbeUpdatesPerSecond, "Updates per Second")

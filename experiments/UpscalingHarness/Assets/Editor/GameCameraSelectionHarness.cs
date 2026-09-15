@@ -7,6 +7,16 @@ public static class GameCameraSelectionHarness
 {
     public static void Validate()
     {
+        // Unity editor refuses additive scenes alongside an untitled scene.
+        // Give only this generated fixture scene a unique temporary asset path.
+        string fixtureScenePath = null;
+        var fixtureScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (string.IsNullOrEmpty(fixtureScene.path))
+        {
+            fixtureScenePath = "Assets/GateAIsolation-" + Guid.NewGuid().ToString("N") + ".unity";
+            if (!UnityEditor.SceneManagement.EditorSceneManager.SaveScene(fixtureScene, fixtureScenePath))
+                throw new Exception("Cannot prepare additive isolation fixture scene.");
+        }
         var firstObject = new GameObject("Selection gameplay");
         var secondObject = new GameObject("Selection photo");
         var first = firstObject.AddComponent<Camera>();
@@ -53,6 +63,7 @@ public static class GameCameraSelectionHarness
             UnityEngine.Object.DestroyImmediate(target);
             UnityEngine.Object.DestroyImmediate(firstObject);
             UnityEngine.Object.DestroyImmediate(secondObject);
+            if (fixtureScenePath != null) UnityEditor.AssetDatabase.DeleteAsset(fixtureScenePath);
         }
     }
 
@@ -102,12 +113,16 @@ public static class GameCameraSelectionHarness
         var oldTarget = scene.targetTexture;
         var oldClear = scene.clearFlags;
         var oldColour = scene.backgroundColor;
+        var oldPath = scene.renderingPath;
         UpscalingUiCameraLease lease = null;
         GameObject added = null, conflict = null;
         try
         {
             scene.clearFlags = CameraClearFlags.SolidColor; scene.backgroundColor = Color.magenta;
+            scene.renderingPath = RenderingPath.DeferredShading;
             lease = new UpscalingUiCameraLease(scene, new[] { canvas });
+            if (lease.Camera.renderingPath != RenderingPath.Forward || scene.renderingPath != RenderingPath.DeferredShading)
+                throw new Exception("UI inherited deferred rendering or changed the scene renderer.");
             if (preview.layer != 0 || dormant.layer != 9 || !previewCollider.enabled ||
                 (scene.cullingMask & 1) == 0 || (lease.Camera.cullingMask & 1) != 0)
                 throw new Exception("Mixed hierarchy changed model/physics rendering layers.");
@@ -128,6 +143,8 @@ public static class GameCameraSelectionHarness
                         if (pixel.r < .95f || pixel.b < .95f || pixel.g > .05f) throw new Exception("UI leaked into low-resolution scene.");
                     scene.targetTexture = null;
                     lease.Refresh(); lease.Camera.targetTexture = full;
+                    if (lease.Camera.renderingPath != RenderingPath.Forward || scene.renderingPath != RenderingPath.DeferredShading)
+                        throw new Exception("UI refresh inherited the scene G-buffer path.");
                     Graphics.Blit(low, full);
                     var before = ReadUi(full);
                     Canvas.ForceUpdateCanvases(); lease.Camera.Render();
@@ -144,6 +161,20 @@ public static class GameCameraSelectionHarness
                 finally { scene.targetTexture = null; lease.Camera.targetTexture = null; low.Release(); full.Release(); UnityEngine.Object.DestroyImmediate(low); UnityEngine.Object.DestroyImmediate(full); }
             }
             added = new GameObject("Dynamic UI child", typeof(RectTransform), typeof(CanvasRenderer));
+            for (int repeat = 0; repeat < 100; repeat++) lease.Refresh();
+            if (lease.ConfigurationCopies != 1) throw new Exception("Stable UI refresh recopied scene render configuration.");
+            float oldFov = scene.fieldOfView;
+            scene.fieldOfView = oldFov + 7; lease.Refresh();
+            if (lease.Camera.fieldOfView != scene.fieldOfView || lease.Camera.projectionMatrix != scene.projectionMatrix)
+                throw new Exception("UI lens did not follow scene changes.");
+            scene.fieldOfView = oldFov; lease.Refresh();
+            lease.Camera.renderingPath = RenderingPath.DeferredShading;
+            bool foreignConfigurationRejected = false;
+            try { lease.Refresh(); } catch (NotSupportedException) { foreignConfigurationRejected = true; }
+            lease.Camera.renderingPath = RenderingPath.Forward;
+            if (!foreignConfigurationRejected) throw new Exception("Foreign UI rendering configuration accepted.");
+            Debug.Log("UI steady configuration PASSED: 100 refreshes, one configuration copy, lens changes and foreign-path rejection.");
+            ValidateSceneTraversal(lease, child.layer);
             added.layer = 2; added.transform.SetParent(canvas.transform, false); lease.Refresh();
             if (added.layer != child.layer) throw new Exception("Dynamic UI child was not routed.");
             added.transform.SetParent(null, true); lease.Refresh();
@@ -153,6 +184,8 @@ public static class GameCameraSelectionHarness
             if (dormant.layer != 9 || preview.layer != 0 || !previewCollider.enabled)
                 throw new Exception("Activating dormant physics changed routing.");
             conflict = new GameObject("Foreign UI layer claimant"); conflict.layer = child.layer;
+            lease.Refresh(); // A transform with no renderer cannot enter UI output.
+            conflict.AddComponent<MeshRenderer>(); conflict.SetActive(false);
             bool rejected = false;
             try { lease.Refresh(); } catch (NotSupportedException) { rejected = true; }
             if (!rejected) throw new Exception("UI layer conflict accepted.");
@@ -170,9 +203,73 @@ public static class GameCameraSelectionHarness
         finally
         {
             lease?.Dispose(); scene.targetTexture = oldTarget; scene.cullingMask = mask; scene.clearFlags = oldClear; scene.backgroundColor = oldColour;
+            scene.renderingPath = oldPath;
             if (conflict != null) UnityEngine.Object.DestroyImmediate(conflict);
             foreach (var item in owned) UnityEngine.Object.DestroyImmediate(item);
         }
+    }
+    private static void ValidateSceneTraversal(UpscalingUiCameraLease lease, int leasedLayer)
+    {
+        var originalScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        var additive = UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+            UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+        UnityEngine.SceneManagement.SceneManager.SetActiveScene(originalScene);
+        var root = new GameObject("Dense inactive renderer hierarchy");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, additive);
+        root.SetActive(false);
+        try
+        {
+            for (int i = 0; i < 4096; i++)
+            {
+                var item = new GameObject("Renderer " + i, typeof(MeshRenderer));
+                item.transform.SetParent(root.transform, false);
+            }
+            lease.Refresh();
+            var validate = (Action)Delegate.CreateDelegate(typeof(Action), lease,
+                typeof(UpscalingUiCameraLease).GetMethod("ValidateIsolation", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+            validate();
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 20; i++) validate();
+            double traversal = timer.Elapsed.TotalMilliseconds / 20;
+            var components = new List<Component>();
+            root.GetComponentsInChildren(true, components);
+            timer.Restart();
+            for (int i = 0; i < 20; i++)
+            {
+                root.GetComponentsInChildren(true, components);
+                foreach (var component in components)
+                    if ((component is Renderer || component is CanvasRenderer) && component.gameObject.layer == leasedLayer)
+                        throw new Exception("Single traversal fixture layer conflict.");
+            }
+            double single = timer.Elapsed.TotalMilliseconds / 20;
+            timer.Restart();
+            for (int i = 0; i < 20; i++)
+            {
+                foreach (var item in UnityEngine.Object.FindObjectsOfType<Renderer>(true))
+                    if (item.gameObject.layer == leasedLayer) throw new Exception("Fixture model acquired UI layer.");
+                // Include native search cost of both component families. The
+                // comparison is diagnostic, not a cross-hardware speed guarantee.
+                UnityEngine.Object.FindObjectsOfType<CanvasRenderer>(true);
+            }
+            double sorted = timer.Elapsed.TotalMilliseconds / 20;
+            var claimant = new GameObject("New inactive additive claimant", typeof(CanvasRenderer));
+            claimant.transform.SetParent(root.transform, false); claimant.layer = leasedLayer;
+            claimant.hideFlags = HideFlags.HideInHierarchy;
+            bool rejected = false;
+            try { lease.Refresh(); } catch (NotSupportedException) { rejected = true; }
+            if (!rejected) throw new Exception("New inactive additive UI claimant escaped traversal.");
+            UnityEngine.Object.DestroyImmediate(claimant);
+            lease.Refresh();
+            Debug.Log("UI scene traversal PASSED: 4096 inactive renderers, new additive scene, new hidden-in-hierarchy claimant, removal; traversal=" +
+                traversal.ToString("F3") + "ms, single-root component prototype=" + single.ToString("F3") +
+                "ms, sorted-query comparison=" + sorted.ToString("F3") + "ms (synthetic CPU only).");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(additive, true);
+        }
+        lease.Refresh(); // Unloaded scenes must be dropped, not accessed again.
     }
     private static Color[] ReadUi(RenderTexture target)
     {
@@ -192,6 +289,17 @@ public static class GameCameraSelectionHarness
         {
             Graphics.Blit(Texture2D.whiteTexture, source);
             submission.Arm(source, Time.frameCount, false);
+            var redirectObject = new GameObject("Foreign main camera redirect", typeof(Camera));
+            try
+            {
+                redirectObject.tag = "MainCamera";
+                redirectObject.GetComponent<Camera>().targetTexture = wrong;
+                bool redirectRejected = false;
+                try { submission.Submit(camera, null, Time.frameCount); }
+                catch (NotSupportedException) { redirectRejected = true; }
+                if (!redirectRejected || !submission.Pending) throw new Exception("Main-camera output redirect was accepted or consumed pending output.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(redirectObject); }
             bool rejected = false;
             try { submission.Submit(camera, wrong, Time.frameCount); } catch (NotSupportedException) { rejected = true; }
             if (!rejected || !submission.Pending) throw new Exception("Invalid intermediate changed pending submission.");

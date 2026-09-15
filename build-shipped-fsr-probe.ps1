@@ -1,4 +1,5 @@
 param()
+# Runtime interface is shared by the diagnostic and normal Optikist host.
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Use Windows PowerShell and the Windows .NET SDK.' }
 # Require a fresh GPU pass and matching shader build; never package stale shader output.
@@ -33,7 +34,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot "artifacts\fsr-assets\$bundleNam
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'experiments\UpscalingHarness\Packages\fidelityfx.fsr\LICENSE.md') -Destination (Join-Path $package 'FSR3Unity-LICENSE.md')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fsr-dependency-manifest.json') -Destination $package
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'FSR-THIRD-PARTY-NOTICES.md') -Destination $package
-$sources = @('src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Performance.Mod/Fsr31ShaderBundle.cs',
+$sources = @('src/Zeepkist.Performance.Core/UpscalingBenchmarkSamples.cs', 'experiments/ShippedFsrProbe/FsrBenchmark.cs', 'src/Zeepkist.Performance.Mod/UpscalingSkyCameraLease.cs', 'src/Zeepkist.Performance.Mod/UpscalingOpaqueBaseline.cs', 'src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Performance.Mod/Fsr31ShaderBundle.cs',
     'src/Zeepkist.Performance.Mod/Fsr31InputPreparation.cs', 'src/Zeepkist.Performance.Mod/UpscalingHxOpaqueLease.cs',
     'src/Zeepkist.Performance.Mod/Fsr31RenderSession.cs', 'src/Zeepkist.Performance.Mod/Fsr31RetirementQueue.cs',
     'src/Zeepkist.Performance.Mod/Fsr31SessionOwner.cs',
@@ -46,6 +47,7 @@ $sources = @('src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Perfo
     'experiments/UpscalingHarness/Assets/Editor/GameCameraSelectionHarness.cs',
     'src/Zeepkist.Performance.Mod/UpscalingGameResetSignals.cs',
     'src/Zeepkist.Performance.Mod/Fsr31GameplayRuntime.cs',
+    'src/Zeepkist.Performance.Mod/UpscalingOutlineLease.cs',
     'src/Zeepkist.Performance.Mod/Fsr31GameplayPresenter.cs',
     'src/Zeepkist.Performance.Mod/UpscalingImageEffectCompatibility.cs',
     'experiments/UpscalingHarness/Assets/FsrCameraPipelineChecks.cs',
@@ -59,6 +61,8 @@ $sources = @('src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Perfo
     'experiments/UpscalingHarness/Assets/UpscalingRegistryChecks.cs', 'experiments/UpscalingHarness/Assets/PresentationPlayer.cs',
     'experiments/UpscalingHarness/Assets/Editor/PresentationPlayerBuilder.cs', 'experiments/UpscalingHarness/Assets/PresentationResizeRunner.cs',
     'experiments/UpscalingHarness/Assets/BackbufferPresentation.cs',
+    'experiments/UpscalingHarness/Assets/LoopUiComposition.cs',
+    'experiments/UpscalingHarness/Assets/OutlineAttachmentFixture.shader',
     'src/Zeepkist.Performance.Mod/UpscalingGameCameraSelection.cs', 'src/Zeepkist.Performance.Mod/UpscalingCameraSelection.cs',
     'src/Zeepkist.Performance.Mod/UpscalingCameraCoordinator.cs',
     'experiments/UpscalingHarness/Assets/FsrPreparationChecks.cs', 'experiments/UpscalingHarness/Assets/FsrPrepare.compute',
@@ -68,8 +72,9 @@ $sources = @('src/Zeepkist.Performance.Mod/Fsr31Backend.cs', 'src/Zeepkist.Perfo
     'experiments/UpscalingHarness/Assets/Editor/HxOpaqueLeaseChecks.cs', 'test-upscaling-harness.ps1',
     'src/Zeepkist.Performance.Mod/UpscalingApi.cs', 'src/Zeepkist.Performance.Core/UpscalingPolicy.cs',
     'src/Zeepkist.Performance.Fsr/Zeepkist.Performance.Fsr.csproj', 'experiments/ShippedFsrProbe/Plugin.cs',
-    'experiments/ShippedFsrProbe/ShippedFsrProbe.csproj', 'experiments/UpscalingHarness/Assets/FsrReconstructionChecks.cs',
+    'experiments/ShippedFsrProbe/ShippedFsrProbe.csproj', 'experiments/ShippedFsrProbe/FrameEvidence.cs', 'experiments/UpscalingHarness/Assets/FsrReconstructionChecks.cs',
     'experiments/UpscalingHarness/Assets/Editor/FsrGpuHarness.cs', 'build-shipped-fsr-probe.ps1')
+$sources += 'src/Zeepkist.Performance.Core/UpscalingRuntimeHost.cs'
 [pscustomobject]@{
     upstreamCommit = $dependency.commit
     files = @(Get-ChildItem -LiteralPath $package -File | ForEach-Object { [pscustomobject]@{ path = $_.Name; sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash } })

@@ -42,6 +42,12 @@ public sealed class PostProcessingLoopSession : IDisposable
     private HxAwakeFixture _hxAwake;
     private HxPostProcessingTrial _hxTrial;
     private int _hxCompleted;
+    private Action _acquireCamera;
+    public void ScheduleCameraAcquisition(Action acquire)
+    {
+        if (_acquireCamera != null) throw new InvalidOperationException("Previous camera acquisition was not consumed.");
+        _acquireCamera = acquire ?? throw new ArgumentNullException(nameof(acquire));
+    }
     public void ConfigureHxTrial() => _useHxTrial = true;
 
     public void ConfigureReconstruction(Action<CommandBuffer, RenderTargetIdentifier, RenderTexture> reconstruct,
@@ -127,6 +133,8 @@ public sealed class PostProcessingLoopSession : IDisposable
         {
             _driver = new UpscalingPostProcessDriver(_layer, _camera, frame => {
                 if (_prepared != frame || _prepared == _validated) throw new InvalidOperationException("Driver acquired an unprepared fixture frame.");
+                var acquire = _acquireCamera; _acquireCamera = null;
+                acquire?.Invoke();
                 return true;
             }, context => { BeforeAutomaticRender(_layer, context); return _armed; }, context => AfterAutomaticRender(_layer));
             _hook = _driver.TemporalHook;

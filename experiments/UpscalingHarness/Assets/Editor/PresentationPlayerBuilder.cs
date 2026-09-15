@@ -29,7 +29,7 @@ public static class PresentationPlayerBuilder
         try
         {
             PlayerSettings.colorSpace = colourSpace;
-            string[] names = { "Standard", "UI/Default", "Hidden/Optikist/CompositionFixture", "Hidden/Optikist/GateA/HxCompositeFixture", "Hidden/Optikist/TemporalProbe", "Hidden/Optikist/GateA/LegacyCopy", "Hidden/Optikist/GateA/PostProcessCopy" };
+            string[] names = { "Standard", "UI/Default", "Hidden/UnityOutline", "Hidden/Optikist/CompositionFixture", "Hidden/Optikist/GateA/HxCompositeFixture", "Hidden/Optikist/TemporalProbe", "Hidden/Optikist/GateA/LegacyCopy", "Hidden/Optikist/GateA/PostProcessCopy" };
             foreach (string name in names)
             {
                 var shader = Shader.Find(name);

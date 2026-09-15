@@ -10,6 +10,9 @@ using ZeepCentraal.Optikist;
 public sealed class FsrSceneSession : IDisposable
 {
     private Camera _camera;
+    private Camera _skyCamera;
+    private UpscalingSkyCameraLease _skyLease;
+    private CameraClearFlags _originalClear;
     private Fsr31RenderSession _session => _owner.Active;
     private readonly Fsr31SessionOwner _owner;
     private Fsr31CameraPipeline _pipeline;
@@ -38,6 +41,16 @@ public sealed class FsrSceneSession : IDisposable
         var fsr = new FsrSceneSession(shaders, prepareShader);
         fsr._pipeline = new Fsr31CameraPipeline(fsr._owner);
         sequence.AcquireReconstructionCamera = fsr.AcquireCamera;
+        sequence.BeforeBackbufferPresentation = () => { fsr._pipeline.RestoreForPresentation(); fsr._skyLease?.Restore(); };
+        sequence.PrepareSkyJitter = jitter => {
+            fsr._skyCamera.transform.SetPositionAndRotation(fsr._camera.transform.position, fsr._camera.transform.rotation);
+            fsr._skyCamera.fieldOfView = fsr._camera.fieldOfView;
+            fsr._skyLease.SetPreparedJitter(jitter);
+        };
+        // Editor batchmode has no backbuffer Game View to schedule a null-target
+        // camera. The standalone gate exercises the actual pre-cull boundary.
+        if (!Application.isEditor)
+            sequence.ScheduleCameraAcquisition = (Action<Action>)Delegate.CreateDelegate(typeof(Action<Action>), postProcessing, "ScheduleCameraAcquisition");
         sequence.CompleteReconstructionCamera = fsr.CompleteCamera;
         sequence.InvalidateReconstructionCamera = () => fsr._pipeline.Invalidate(UpscalingResetReason.ResourcesRecreated);
         type.GetMethod("ConfigureReconstruction").Invoke(postProcessing, new object[] {
@@ -57,7 +70,22 @@ public sealed class FsrSceneSession : IDisposable
         sequence.PrepareReconstructionHistory = fsr.SetHistoryReset;
         sequence.GetRasterSource = (Func<RenderTexture>)Delegate.CreateDelegate(typeof(Func<RenderTexture>), postProcessing, "GetSceneInput");
     }
-    public void Initialize(Camera camera) { _camera = camera; _unjittered = camera.projectionMatrix; }
+    public void Initialize(Camera camera)
+    {
+        _camera = camera; _unjittered = camera.projectionMatrix;
+        if (_pipeline == null) return;
+        _originalClear = camera.clearFlags;
+        _skyCamera = new GameObject("Normal-loop sky-stack regression").AddComponent<Camera>();
+        _skyCamera.CopyFrom(camera); _skyCamera.renderingPath = RenderingPath.Forward;
+        // Match the shipped child-sky topology and independent clipping range.
+        _skyCamera.transform.SetParent(camera.transform, false);
+        _skyCamera.nearClipPlane = 1000; _skyCamera.farClipPlane = 300000;
+        _skyCamera.targetTexture = null; _skyCamera.cullingMask = 0;
+        _skyCamera.clearFlags = CameraClearFlags.SolidColor; _skyCamera.depth = camera.depth - 1;
+        camera.clearFlags = CameraClearFlags.Depth;
+        // Scene is inactive while post-processing components are configured.
+        // Acquire the child only at preparation, after the hierarchy activates.
+    }
     private void InitializeHx(Assembly hookAssembly)
     {
         var assembly = Assembly.LoadFrom(@"X:\Steam\steamapps\common\Zeepkist\Zeepkist_Data\Managed\HxVolumetricLighting.dll");
@@ -82,7 +110,17 @@ public sealed class FsrSceneSession : IDisposable
         if (_rendered != _validated) throw new InvalidOperationException("FSR previous frame was not validated before recreation.");
         _frame = frame;
         _owner.Poll();
-        if (_pipeline != null) { _desiredWidth = width; _desiredHeight = height; return; }
+        if (_pipeline != null)
+        {
+            if (_skyLease == null) _skyLease = new UpscalingSkyCameraLease(_camera, _skyCamera, false);
+            _skyLease.Restore();
+            _desiredWidth = width; _desiredHeight = height;
+            if (!_pipeline.PrepareTarget(_camera, UpscalingCameraRole.Gameplay, Upscaler.Fsr31,
+                UpscalingQuality.Performance, new Vector2Int(width * 2, height * 2)))
+                throw new InvalidOperationException(_pipeline.UnavailableReason);
+            _skyLease?.Prepare(_session.SceneColour, Vector2.zero);
+            return;
+        }
         if (_session != null && _inputs.Width == width && _inputs.Height == height) return;
         Release();
         if (!_owner.ApplyAtFrameBoundary(Upscaler.Fsr31,
@@ -107,6 +145,7 @@ public sealed class FsrSceneSession : IDisposable
     }
     public void Record(CommandBuffer commands, RenderTargetIdentifier source, RenderTexture destination)
     {
+                _skyLease?.RequireRendered(Time.frameCount);
                 if (_frame != Time.frameCount || _rendered == _frame) throw new InvalidOperationException("Unexpected FSR recording frame.");
                 if (_pipeline != null)
                 {
@@ -148,6 +187,7 @@ public sealed class FsrSceneSession : IDisposable
     }
     private void CompleteCamera(bool invalidate)
     {
+        _skyLease?.Restore();
         _pipeline.ConfirmSubmitted();
         if (invalidate) _pipeline.Invalidate(UpscalingResetReason.Discontinuity);
         Debug.Log("FSR automatic camera pipeline PASSED: frame=" + _frame + ", camera/targets restored after all consumers, history invalidated=" + invalidate);
@@ -205,6 +245,31 @@ public sealed class FsrSceneSession : IDisposable
         Vector2 a = RedCentre(input, _inputs.Width), b = RedCentre(output, _output.width);
         float error = Vector2.Distance(a * 2 + Vector2.one * .5f, b);
         if (error > 4) throw new InvalidOperationException($"FSR moving silhouette drift: {error} output pixels; input={a}, output={b}");
+        // Centroid alone accepts a sharp current object plus a faint old copy.
+        // Bound red energy outside a two-input-pixel footprint of current geometry.
+        double redEnergy = 0, trailEnergy = 0;
+        for (int y = 0; y < _output.height; y++)
+            for (int x = 0; x < _output.width; x++)
+            {
+                Color c = output[y * _output.width + x];
+                float red = Mathf.Max(0, c.r - 3 * Mathf.Max(c.g, c.b));
+                redEnergy += red;
+                if (red < .001f) continue;
+                int ix = x * _inputs.Width / _output.width, iy = y * _inputs.Height / _output.height;
+                bool current = false;
+                for (int dy = -2; dy <= 2 && !current; dy++)
+                    for (int dx = -2; dx <= 2 && !current; dx++)
+                    {
+                        int sx = ix + dx, sy = iy + dy;
+                        if (sx < 0 || sy < 0 || sx >= _inputs.Width || sy >= _inputs.Height) continue;
+                        Color p = input[sy * _inputs.Width + sx];
+                        current = p.r > .01f && p.r > 3 * p.g && p.r > 3 * p.b;
+                    }
+                if (!current) trailEnergy += red;
+            }
+        double trailRatio = trailEnergy / Math.Max(.001, redEnergy);
+        if (trailRatio > .03) throw new InvalidOperationException("FSR after-image energy exceeds 3% outside current silhouette: " + trailRatio);
+        Debug.Log("FSR after-image energy fraction=" + trailRatio.ToString("F6"));
         _validated = _rendered;
         Debug.Log($"FSR moving scene frame PASSED: frame={_frame}, input={_inputs.Width}x{_inputs.Height}, output={_output.width}x{_output.height}, red-centroid-error={error} pixels.");
     }
@@ -234,6 +299,12 @@ public sealed class FsrSceneSession : IDisposable
     }
     public void Dispose()
     {
+        _skyLease?.Dispose(); _skyLease = null;
+        if (_skyCamera != null)
+        {
+            _camera.clearFlags = _originalClear;
+            UnityEngine.Object.DestroyImmediate(_skyCamera.gameObject); _skyCamera = null;
+        }
         if (_pipeline != null)
         {
             _pipeline.BeginShutdown(); AsyncGPUReadback.WaitAllRequests();

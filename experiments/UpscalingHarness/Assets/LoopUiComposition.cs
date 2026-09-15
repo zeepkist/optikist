@@ -12,11 +12,12 @@ public sealed class LoopUiComposition : MonoBehaviour, IDisposable
     private int _prepared = -1, _copied = -1, _culled = -1, _rendered = -1, _validated = -1;
     private Exception _failure;
     private BackbufferPresentation _presenter;
+    public bool ExplicitSubmission;
 
-    public void EnablePresentation()
+    public void EnablePresentation(Action beforePresentation = null)
     {
         if (_presenter != null) throw new InvalidOperationException("Presentation already configured.");
-        _presenter = BackbufferPresentation.Create(_camera, () => _rendered);
+        _presenter = BackbufferPresentation.Create(_camera, () => _rendered, beforePresentation);
     }
 
     public static LoopUiComposition Create(Camera scene,
@@ -57,7 +58,7 @@ public sealed class LoopUiComposition : MonoBehaviour, IDisposable
             _camera.aspect = (float)width / height;
         }
         _prepared = frame;
-        _camera.enabled = true;
+        _camera.enabled = !ExplicitSubmission;
         Canvas.ForceUpdateCanvases();
         if (_presenter != null) _presenter.Prepare(_composed, frame);
     }
@@ -73,6 +74,12 @@ public sealed class LoopUiComposition : MonoBehaviour, IDisposable
             Graphics.Blit(output, _before);
             Graphics.Blit(output, _composed);
             _copied = _prepared;
+            if (ExplicitSubmission)
+            {
+                _camera.enabled = true;
+                try { _camera.Render(); }
+                finally { _camera.enabled = false; }
+            }
         }
         catch (Exception exception) { _failure = exception; }
     }

@@ -31,14 +31,14 @@ namespace ZeepCentraal.Optikist
         public bool IsFrameActive { get { return _camera != null; } }
         public bool HistoryValid { get { return _historyValid; } }
 
-        public static string UnsupportedReason(Camera camera, UpscalingCameraRole role)
+        public static string UnsupportedReason(Camera camera, UpscalingCameraRole role, RenderTexture preparedTarget = null)
         {
             if (camera == null) return "Camera is missing.";
             if (role != UpscalingCameraRole.Gameplay && role != UpscalingCameraRole.Photomode &&
                 role != UpscalingCameraRole.EditorPlaytest) return "Camera role is not validated.";
             if (camera.cameraType != CameraType.Game) return "Probe, preview and scene cameras are excluded.";
             if (camera.stereoEnabled) return "Stereo cameras are excluded.";
-            if (camera.targetTexture != null) return "Existing render-to-texture cameras are excluded.";
+            if (camera.targetTexture != preparedTarget) return "Existing or changed render-to-texture cameras are excluded.";
             if (camera.rect != new Rect(0, 0, 1, 1) || camera.targetDisplay != 0)
                 return "Split-screen and secondary displays are excluded.";
             return string.Empty;
@@ -47,12 +47,13 @@ namespace ZeepCentraal.Optikist
         // Unity does not expose whether projectionMatrix was explicitly overridden.
         // Caller must supply that provenance; never guess by comparing matrix values.
         public UpscalingCameraFrame BeginFrame(Camera camera, UpscalingCameraRole role,
-            RenderTexture input, Vector2 jitterPixels, bool restoreAutomaticProjection, int frameId)
+            RenderTexture input, Vector2 jitterPixels, bool restoreAutomaticProjection, int frameId,
+            bool targetPrepared = false, Vector2Int? presentationSize = null)
         {
             if (_disposed) throw new ObjectDisposedException(nameof(UpscalingCameraCoordinator));
             if (_ownedId != 0) throw new InvalidOperationException("Previous camera frame was not completed or aborted.");
             if (frameId < 0 || frameId <= _lastFrame) throw new InvalidOperationException("Frame identity must increase; double jitter is forbidden.");
-            string failure = UnsupportedReason(camera, role);
+            string failure = UnsupportedReason(camera, role, targetPrepared ? input : null);
             if (failure.Length != 0) throw new NotSupportedException(failure);
             if (input == null || !input.IsCreated() || input.antiAliasing != 1 || input.useDynamicScale ||
                 input.dimension != TextureDimension.Tex2D || input.volumeDepth != 1 ||
@@ -65,7 +66,7 @@ namespace ZeepCentraal.Optikist
             if (!OwnedCameras.Add(id)) throw new InvalidOperationException("Camera is already owned by another upscaling coordinator.");
             _ownedId = id;
             _camera = camera;
-            _target = camera.targetTexture;
+            _target = targetPrepared ? null : camera.targetTexture;
             _projection = camera.projectionMatrix;
             _nonJittered = camera.nonJitteredProjectionMatrix;
             _depth = camera.depthTextureMode;
@@ -76,18 +77,19 @@ namespace ZeepCentraal.Optikist
             _frameView = camera.worldToCameraMatrix;
             _frameRole = role;
             _invalidateAfterFrame = false;
+            var outputSize = presentationSize ?? new Vector2Int(camera.pixelWidth, camera.pixelHeight);
             bool reset = !_historyValid || _historyCamera != id || frameId != _lastFrame + 1 ||
                 _inputWidth != input.width || _inputHeight != input.height || _historyRole != role ||
-                _outputWidth != camera.pixelWidth || _outputHeight != camera.pixelHeight ||
+                _outputWidth != outputSize.x || _outputHeight != outputSize.y ||
                 !SameProjection(_projection, _previousProjection);
             _lastFrame = frameId;
             _inputWidth = input.width;
             _inputHeight = input.height;
-            _outputWidth = camera.pixelWidth;
-            _outputHeight = camera.pixelHeight;
+            _outputWidth = outputSize.x;
+            _outputHeight = outputSize.y;
             try
             {
-                camera.targetTexture = input;
+                if (!targetPrepared) camera.targetTexture = input;
                 camera.allowMSAA = false;
                 camera.allowDynamicResolution = false;
                 camera.depthTextureMode |= DepthTextureMode.Depth | DepthTextureMode.MotionVectors;

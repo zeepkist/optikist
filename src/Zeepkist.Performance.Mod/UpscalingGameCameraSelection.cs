@@ -8,7 +8,7 @@ namespace ZeepCentraal.Optikist
     public static class UpscalingGameCameraSelection
     {
         private static readonly FieldInfo LevelField = typeof(GameMaster).GetField("GlobalLevel", BindingFlags.Instance | BindingFlags.NonPublic);
-        public static string UnsupportedReason(Camera callback, out UpscalingCameraRole role)
+        public static string UnsupportedReason(Camera callback, out UpscalingCameraRole role, RenderTexture preparedTarget = null)
         {
             var manager = PlayerManager.Instance;
             var master = manager == null ? null : manager.currentMaster;
@@ -25,7 +25,7 @@ namespace ZeepCentraal.Optikist
                 manager != null && manager.amountOfPlayers != 1 ? manager.amountOfPlayers :
                     master == null || master.carSetups == null ? 0 : master.carSetups.Count,
                 master != null && master.isPhotoMode,
-                level != null && level.IsTestLevel, out role);
+                level != null && level.IsTestLevel, out role, preparedTarget);
         }
     }
 }

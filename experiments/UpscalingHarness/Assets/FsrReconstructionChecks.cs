@@ -7,7 +7,7 @@ using ZeepCentraal.Optikist;
 // Shared GPU reconstruction fixture: Unity Editor and shipped-game diagnostic.
 public static class FsrReconstructionChecks
 {
-    public static void Run(Fsr3UpscalerShaders shaders, float ratio, int outputWidth = 192, int outputHeight = 128)
+    public static void Run(Fsr3UpscalerShaders shaders, float ratio, int outputWidth = 192, int outputHeight = 128, float hdrScale = 1)
     {
         int width = Mathf.RoundToInt(outputWidth / ratio), height = Mathf.RoundToInt(outputHeight / ratio);
         var colour = new Texture2D(width, height, TextureFormat.RGBAFloat, false, true);
@@ -25,7 +25,8 @@ public static class FsrReconstructionChecks
             var pixels = new Color[width * height]; var depths = new Color[pixels.Length];
             for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
             {
-                pixels[y * width + x] = Expected(x / (float)width, y / (float)height);
+                pixels[y * width + x] = Expected(x / (float)width, y / (float)height) * hdrScale;
+                pixels[y * width + x].a = 1;
                 depths[y * width + x] = new Color(.5f, 0, 0, 0);
             }
             colour.SetPixels(pixels); colour.Apply(); depth.SetPixels(depths); depth.Apply();
@@ -63,7 +64,9 @@ public static class FsrReconstructionChecks
                 foreach (var uv in new[] { new Vector2(.25f, .25f), new Vector2(.75f, .25f), new Vector2(.25f, .75f), new Vector2(.75f, .75f) })
                 {
                     Color actual = readback.GetPixel((int)(uv.x * outputWidth), (int)(uv.y * outputHeight)), expected = Expected(uv.x, uv.y);
-                    if (Mathf.Max(Mathf.Abs(actual.r - expected.r), Mathf.Abs(actual.g - expected.g), Mathf.Abs(actual.b - expected.b)) > .12f)
+                    expected *= hdrScale;
+                    float tolerance = hdrScale == 1 ? .12f : .002f + .03f * Mathf.Max(expected.r, expected.g, expected.b);
+                    if (Mathf.Max(Mathf.Abs(actual.r - expected.r), Mathf.Abs(actual.g - expected.g), Mathf.Abs(actual.b - expected.b)) > tolerance)
                         throw new InvalidOperationException($"FSR orientation/HDR mismatch ratio={ratio}, frame={frame}, uv={uv}, actual={actual}, expected={expected}");
                 }
             }
@@ -72,7 +75,7 @@ public static class FsrReconstructionChecks
             try { context.ResetHistory(UpscalingResetReason.Discontinuity); }
             catch (ObjectDisposedException) { disposedRejected = true; }
             if (!disposedRejected) throw new InvalidOperationException("Disposed FSR context accepted work.");
-            Debug.Log($"Actual FSR 3.1 GPU checks PASSED: ratio={ratio}, input={width}x{height}, output={outputWidth}x{outputHeight}, frames=12, resets=2, invalid-input/disposal checks=passed.");
+            Debug.Log($"Actual FSR 3.1 GPU checks PASSED: ratio={ratio}, input={width}x{height}, output={outputWidth}x{outputHeight}, frames=12, resets=2, hdrScale={hdrScale}, invalid-input/disposal checks=passed.");
         }
         finally
         {

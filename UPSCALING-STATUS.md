@@ -2,10 +2,833 @@
 
 Actual managed FSR 3.1 reconstruction works in the DX11 GPU harness, including
 the packaged shader bundle. Diagnostic v0.5 adds opt-in gameplay camera takeover;
-production activation and backend registration remain disabled. DLSS/XeSS remain
+normal Optikist now has an experimental, default-Off DX11 host. DLSS/XeSS remain
 blocked separately. Gameplay FSR is not yet visually certified.
 
-## Current batch: v0.8 presentation destination and restoration boundary
+## Current batch: standalone Optikist FSR host
+
+v0.19 benchmark completed and restored Off. Incoming log SHA256:
+`cdec19605a7c0b380cddad57be41d28523d00792ae7e24fc0ad22ccdbb978043`.
+Measured vanilla 161.127 FPS; FSR Quality 159.367, Balanced 156.712,
+Performance 159.161. Spatial references 157.174 / 158.907 / 159.078 FPS.
+All modes are near 6.2–6.4 ms; reducing resolution barely changes this scene.
+That is consistent with a non-pixel bottleneck, not proof of CPU/GPU attribution.
+Shipped Unity CPU/GPU hardware timings are unavailable. UI isolation still costs
+about 0.96–1.00 ms/frame. No new algorithm speedup claimed in this batch.
+
+Normal Optikist integration now includes:
+
+- Persistent Upscaling/Upscaler (Off default) and Quality settings, named settings
+  UI choices, active API/runtime status and unavailable-backend explanations.
+- Lazy DX11-only FSR creation: Off, unavailable vendor choices, DX12, disabled
+  Optikist, or installed camera/FSR diagnostic never create the GPU runtime.
+- No Raykist dependency, DX12 initialization, automatic API switch, silent vendor
+  substitution, benchmark hotkeys or diagnostic pixel readbacks in the normal host.
+- Frame-boundary backend/quality updates delegated to the validated runtime;
+  exact camera restoration, retained fault ownership and deferred shutdown pump.
+- Initialization failure latches until restart instead of retrying every frame.
+  Cleanup failure retains resources, stops submission and never claims completion.
+- `build.ps1 -UpscalingPackage <validated GateA.FsrProbe package>` checks current
+  GPU-source hashes, payload hashes and compiled algorithm identity; includes bundle,
+  hash sidecar, dependency manifest, notices and standalone build provenance.
+  Direct standalone installation rejects diagnostic packages to avoid two owners.
+
+Windows builds, 262 managed tests and all ten DX11 GPU gates pass. Standalone
+packaging also passed source/library/payload checks. Stale-source and duplicate
+diagnostic rejection tests pass. These checks do not certify shipped startup.
+
+**Standalone deployment blocked; working installation restored.** A controlled
+DX11 startup trial registered settings and logged `Upscaling Off`, but the normal
+1.6.0 build failed outside FSR: `Expected reference type but got type kind 17`
+across ghost patches, followed by fast-load coordinator failure and game
+AnimalController null exceptions. Installed working Optikist is beta-compatible
+1.5.1. Candidate compatibility source exists on `origin/feat/v18-beta`, including
+`d45954c` (26 files: ghost value types, preload/catalog/loading changes) and later
+launch fixes through `513fa42`. No beta branch changes were merged silently.
+
+Main DLL and original v0.19 diagnostic were restored with exact hash verification;
+restored game reached main-menu controls at 9.861 seconds. No new FSR test needed
+until compatible baseline is selected. Existing loading/occlusion bundles were
+unchanged. Configs were unchanged at installation; trial startup generated the
+new default-Off upscaling settings. Existing setting values were not deliberately
+changed. The successful rollback log is retained beside the failed trial log.
+
+Preview artifacts are isolated in `artifacts/standalone-fsr-preview`, marked
+deployment-blocked in their manifest. `build.ps1 -UpscalingPackage ... -ZeepkistPath
+...` refuses installation pending compatibility resolution; that guard was tested
+with an empty plugin fixture too. No failed preview remains in the game.
+
+Evidence/rollback locations:
+
+- GPU-validated package: `artifacts/shipped-fsr-probe/e4cc3c89ab7648d9ad047126540b8b2c/GateA.FsrProbe` (not installed).
+- Incoming benchmark, failed startup, rollback log and quarantined trial payloads:
+  `artifacts/install-backups/standalone-fsr-5f52d31a2d5642efa52f74d4bd6ae28b`.
+- Original main DLL backup: `X:\Steam\steamapps\common\Zeepkist\BepInEx\backups\performance-0d6e2f9c0db449c7b6bab90b4cd17977`.
+- Restored main DLL SHA256: `38983510b22a5e83e19614b41b5cc1b96c298ce8f4fe9bced1665643eb356691`.
+
+Fresh passing gate IDs (under `artifacts/upscaling-validation`):
+GameCameraSelection `317b3da88ec24418950ce5f8ad8528ad`;
+Fsr `800215dba673469e8518069f2d62d1f5`;
+FsrScene `ff306f82b80542b09ed9885d824b1a05`;
+FsrPostProcessing `3ead8c860d1d42d185aeaab3a53a8f1e`;
+FsrPostProcessing/HX `7698a16230b44abb8ce341a5a5774a08`;
+Automatic/HX `f6fbcc42e1fb47f990c5ea7f5bd9f5d4`;
+Presentation/Gamma `a6fe42d936654b14b69207ec4b3f841b`;
+Presentation/Linear `deca024c26a942fa938c60cbf43d8d1a`;
+Presentation/Gamma/HX `146534ac814c49f0a7e99cc84744b841`;
+Presentation/Linear/HX `c13871f76e75488bb04ef77e719344ee`.
+
+Separate incoming log issue: `LightLOD.Update pattern mismatch: enabled=3,
+shadows=1, random=1` occurs after benchmark. No LightLOD patch changed here.
+
+## Previous batch: v0.19 automated performance comparison
+
+User validates v0.18 sky and moving-object appearance. On the latest tested level,
+1440p/v-sync off: vanilla 150 FPS, Quality 125, Balanced 135, Performance 145.
+These are user measurements, not directly comparable with the older 350 FPS level.
+Incoming Player.log SHA256:
+`5554de64568dfc43f0cce76ff9284f42afa9f26ef40c9a80ba46c1cde0a21c6a`.
+UI isolation now costs about 1 ms/frame; hierarchy about 0.02 ms. Neither CPU
+submission counters nor total frame time identify individual GPU pass costs.
+
+v0.19 adds F6 in fixed photomode: vanilla, spatial reference and FSR at each of
+Quality/Balanced/Performance, with 3 seconds warm-up and 10 seconds measurement
+per mode (about 91 seconds total). It logs actual frame-time mean, p95, p99 and
+FPS from total elapsed frame time, plus supported Unity CPU/GPU timing samples.
+Unavailable, invalid and duplicate hardware samples are excluded, not treated as
+zero cost; delayed samples do not provide per-pass GPU attribution. Diagnostic
+pixel readbacks are suppressed throughout the benchmark.
+
+Camera movement, leaving photomode, resolution/frame-limit changes, F6 or manual
+mode changes cancel and restore previous backend/quality/reference settings.
+Completion and plugin shutdown also restore settings. Keep camera stationary;
+choose a repeatable scene without other changing workload for comparisons.
+The benchmark does not freeze gameplay or promise gains in CPU-bound scenes.
+
+A single-root Component traversal prototype measured 0.604 ms versus 0.574 ms
+for current scene traversal, so runtime traversal is unchanged. No sky or FSR
+reconstruction changes in this batch. Windows diagnostic build and 251 managed
+tests pass. All ten DX11 GPU gates pass, including four presentation/resize
+combinations (Gamma/Linear, with/without HX). Final logs scanned clean for
+exceptions, attachment mismatches, shader errors and C# errors. Live F6 controller
+behaviour and availability of shipped-player hardware timings remain unverified.
+
+Installed with game closed after verifying 66 current sources and seven payloads:
+`artifacts/shipped-fsr-probe/1de33536234740f9872ce4d2ec24f572/GateA.FsrProbe`.
+Previous diagnostic backup:
+`artifacts/install-backups/fsr-c62011566e614b2e87ccaf7184f0c639`.
+Main Optikist DLL and diagnostic config hashes unchanged after installation.
+
+Fresh passing log IDs under `artifacts/upscaling-validation`:
+
+- GameCameraSelection: `98ed9c3227fe406b8d92cbd8a6bf0db3`
+- Fsr: `6c0c26b44771432f9567f53b2170255c`
+- FsrScene: `8b8db7b2ac4a4cafb0311632d8409aeb`
+- FsrPostProcessing: `51f9e8cf5f7d4d1b9f52b9cf04124056`
+- FsrPostProcessing/HX: `e42b0a13aae44f8ebde79c1053625a2c`
+- PostProcessingAutomatic/HX: `07ea065ca8f64d11994e448dba2bf549`
+- PresentationResize/Gamma/FSR: `a7d01d45cbf541429c60e826904abc71`
+- PresentationResize/Linear/FSR: `0581f7fc5b83457294288be8a2e34b47`
+- PresentationResize/Gamma/FSR/HX: `e86489dd63714b2aa1dfece984803c52`
+- PresentationResize/Linear/FSR/HX: `e8f4702843524b7dac87f95a13ae6870`
+
+Next live check: enter photomode in the same level, keep v-sync off and camera
+stationary, press F6 once. Wait for BENCHMARK COMPLETE (~91 seconds), confirm
+original mode restored, exit normally, and provide Player.log. No manual quality
+cycling required. F6 cancels if needed. No FPS improvement claimed for v0.19;
+this batch provides controlled comparisons before choosing further optimizations.
+
+## Previous batch: v0.18 reusable scene isolation traversal
+
+User validates v0.17 sky and moving-object appearance; reports approximately
+110 FPS active versus 350 FPS vanilla at 1440p/v-sync off. Incoming log SHA256:
+`6b7892a8a3709b5355be246f998e1fb9c84a482c817a3e54cb2e76d0dbbc41e6`.
+Steady Performance frames measure approximately 9 ms total, 2.92–2.96 ms CPU
+maintenance, of which 2.89–2.94 ms is UI maintenance. This confirms lower CPU
+maintenance than v0.16; it does not attribute the remaining frame time to GPU
+reconstruction or prove that eliminating UI work alone restores native FPS.
+
+v0.18 replaces per-frame sorted global renderer queries with per-scene root and
+component traversal using reusable lists. Renderer membership is still refreshed
+every frame, including inactive/new/reparented objects, rather than periodically
+trusting a stale cache. Initial scene discovery retains DontDestroyOnLoad scenes;
+SceneManager supplies newly loaded additive scenes and unloaded scenes are pruned.
+UI hierarchy and isolation timings are separate included subsets of maintenance.
+No sky/reconstruction algorithm changes in this batch.
+
+Added a 4096-inactive-renderer fixture, additive scene creation/removal, newly
+created hidden-in-hierarchy CanvasRenderer collision rejection, and a synthetic
+traversal versus sorted-query comparison (not a cross-hardware speed guarantee).
+Windows Release build, all 245 managed tests and ten GPU gates pass. v0.18 deployed;
+v0.18 live CPU/FPS gains remain unverified.
+
+New stress fixture passes: 0.654 ms traversal versus 0.881 ms sorted-query
+comparison for 4096 inactive renderers (20 iterations). This synthetic CPU
+comparison does not establish gameplay FPS. Temporary fixture scene assets are
+removed after testing. Editor-only additive-scene setup required a temporary
+saved scene; the initial fixture failures did not relax runtime isolation.
+
+Fresh passing DX11 log IDs under `artifacts/upscaling-validation`:
+
+- GameCameraSelection: `529b1472afe742a891e736a98ea6626d`
+- Fsr: `f9e7114dd63d4301972f8f9746e4bffa`
+- FsrScene: `2a91ca1890824a308a33078e639d2e1c`
+- FsrPostProcessing: `43c2101ec7a543879cdefc9c96be1138`
+- FsrPostProcessing/Hx: `b25994809e3241aeb31111cca1a9ed71`
+- PostProcessingAutomatic/Hx: `886124cc74df4089b54d045e615dae16`
+- PresentationResize/Gamma/FSR: `315ea3f2389b4e16b4c50e2f5523ebc8`
+- PresentationResize/Linear/FSR: `c839e865024d45f4a83e616fde0a52fd`
+- PresentationResize/Gamma/FSR/Hx: `1afaaf188f1c4284abc244d4c5ccb5cb`
+- PresentationResize/Linear/FSR/Hx: `bfecf2c7f7b34b4aa8f791002643affb`
+
+Installed package
+`artifacts/shipped-fsr-probe/d73a15d56b804ae18e17d4dc1c884a5d/GateA.FsrProbe`
+with game closed after checking 64 current source hashes and seven payloads.
+Previous diagnostic recoverable at
+`artifacts/install-backups/fsr-e1e95b8d01744354a373d3d6a4f830b7`.
+Main Optikist DLL/config preserved; final ten logs scanned clean for exceptions,
+attachment mismatches, C# errors and shader errors. Temporary fixture assets
+were removed by the test; no user scene was overwritten.
+
+Next live check: fixed camera, same level, v-sync off; hold vanilla, F8 spatial
+reference, and FSR at each F11 quality for 15 seconds each. Check UI/sky remain
+correct, then exit. UI isolation and hierarchy timings are included subsets of
+UI maintenance, itself included in maintenance; do not add these counters.
+
+## Previous batch: v0.17 UI maintenance CPU regression
+
+User validates v0.16 activation, sky and absence of visible object ghosting.
+Reported 1440p/v-sync-off comparison is approximately 350 FPS vanilla versus
+90 FPS active. Incoming Player.log SHA256:
+`bfb79dc133976cba6c0448455930c12172d63fc6c6f43311e184f65dc62c50c1`.
+Steady FSR and spatial-reference frames both show approximately 7.3 ms of CPU
+maintenance within 11 ms frames, versus approximately 0.02 ms maintenance and
+2.96 ms frames Off. These are CPU measurements, not GPU attribution; the
+comparison implicates common maintenance rather than reconstruction alone.
+
+v0.17 removes Resources.FindObjectsOfTypeAll renderer scans from each UI refresh:
+loaded Workshop prefab assets are irrelevant to live UI-layer isolation. It
+restores scene-only FindObjectsOfType(includeInactive:true) scans each frame,
+retaining inactive scene claimant checks. UI Camera.CopyFrom now occurs once
+per lease, not once per frame (temporarily copying deferred/HDR scene state).
+Subsequent refreshes update changed pose/lens/projection/depth only and reject
+foreign changes to owned rendering configuration. UI hierarchy/physics checks,
+pooling/reparent restoration and full-resolution output remain enforced.
+
+Added UI-maintenance timing as an explicitly included subset of total maintenance.
+Tests cover 100 stable refreshes with exactly one CopyFrom, lens changes and
+foreign rendering-path rejection alongside existing pixel, resize and isolation
+tests. Windows Release build passes without warnings/errors; 245 managed tests
+pass. All ten GPU gates passed and v0.17 is deployed. No v0.17 FPS improvement
+claimed yet.
+
+Fresh DX11 validation log IDs under `artifacts/upscaling-validation`:
+
+- GameCameraSelection: `aab67b1e4fdc48cd9005cd9e716bea57`
+- Fsr: `e6885669bbfa4ee88a999c448fa28886`
+- FsrScene: `1e2ff5c87d494d79875ccdca7d9548f4`
+- FsrPostProcessing: `3d9d8526a2b04209b24edda9adb36317`
+- FsrPostProcessing/Hx: `eb20f76e421a4344b19b842dd6e94c7d`
+- PostProcessingAutomatic/Hx: `5d5fd30a632c4360a908c1322e082342`
+- PresentationResize/Gamma/FSR: `ab3502c3645c49ec8c01fe1ec89e2e42`
+- PresentationResize/Linear/FSR: `1103cb357a5d42b1b40b2787b4c056b0`
+- PresentationResize/Gamma/FSR/Hx: `3e0a7e48ded9409e8a5c4fea2752f77d`
+- PresentationResize/Linear/FSR/Hx: `4fddc970cd664e3dbaa25e6977bd435e`
+
+Package `artifacts/shipped-fsr-probe/300b3ec73d2b492481a5e4be7531754e/GateA.FsrProbe`
+installed with the game closed after verifying 64 source and seven payload
+hashes. Previous diagnostic recoverable at
+`artifacts/install-backups/fsr-d6ffbdca13584acfa2156d762230e5f8`.
+Production DLL and diagnostic config preserved. Final logs scan clean for
+attachment mismatches, exceptions, C# errors and shader errors.
+
+Next validation: same level and fixed camera, v-sync off; compare vanilla,
+F8 spatial reference and FSR at each F11 quality for at least 15 seconds each.
+Check UI/sky remain correct, then exit. Compare UI-maintenance subset with total
+maintenance; these overlap and must not be added. This batch does not establish
+a GPU speedup or remove all CPU overhead from camera integration.
+
+## Previous batch: v0.16 shipped sky bindings and unavailable-path cost
+
+Incoming v0.15 Player.log SHA256:
+`1b146008cc7ebb6792225aea5e91470a3ba6229d97d2579412052f3fae5b4be3`.
+Startup GPU checks and one-shot vanilla colour capture succeeded. No gameplay
+FSR frames were acquired: both gameplay and photomode rejected the legacy-only
+sky lookup. Thus this log cannot validate the prior sky/ghosting correction.
+Repeated unavailable setup cost approximately 3.4–3.8 ms per frame.
+
+The shipped `Soapbox.prefab` and `Flying Camera.prefab` use child sky cameras
+with `CopyRect.thisCamera` and `CopyRect.otherCamera`, not the legacy
+`SkyboxCamera.baseCamera` follower. The flying-camera child inherits its pose,
+uses depth 9 before scene depth 10, and clips at 1000–300000; `CopyRect.LateUpdate`
+copies FOV while preserving those independent clip distances.
+
+Implemented explicit child CopyRect binding discovery plus legacy compatibility,
+duplicate-reference deduplication and ambiguity/inactive rejection. No camera-name
+or render-order guessing. The existing lease still validates attachment, clear,
+viewport and render order, requires same-frame sky rendering and restores state.
+Failed setup retries are limited to once per second for an unchanged camera;
+camera switches and Off/on requests retry immediately. The throttle does not
+skip validation or maintenance of an acquired camera.
+
+GPU fixtures now use the shipped parent/child topology and independent sky clip
+range. New regressions cover candidate rejection/deduplication, cooldown expiry,
+camera switches and explicit retry reset. Windows Release build and all 245
+managed tests passed. All ten GPU/package gates passed; v0.16 live visuals and
+performance remain unverified. Production activation remains Off.
+
+Fresh validation logs under `artifacts/upscaling-validation`:
+
+- GameCameraSelection: `805539f410004325874b574a320195c4`
+- Fsr (sky selection, retry and GPU lifecycle regressions): `86264b6d84744ba2a0ed2ca88c5d6277`
+- FsrScene: `9db283639c4e46dab14a44ae8c050c80`
+- FsrPostProcessing: `f1a4d52cb05c45dfba6fd9e748360661`
+- FsrPostProcessing/Hx: `88c76d0bf22049fb9a2cce85d5f0283b`
+- PostProcessingAutomatic/Hx: `d392e506db7a4d5b8f415afb00b234a1`
+- PresentationResize/Gamma/FSR: `8937be8bf37c4a93b51e640f5435345b`
+- PresentationResize/Linear/FSR: `3cc4311458554a53884912c7e9fbf9f3`
+- PresentationResize/Gamma/FSR/Hx: `b5400c034ddb4819a8c0442d62761ea5`
+- PresentationResize/Linear/FSR/Hx: `4e7d23e94bb746d68f704645a148fe2d`
+
+An earlier post-processing fixture run rejected its inactive parent hierarchy.
+Fixture lease acquisition now waits for normal activation; no runtime guard was
+relaxed. Only the fresh passing batch above is eligible for packaging.
+
+Installed v0.16 package
+`artifacts/shipped-fsr-probe/999c970399f94ea28ab71b4bce4ab397/GateA.FsrProbe`
+after all 64 source and seven payload hashes matched. Game-closed installer
+preserved config and backed up the previous diagnostic at
+`artifacts/install-backups/fsr-71f901aaf84c4afea681e54a7f1d9a81`.
+All ten final logs scanned clean for attachment mismatch, exceptions, shader
+errors and C# errors. Main Optikist DLL remains unchanged; production stays Off.
+
+Next live validation: enter a night level, leave vanilla active five seconds,
+then compare F10 FSR and F8 spatial reference for at least 15 seconds each.
+Check sky, moving-object trails and F11 quality/FPS; exercise photomode and
+reload, then exit normally. No visual or performance success is inferred from
+compilation or synthetic GPU tests.
+
+## Previous batch: v0.15 paired sky-camera composition
+
+Incoming v0.14 Player.log SHA256:
+`6da6a3379b4d235ec237c21cbc1cca09a7d8993f706ab8a8ce038532b681784f`.
+Batch 5778 samples sky (device depth zero) already at RGB 21.81/18.03/21.08 in
+opaque colour, before Hx and reconstruction. FSR preserves its input; output
+after post-processing remains around 22.22/18.35/21.44. No nonfinite samples.
+
+Concrete missing game contract: `CreateSkyboxCamera.SetClearFlags()` switches
+gameplay to Depth-only clearing. `SkyboxCamera` separately renders the background
+before gameplay and follows its pose/FOV in LateUpdate. Previously only gameplay
+was redirected to the persistent FSR scene target. Sky stayed on the backbuffer,
+leaving old scene colour behind uncovered pixels; repeated post-processing/Hx
+could brighten that retained colour and produce trails. Changing exposure or
+FSR temporal weights cannot fix this missing background pass.
+
+Implemented:
+
+- Bind the active paired sky camera to the same prepared colour/depth target
+  before native camera scheduling. Keep its masks/materials/render path and the
+  game's depth-only gameplay clear. Apply matching jitter after sky LateUpdate.
+  Restore sky target, aspect, MSAA and projection after scene rendering.
+- Refuse depth-only takeover without one valid active SkyboxCamera pair. Require
+  actual same-frame sky rendering before gameplay; do not treat stale texture
+  contents as a valid FSR frame. GPU resources retain the existing session lifetime.
+- Add a negative-control GPU regression that reproduces stale bright colour
+  with depth-only gameplay, then validates dark background replacement at every
+  FSR quality, attachment/jitter agreement and exact sky-camera restoration.
+- Normal-loop post-processing and standalone FSR tests now include separate sky
+  and depth-only scene cameras, including Hx and Gamma/Linear presentation.
+- Diagnostic-only one-shot vanilla opaque capture leaves camera state unchanged,
+  detaches after one render and frees its texture only after queued consumers
+  complete. Missing completion retains bounded diagnostic resources until exit.
+  Logs sky material/texture identity, tint and exposure before/after takeover.
+- Add matrix-derived static-camera motion reference samples alongside raw object
+  motion, for both texture-Y conventions. Diagnostic only: no camera-only motion
+  substitution, sign flip, exposure compensation or constant history resets.
+- Use order-independent loaded-renderer enumeration for UI layer validation,
+  excluding asset-only objects. Full per-frame collision checks remain; live CPU
+  benefit is not established yet.
+
+Windows Release build passes with zero warnings/errors; all 245 managed tests
+pass. The fresh DX11 FSR gate proves the stale-colour negative control and fixed
+sky stack in `harness-Fsr-Direct3D11-51011da604bf404395b875ceec47acf1.log`.
+This is GPU harness evidence, not certification of the shipped sky shader or
+gameplay performance. UI enumeration changes have no measured speedup claim.
+
+All ten fresh DX11 GPU gates passed. Final standalone Gamma/Linear runs, without
+and with Hx, validated 540 presentation frames total, resize and quality changes:
+
+- GameCameraSelection: `fb522ae181624832ab4dbe83c880d385`
+- Fsr: `51011da604bf404395b875ceec47acf1`
+- FsrScene: `71d05791016e446b8caf827eec4cae94`
+- FsrPostProcessing: `e792aafea3664365bbab2123b54f00bf`
+- FsrPostProcessing/Hx: `fe3d50aaf03e445da512eb27caded6a1`
+- PostProcessingAutomatic/Hx: `9c47bfe96d5f43b4aa41aae096141bd3`
+- PresentationResize/Gamma/FSR: `acde6ae5d43d4020b23339ffaa606e6c`
+- PresentationResize/Linear/FSR: `460d8898e27c49d4934a9909847cea92`
+- PresentationResize/Gamma/FSR/Hx: `258dc637cc3b462f81ea630f435f69f8`
+- PresentationResize/Linear/FSR/Hx: `65c20039725f4bc89cd192fef2f06be3`
+
+IDs identify logs under `artifacts/upscaling-validation`. Final ten-log scan found
+no colour/depth mismatch, exception, C# compilation error or shader error.
+Installed package `artifacts/shipped-fsr-probe/c7368d15c626497e8a18747c8e5e8323/GateA.FsrProbe`
+after verifying 64 current-source hashes and seven payload hashes, with game
+closed. Previous diagnostic recoverable at
+`artifacts/install-backups/fsr-78efafb1137a4458bca6467c62d6e2cb`.
+Main Optikist DLL and existing diagnostic config preserved. No v0.15 live visual
+or performance result is claimed.
+
+Live validation remains required: night sky, trails, F10/F8 comparison, F11
+qualities, photomode, reload and exit. Leave vanilla active briefly after entering
+the level so its automatic one-shot baseline completes, then hold FSR/reference
+for 15 seconds each. Production registration stays Off.
+
+## Previous batch: v0.14 after-image tests and bounded stage evidence
+
+Incoming v0.13 Player.log SHA256:
+`5435424e10d944be03f4e319b9d3ef7ac5f963a49122363f2f91762f123f92e4`.
+All three qualities activate and switch without the old preparation mismatch.
+User reports a white night sky, after-images while moving the camera, and lower
+FPS than vanilla. Steady active maintenance intervals are now around 3 ms, but
+rapid mode switches mixed old timing samples; these logs do not establish
+like-for-like GPU or end-to-end speedups. Spatial reference was exercised; the
+user's follow-up "Yes" was interpreted as white sky in reference mode too
+(assumption explicitly stated). This points to the shared path rather than FSR
+reconstruction alone. Separate LightLOD patch errors persist
+outside this FSR change.
+
+v0.14 changes:
+
+- Avoid writing unchanged UI layers and Canvas.worldCamera each frame. Preserve
+  per-frame ownership/foreign-renderer validation and exact restoration.
+- Reset timing windows on backend/quality/reference changes. Diagnostic sampling
+  also invalidates timing until queued readbacks complete. Hold a mode steady
+  before comparing timings; CPU submission time is not GPU time.
+- Extend the moving-scene GPU test beyond centroid checks: bound red energy
+  outside the current silhouette plus two input pixels to 3%. This passes the
+  harness scene; shipped material/object motion remains unverified.
+- Diagnostic plugin only: after 120 consecutive presented frames in one setting,
+  sample five 8x8 regions from opaque colour, linear input after Hx, reconstructed
+  linear colour, post-processing/UI output, depth, motion and reactive mask.
+  At most six batches per process (one per distinct status). No steady-state
+  readbacks, full-screen downloads, disk image captures or native pointers.
+  Each log sample carries batch ID, stage, normalized location, RGB mean/range
+  and nonfinite count. Sky shader/exposure and project colour space are logged.
+  Readbacks queue after presentation and before subsequent retirement markers;
+  callbacks retain no texture references. Production has no diagnostic observer.
+- Add GPU tests of regional ARGBHalf/RFloat/RGFloat readback conversion to
+  RGBAFloat, including HDR above one. Pinned jitter/motion conventions checked
+  against upstream; no speculative sign flips, exposure clamp or history reset
+  every frame added.
+
+White sky and shipped ghosting remain unresolved. The next game log can identify
+which stage introduces white output and whether motion/reactive inputs are sane.
+One combined live run: compare F10 vanilla, FSR ACTIVE and F8 spatial reference
+with the night sky visible; keep each active mode steady for 15 seconds. Then
+rotate/move the camera, cycle F11, reload and exit normally. No extra diagnostic
+hotkey or command is required. Defaults remain Off.
+
+v0.14 validation: Windows Release/diagnostic builds passed with zero warnings
+and errors; 245 managed tests and all ten GPU gates passed. Four standalone
+variants cover 540 validated frames. Final ten logs have no native attachment
+warning, exception or shader error. Focused diff checks passed.
+
+Package: `artifacts/shipped-fsr-probe/dad04b5086d845c1bf9513cf610a9e35/GateA.FsrProbe`.
+Verified 62 source hashes and seven payload hashes, then installed while game
+closed. Installer verified deployed payload hashes. Previous diagnostic backup:
+`artifacts/install-backups/fsr-46a7aead34a04685b4a4bda4223f5aff/GateA.FsrProbe`.
+Main Optikist DLL and diagnostic config unchanged. Colour/ghosting resolution and
+additional FPS benefit are NOT claimed from these tests.
+
+Final GPU log IDs under `artifacts/upscaling-validation`:
+
+- GameCameraSelection: `1845c701ad33470fafa6ec70cd9040f0`
+- Fsr: `e36ef6a7d2154069a5fac5d61461a928`
+- FsrScene: `3226067e3586431eb951aee33254104c`
+- FsrPostProcessing: `06f3465967fc41b6a5a4658d94b3b974`
+- FsrPostProcessing Hx: `82245874862c4969ad4d0bbb5ebda4d1`
+- PostProcessingAutomatic Hx: `c6c4c52f2a73495790b7a654070e4aeb`
+- PresentationResize Gamma: `401743fee39641d29172dc714c2fc4b7`
+- PresentationResize Linear: `1b6efb5071d84bc3bf4f343d8bfe8254`
+- PresentationResize Gamma Hx: `ae1c35e98e7345c59627e15d2f5084fd`
+- PresentationResize Linear Hx: `6ee548026ae64551a261e531319a4a9d`
+
+## Previous batch: v0.13 frame settings, CPU scan reduction and colour isolation
+
+Incoming v0.12 Player.log SHA256:
+`4fdd60f0e3b6e718f02c85a849ea6993c66bd3ef2fbdb6d5dc1549397726d030`.
+FSR presents sustained gameplay frames without the previous native attachment
+failure. User reports blown-out sky, oversaturated lighting and low FPS. Log
+shows maintenance averaging up to 14.05 ms (20.25 ms peak in that interval),
+versus roughly 0.06 ms command recording. F11 also changes quality after target
+preparation, triggering `Prepared camera/settings changed before culling.`
+
+v0.13 changes:
+
+- Latch quality at target preparation and consume that exact value at pre-cull.
+  Later settings changes apply next frame. Actual frame quality is logged
+  separately from requested quality. The pipeline mismatch guard remains;
+  regression checks reject mismatched settings then consume the valid frame.
+- Replace the every-frame global Transform isolation scan with Renderer and
+  CanvasRenderer checks, including inactive objects. Initial unused-layer
+  discovery stays exhaustive. Empty transforms do not render; foreign renderers
+  still fail closed. No cached list that misses newly spawned renderers.
+- Add F8 spatial reference: same reduced scene resolution, Hx, HDR preparation,
+  post-processing and full-resolution UI, but no FSR reconstruction or jitter.
+  HUD explicitly labels this NOT FSR. Mode changes latch at frame preparation;
+  resuming reconstruction resets history. No runtime pixel readbacks added.
+- Add GPU tests for bright/dark HDR (128x and 0.01x fixture intensities), spatial
+  reference/reconstruction transitions, history reset and preserved HDR output.
+  Baseline FSR passes these tests without exposure changes. Synthetic tests do
+  not reproduce the shipped sky/colour problem; no arbitrary exposure fix or
+  claim of corrected live colour/performance.
+
+Combined live check after deployment: F10 enables the path; compare F8 reference
+against FSR at a fixed camera position with sky visible, then compare F10 Off.
+Leave each state steady for at least ten seconds for labelled CPU/frame samples.
+F11 cycles all qualities; check photomode, UI, Hx, reload and normal exit in the
+same run. FSR remains experimental and production registration remains Off.
+
+v0.13 validation/deployment: Windows Release and diagnostic builds passed with
+zero warnings/errors; 245 managed tests and all ten GPU gates passed. Standalone
+Gamma/Linear, Hx off/on variants validate 540 frames. Final ten logs contain no
+native attachment warning, exception or shader error. Focused diff check passed;
+unrelated pre-existing source/metadata whitespace remains untouched.
+
+Package: `artifacts/shipped-fsr-probe/a0348cf830694ef6b07404387d6629a5/GateA.FsrProbe`.
+All 61 source hashes and seven payload hashes verified before installation;
+installer verified installed payload hashes. Installed in
+`X:\Steam\steamapps\common\Zeepkist\BepInEx\plugins\GateA.FsrProbe` while game closed.
+Previous diagnostic recoverable from
+`artifacts/install-backups/fsr-9fffc9c17ed04056ab1634d0bc359fd0/GateA.FsrProbe`.
+Main Optikist DLL and diagnostic settings preserved. Live colour and performance
+remain unverified; the reference toggle is an isolation tool, not a colour fix.
+
+Final GPU log IDs (under `artifacts/upscaling-validation`):
+
+- GameCameraSelection: `86e810ce84f544089cad858395cdc154`
+- Fsr: `e95a142058f84629872d04de2232440c`
+- FsrScene: `86044d3eb9a94482b2eba15c3c5df956`
+- FsrPostProcessing: `43f4324f9da245658e919b4018b21217`
+- FsrPostProcessing Hx: `02eceff8c5934471b12646638a576c33`
+- PostProcessingAutomatic Hx: `8e37aa26f2804248aa9c66de3d74a576`
+- PresentationResize Gamma: `af6eeb555c5a47228a8ee8c2c682f418`
+- PresentationResize Linear: `af6e25bbb9144efaa888dc176347a32c`
+- PresentationResize Gamma Hx: `915dc45598334a889cb82592a55b2c2c`
+- PresentationResize Linear Hx: `d89047cda8dd4f10b744511ab9b34cda`
+
+## Previous batch: v0.12 two-phase scene attachment ownership
+
+Incoming v0.11 Player.log SHA256:
+`ccaa8aa17ec6f3281942057545fdaa3c3d38136f8b24083115ff546120b6ed5e`.
+Hx reported matching 1707x960 full and 854x480 scaled descriptors/identifiers,
+half resolution, temporal enabled, upsample blur zero, density disabled. The
+same native warning still occurred and FSR stopped after one presented frame.
+The Forward-only UI change did not resolve it. No active steady-state FPS data.
+
+v0.12 changes the scene attachment lifecycle rather than suppressing warnings:
+
+- Prepare/allocate/bind scene colour and depth before Unity schedules cameras.
+  Pre-cull consumes that exact owned target without assigning targetTexture
+  again. Jitter and history still capture the final camera matrices at pre-cull.
+- Carry full output dimensions explicitly, independent of the now-small camera
+  target. Keep display aspect while odd input dimensions are bound. Preparation
+  does not freeze subsequent FOV/projection updates. Shipped single-player
+  cameras restore automatic aspect; harness callers can retain explicit aspect.
+- Exact prepared-target identity participates in eligibility checks. Cancelling
+  preparation, Off, detach and shutdown restore unrendered ownership; foreign
+  replacement targets are not overwritten. GPU submission/retirement rules stay
+  unchanged. Scene completion still precedes full-resolution presentation.
+- The FSR fixtures use the same preparation path. Added tests for unchanged
+  temporal/AA state during preparation, later camera-controller changes,
+  repeated cancellation, foreign-target rejection, automatic aspect restoration
+  and shutdown before rendering. Existing three-quality dispatch, jitter,
+  motion, history, UI, Hx and resize assertions remain enabled.
+
+The early-binding test initially caught Unity automatically changing projection
+with target aspect. The aspect lease fixes that failure; assertions were not
+removed. Live resolution of the native warning remains unverified until the new
+build runs in Zeepkist. Production FSR registration remains Off.
+
+Final v0.12 validation: Windows Release and diagnostic builds passed with zero
+warnings/errors; 245 managed tests and all ten GPU gates passed. The four
+standalone variants verify 540 FSR frames with early target preparation,
+Gamma/Linear, Hx off/on, resize, motion, jitter, UI and same-frame restoration.
+Final logs contain no native attachment warning, exception or shader error.
+Targeted diff whitespace checks passed.
+
+Installed package:
+`artifacts/shipped-fsr-probe/873a603df7ad472fb8fd70d87a870429/GateA.FsrProbe`.
+Verified 61 source hashes and seven payload hashes. Previous diagnostic is
+recoverable at `artifacts/install-backups/fsr-8d561456777c4c20844a5481a6f50558/GateA.FsrProbe`.
+Installer confirmed the game was closed. Main Optikist DLL and saved diagnostic
+configuration hashes remained unchanged.
+
+One combined live run is now required: enter gameplay and press F10. If ACTIVE,
+compare Off/Quality/Performance for at least 15 seconds each; F11 cycles quality.
+Check fog/signs/checkpoints, UI, photomode rotation and one reload. Exit normally
+and retain the LocalLow Player.log. If the native warning recurs, stop the test;
+do not disable the guard. F9 remains Hx-only.
+
+Final v0.12 logs under `artifacts/upscaling-validation`:
+
+- `harness-GameCameraSelection-Direct3D11-69a34048218644f2bf6b0a31d39e763f.log`
+- `harness-Fsr-Direct3D11-ab01b03ff5df4dd895923969e395047a.log`
+- `harness-FsrScene-Direct3D11-ff93226b12e341f38c6c83c0c6c9e0f1.log`
+- `harness-FsrPostProcessing-Direct3D11-ca0146ca9f3d471c8ae2b058107b8f6e.log`
+- `harness-FsrPostProcessing-Direct3D11-7c8202b61b444a9296a1422564e14344.log`
+- `harness-PostProcessingAutomatic-Direct3D11-e491b6242e23418e92f1868a9246ba04.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-530b02299b804f2bbb3bc8a053b1d0dd.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-25c9b18f414b4c409106cc36d5d49545.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-314c8016176d4fa0a7053d35105dbcdc.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-2737f457d1494285bc1b883db0c507ce.log`
+
+## Previous batch: v0.11 attachment contracts and real pre-cull regression
+
+Incoming v0.10 Player.log SHA256:
+`63c6701d6d42b0dec16b7475b2af98319aefacac0bc6781914c8492efff7e3e9`.
+The gameplay camera explicitly reports **no UnityOutlineFX component**. The
+outline adapter was therefore not the remedy for this run. FSR again acquired
+1707x960 -> 2560x1440, presented once, and stopped on the native colour/depth
+warning. The logged CPU phase is not GPU attribution. No steady-state active
+FPS comparison can be drawn from this attempt.
+
+Implemented in this batch:
+
+- Explicit Forward rendering for the leased UI camera after CopyFrom, and for
+  the copy-only presenter. Previously the real UI inherited the gameplay
+  camera's deferred path while fixtures used Forward. Regression checks use a
+  deferred source camera, verify UI remains Forward after refresh, and preserve
+  the scene's renderer. This correction is not proof of the native error's cause.
+- Inspect the actual shipped Hx attachment descriptors and render-target
+  identifiers immediately after its pre-cull rebuild. Check camera ownership,
+  scaled colour/depth, full-resolution upsample MRTs, temporal history and
+  density MRTs. Cached field metadata; no native pointers, GPU readbacks or Hx
+  setting changes in gameplay. Log dimensions once per input-size change.
+- Exercise the actual shipped Hx allocation methods on the GPU, across 24
+  resolution/resize cases, all four Hx scales and temporal/upsample/density
+  branches. Deliberately stale identifiers must be rejected. These are real
+  allocations and attachment bindings, not certification of all Hx lighting
+  shader passes.
+- Standalone FSR now acquires inside the real post-process pre-cull callback,
+  instead of the earlier fixture's LateUpdate acquisition. UI uses an explicit
+  post-scene render to avoid Unity scheduling its offscreen camera first.
+- Standalone presentation also restores the scene camera in presenter pre-cull,
+  before the full-resolution final copy, matching gameplay's restoration
+  boundary. FSR submission remains pending until all output consumers finish.
+- Editor batchmode keeps the existing early acquisition path: a null-target
+  camera has no Game View to schedule there. The windowed player covers the
+  actual pre-cull path. Existing motion, jitter, pixel/UI, history and resize
+  assertions remain enabled.
+
+This is not yet a confirmed fix for the live native warning. The new contract
+must be exercised against the actual game lighting setup; do not bypass the
+native warning guard or advertise production FSR support.
+
+Final v0.11 validation: Windows Release and diagnostic builds passed with zero
+warnings/errors; 245 core tests passed. All ten GPU gates passed. This includes
+24 real Hx allocator/attachment cases and 540 standalone FSR frames across
+Gamma/Linear, Hx off/on and resize, using pre-cull acquisition and same-frame
+restoration. Final logs contain no native attachment warning, exception or shader
+error. Targeted diff whitespace checks passed; unrelated checkout changes remain.
+
+Installed package:
+`artifacts/shipped-fsr-probe/b8b3094445a7487a80836a6e5266b7d4/GateA.FsrProbe`.
+Verified 61 source hashes and seven payload hashes. Previous diagnostic is
+recoverable at `artifacts/install-backups/fsr-a04d977c9cfd4e61a23ff2874ba3255c/GateA.FsrProbe`.
+Installer confirmed the game was closed. Main Optikist DLL and saved diagnostic
+configuration hashes remained unchanged.
+
+Live validation now required: enter gameplay, press F10 and check ACTIVE.
+If active, compare Off/Quality/Performance for at least 15 seconds each; F11
+cycles quality. Check UI, fog/signs/checkpoints, photomode and one reload, then
+exit normally. If it stops again, retain Player.log; the new Hx contract should
+name stale descriptors/identifiers or establish that they matched at pre-cull.
+Do not disable the native warning guard. F9 remains Hx-only.
+
+Final v0.11 logs under `artifacts/upscaling-validation`:
+
+- `harness-GameCameraSelection-Direct3D11-7f6af00c4c674ed8933542a91b6a39b4.log`
+- `harness-Fsr-Direct3D11-fd05c08c3b304211ba954c816213220b.log`
+- `harness-FsrScene-Direct3D11-1fa448e8fc8444109faa327b42b83825.log`
+- `harness-FsrPostProcessing-Direct3D11-0329b9c69eac40b493068c9acae00c84.log`
+- `harness-FsrPostProcessing-Direct3D11-d0bf278410394b32b52ea6d366f80efc.log`
+- `harness-PostProcessingAutomatic-Direct3D11-114ca7ea03c64b2c938397c92bbef079.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-c7640762de664d55b190eb5ac07ee62a.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-10aa19751e3e4a2ea4f60c948eabe9b9.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-07830f1dd77a4696955a8247d4ddbb53.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-65d748d6dcb9469ba3eb0db94bb708cd.log`
+
+## Previous batch: v0.10 shipped outline attachment integration
+
+Incoming v0.9 Player.log SHA256:
+`04511889a3d10e0b3043ecfba46c1ca9565a8f0d6eb1191e41bd7ce868511329`.
+FSR acquired 1707x960 -> 2560x1440, emitted one native colour/depth warning,
+presented once and stopped through the guard. No steady-state active performance
+sample exists. The 87.53 ms maintenance sample includes initial attachment; it is
+not a measurement of every-frame maintenance.
+
+Found a concrete unhandled shipped command-buffer producer: `UnityOutlineFX`
+caches `Screen.width/height` in Awake, allocates its colour target at that size,
+then binds it with `BuiltinRenderTextureType.CurrentActive` depth. The cache does
+not follow FSR's smaller scene depth. This path is not an OnRenderImage effect and
+was absent from the earlier Hx/post-processing fixtures. The incoming native-only
+stack does not prove which buffer caused it; v0.10 logs component presence and
+camera buffers so the live association can be checked.
+
+Implemented together:
+
+- Optikist-owned, pinned shipped-assembly outline adapter. It changes only private
+  target-size caches and invokes the shipped rebuild method. Buffer/material/list
+  identities and user renderer-list edits are preserved. No replacement shader or
+  outline renderer is installed into the game.
+- Rebuild only on dimension changes. Unchanged frames reuse the buffer; no
+  two-rebuilds-per-frame path. Restore cached vanilla dimensions on rejected
+  acquisition, Off, camera detach and failure/shutdown. Dynamic untracked outline
+  components are refused, including disabled behaviours with live buffers.
+- GPU regression uses the actual shipped component and rebuild method at
+  1707x960, 1506x848, 1280x720 and back to 1707x960. Tests matching colour/depth
+  binding, unchanged-frame reuse, dynamic/empty renderer lists, invalid ownership
+  and exact cache/buffer/material/list restoration.
+- Windowed camera-order fixture now uses deferred rendering and odd-width input
+  with the shipped outline buffer attached. Its material is synthetic; a blue
+  final-pass sentinel verifies execution. Existing final UI pixel checks remain.
+  This does not certify the shipped outline shader's visual appearance.
+- Native mismatch guard remains enabled. It records the CPU phase observed by
+  the threaded logger, explicitly not GPU attribution. First acquisition/quality
+  changes report rendering state and command-buffer names/sizes without readbacks.
+
+Final v0.10 validation: Windows Release and diagnostic builds passed with zero
+warnings/errors; 245 core tests passed. All ten GPU gates passed, including 540
+FSR frames across Gamma/Linear, Hx off/on and resize. The new automatic outline
+fixtures additionally verify 12 camera lifecycles, active/fallback UI pixels and
+exactly two buffer rebuilds per lifecycle. All ten final logs were scanned: no
+native attachment warning, exception, shader error or failed assertion.
+
+Installed package:
+`artifacts/shipped-fsr-probe/86b2b152e0c94d70894ba5af8307f97a/GateA.FsrProbe`.
+Verified seven payload hashes and 60 source hashes. Installer confirmed the game
+was closed and backed up the previous diagnostic to
+`artifacts/install-backups/fsr-072bb5e83dd946ddba6e6f1bf8b90534/GateA.FsrProbe`.
+Main Optikist DLL and saved diagnostic configuration were preserved.
+
+One combined live run now required: F10 on, confirm ACTIVE; compare Off versus
+Quality and Performance (F11) for at least 15 seconds each in the same scene.
+Check outlines, UI, fog/signs/checkpoints, photomode rotation and one reload, then
+exit normally. F9 remains Hx-only. The incoming stack does not identify its buffer:
+resolution of that live warning and FPS recovery are not yet confirmed. Keep the
+normal LocalLow Player.log for checking outline presence, actual camera buffers
+and steady-state timings. Do not disable the native mismatch guard.
+
+Final v0.10 logs under `artifacts/upscaling-validation`:
+
+- `harness-GameCameraSelection-Direct3D11-1ae4a719ba7741b9a844f54edc1a5d0c.log`
+- `harness-Fsr-Direct3D11-d2ddb9c6f2ae4b4ea394c7b9ebe55966.log`
+- `harness-FsrScene-Direct3D11-02ef5b34444e4bf5bc7af60c7ae88434.log`
+- `harness-FsrPostProcessing-Direct3D11-16693ba2f71b487c9a642cad6d90982d.log`
+- `harness-FsrPostProcessing-Direct3D11-a0ec8d7f8a57430ba53f4034af6c3ace.log`
+- `harness-PostProcessingAutomatic-Direct3D11-c86255a9f3094253a318f2a30efab07c.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-fc549cecc04e486f81d90784348814be.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-e25b077d56f048838b1f5c8d66a5b8a2.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-68196dd9643b4d9ba56853f3a20f63d3.log`
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-26b1ded017064055adc6ce567a35c094.log`
+
+## Previous batch: v0.9 presentation path and performance diagnostics
+
+Incoming v0.8 Player.log SHA256:
+`b6400fd153bafe58fcbd483edd7c2d9c46088050ca57d5e042f3a70946706b89`.
+FSR acquired and presented real gameplay frames at Quality, 1707x960 ->
+2560x1440. User reported 10 FPS versus 95 FPS vanilla. The log contains 158 native
+colour/depth attachment warnings with stack traces while FSR is active. This is
+not a clean measurement of the FSR algorithm's cost. The exact contribution of
+GPU work, CPU maintenance and error logging remains unmeasured in gameplay.
+
+Implemented together:
+
+- Added a standalone regression for the actual game order: low-resolution scene
+  with depth -> FSR presenter -> full-resolution UI. The older fixture composed
+  UI before its presenter and missed this path. The scene retains its small target
+  through its image-effect callback, then the presenter restores it separately.
+- This regression reproduced an incorrectly sized presenter image-effect chain:
+  camera 1280x720, source/destination 854x480. Depth clearing, earlier restoration,
+  clearing the active RT and binding display buffers during pre-cull did not fix it.
+  Binding matching Display.main colour/depth buffers in PrepareOrder, BEFORE
+  camera enumeration, fixed the reproduced image-effect destination sizing.
+  OnRenderImage honours its supplied destination and leaves that destination bound
+  for Unity's final copy. An OnPostRender-only experiment was discarded: immediate
+  copy checks passed but stronger final-frame UI checks did not.
+- Leased UI now renders explicitly into the full-resolution post-processed texture
+  immediately before final submission. That texture has its own matching depth
+  attachment. The plugin-owned UI camera stays disabled outside that explicit
+  render, so offscreen-camera scheduling cannot run it ahead of the scene. The
+  helper restores its target/enabled state in finally and is shared with the harness.
+  Presenter pre-cull restores the scene after its completed image chain. Frames
+  without FSR acquisition still compose UI into the vanilla image-effect destination.
+- Explicitly reject null-destination submission if Camera.main still owns a
+  RenderTexture, instead of silently redirecting final output. The standalone
+  scene now uses the MainCamera tag and the destination gate tests rejection.
+  This guard follows Unity's documented Built-in null-blit routing:
+  [Graphics.Blit](https://docs.unity3d.com/2021.3/Documentation/ScriptReference/Graphics.Blit.html).
+- Added six-active-frame and two-idle-fallback-frame camera-order tests per window
+  size, including asymmetric one-pixel UI checker validation in both the explicit
+  composition texture and the final screen, restoration assertions and a timeout.
+  The new windowed-player fixture uses full-frame end-of-frame readbacks; partial
+  rectangle readbacks produced misleading results and are not used for acceptance.
+  Existing full-frame RGB, FSR, Hx and resize tests remain enabled. The script
+  requires the new camera-order completion markers, not just old gate markers.
+- UI routing gathers Canvas/CanvasRenderer components into reusable lists and an
+  ownership set. Removed repeated full model-subtree walks, ancestry/component
+  searches and temporary release lists. New/inactive/reparented UI, foreign layer
+  claims and same-object physics remain checked every refresh. The global layer
+  isolation scan is intentionally retained; no unverified polling delay is added.
+- Cache immutable image-effect type metadata, while still checking live components
+  and active state every acquisition. Reuse the attachment-time canvas snapshot.
+- HUD/logs report five-second frame-time averages and CPU maintenance/acquisition/
+  command-recording/UI-render averages and peaks, including vanilla after F10 off. These are
+  CPU submission timings, NOT GPU timings or a claim of a measured speedup.
+- A threaded log observer records the exact native attachment warning. The next
+  main-thread maintenance boundary stops FSR submission and retains GPU resources
+  until exit. It does not suppress warnings, throw from the logger, or free work
+  whose completion is unknown. A persistent fault requires restart.
+
+Preliminary Windows Release build passed; 245 core tests passed. The reproduced
+camera-order regression and Gamma FSR resize run passed with early display binding,
+explicit full-resolution UI and final-frame pixel checks
+(`...Gamma-Fsr-edd9a585ff984a808d988d8167e22627.log`).
+Final v0.9 batch: all ten gates passed. Four standalone runs verify 540 FSR frames
+across Gamma/Linear, Hx off/on and three window sizes per run. Their new camera-order
+fixtures additionally check 96 active/fallback UI frames. All ten logs were scanned:
+no native attachment mismatch, exception, failed assertion or shader error.
+Windows Release builds have zero warnings/errors; 245 core tests passed.
+
+Installed package:
+`artifacts/shipped-fsr-probe/ba7258a0bd1e4d8b8cda0d248f1abf64/GateA.FsrProbe`.
+Seven payload hashes and 58 source hashes matched. Installer verified the game
+was closed and backed up the previous diagnostic to
+`artifacts/install-backups/fsr-f0b0d09c010647ac93e802983b67e895/GateA.FsrProbe`.
+Main Optikist DLL and diagnostic config are unchanged. Gameplay defaults Off.
+
+Live validation now required: in the same local scene, use F10 to compare Off and
+Active for at least ten seconds each; use F11 to compare Quality and Performance.
+Check sharp UI, signs/fog/checkpoints, photomode rotation and one reload, then exit
+normally. F9 is Hx-only, not the FSR toggle. Return Player.log from the normal
+LocalLow location. Native-warning resolution and FPS recovery remain unverified
+until that game run; compilation and synthetic readbacks do not establish speedup.
+
+Final logs under `artifacts/upscaling-validation`:
+
+- `harness-GameCameraSelection-Direct3D11-88ef4c2f51f049ebb4d477f4af2ec705.log`.
+- `harness-Fsr-Direct3D11-7a39e62321bb4751a81d14a8f76b9a64.log`.
+- `harness-FsrScene-Direct3D11-3ae1a84166fa43b8b2605ae1c32b194c.log`.
+- `harness-FsrPostProcessing-Direct3D11-88a77f81b5fd43ccb3d4628bedb2fa4c.log`.
+- `harness-FsrPostProcessing-Direct3D11-c3fe145e24044e18a0a2fd71ef51f2af.log`.
+- `harness-PostProcessingAutomatic-Direct3D11-12f8a5cda3fd4b11b89c02adc4971b53.log`.
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-5bd06274ddd443a0b5b90d1b2e5a17ee.log`.
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-12bedcddcaee46c5a74f0e5daac6c080.log`.
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-39b21a3ad5c249c69ef70bb842fbe516.log`.
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-7e6229e634234f6e9794acbf20005440.log`.
+
+## Previous batch: v0.8 presentation destination and restoration boundary
 
 Incoming v0.7 Player.log SHA256:
 `cbbd0a863de68b6c141d30d4ab2702e9a4a0e01b756302ee80b470e22cb37eda`.
@@ -50,6 +873,33 @@ Focused destination/UI GPU gate passed:
 Core tests: 245 passed, zero failed/skipped. Live v0.8 presentation and resolution
 of the native colour/depth warning still require a game run. Production defaults
 remain Off; unrelated LightLOD errors are not addressed by this batch.
+
+Final v0.8 batch: all ten gates passed. The four standalone runs use the actual
+gameplay presenter and validate 540 presented frames in total across Gamma/Linear,
+Hx off/on and resize. An explicit scan of all ten logs found no native attachment
+mismatch, exception or shader error. Final Windows builds have zero warnings/errors.
+
+Logs under `artifacts/upscaling-validation`:
+
+- `harness-GameCameraSelection-Direct3D11-78ccb6cb657040968f18542e9c88660c.log`.
+- `harness-Fsr-Direct3D11-3cf2c4b540344636a48c5ad35dd4c2d4.log`.
+- `harness-FsrScene-Direct3D11-cadce48c12b2498bba704f37e0da50d9.log`.
+- `harness-FsrPostProcessing-Direct3D11-53658f322aef413b878ce4c6bf7c3f04.log`.
+- `harness-FsrPostProcessing-Direct3D11-11d66f63535c4f0c854cfeae0f79286a.log`.
+- `harness-PostProcessingAutomatic-Direct3D11-68ca8d6054654c188c7ff719b8b6b9e3.log`.
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-b0793c5203154eaca46d7a6c61f83143.log`.
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-641ff56e4fe740f8b09862399c765bfd.log`.
+- `harness-PostProcessingPresentationResize-Direct3D11-Gamma-Fsr-6d61cf8cbac74131a762784efdd6614d.log`.
+- `harness-PostProcessingPresentationResize-Direct3D11-Linear-Fsr-be545a7e90994b45b04a8e9ed5223196.log`.
+
+Installed package: `artifacts/shipped-fsr-probe/e693e80d9f644621a0dc6939b81cba31/GateA.FsrProbe`.
+Source hashes matched the checkout; installation required the game closed and
+verified payload hashes. Previous diagnostic backup:
+`artifacts/install-backups/fsr-6ba16903566d423195a8cfa26bb808a1/GateA.FsrProbe`.
+Main mods and config are unchanged. Gameplay defaults Off. Live v0.8 remains
+unverified: use F10 after startup PASSED, check increasing presented frames, then
+quality changes, photomode, UI, reload and exit. Return Player.log to verify that
+the colour/depth warning is absent as well as confirming visual output.
 
 ## Previous batch: v0.7 mixed UI/model hierarchy support
 

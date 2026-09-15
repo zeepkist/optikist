@@ -1,6 +1,7 @@
 param(
     [string]$ZeepkistPath,
     [string]$LoadingSourceAssets,
+    [string]$UpscalingPackage,
     [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe',
     [switch]$ValidateGpu
 )
@@ -8,12 +9,30 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 . (Join-Path $root 'build-common.ps1')
+$upscalingPayloads = @()
+if ($UpscalingPackage) {
+    $UpscalingPackage = (Resolve-Path -LiteralPath $UpscalingPackage).Path
+    $fsrManifest = Get-Content -LiteralPath (Join-Path $UpscalingPackage 'package-manifest.json') -Raw | ConvertFrom-Json
+    if ($fsrManifest.sources.Count -lt 60 -or $fsrManifest.files.Count -ne 7) { throw 'Incomplete FSR validation manifest.' }
+    foreach ($entry in $fsrManifest.sources) {
+        if ((Get-FileHash -LiteralPath (Join-Path $root $entry.path)).Hash -ne $entry.sha256) { throw "FSR source changed since GPU validation: $($entry.path)" }
+    }
+    foreach ($entry in $fsrManifest.files) {
+        if ((Get-FileHash -LiteralPath (Join-Path $UpscalingPackage $entry.path)).Hash -ne $entry.sha256) { throw "FSR payload changed: $($entry.path)" }
+    }
+    $upscalingPayloads = @('ZeepCentraal.Optikist.upscaling', 'ZeepCentraal.Optikist.upscaling.sha256', 'fsr-dependency-manifest.json') |
+        ForEach-Object { Join-Path $UpscalingPackage $_ }
+    if ($ZeepkistPath -and (Get-ChildItem -LiteralPath (Join-Path $ZeepkistPath 'BepInEx\plugins') -Recurse -Filter 'ZeepCentraal.GateA.*Probe.dll')) {
+        throw 'Remove diagnostic probe packages before installing standalone Optikist FSR. Keep a backup; never load two camera owners.'
+    }
+    if ($ZeepkistPath) { throw 'Standalone FSR deployment blocked: this checkout lacks the installed beta-compatible Optikist startup fixes. Build preview only until baseline compatibility is resolved.' }
+}
 $solution = Join-Path $root 'Zeepkist.Performance.Mod.sln'
 $plugin = Join-Path $root 'src\Zeepkist.Performance.Mod\Zeepkist.Performance.Mod.csproj'
 $unityProject = Join-Path $root 'experiments\OcclusionAssets'
 $bundleOutput = Join-Path $unityProject 'Build\Occlusion'
 $unityLog = Join-Path $unityProject 'Build\unity-build.log'
-$artifactOutput = Join-Path $root 'artifacts\performance-mod'
+$artifactOutput = Join-Path $root $(if ($UpscalingPackage) { 'artifacts\standalone-fsr-preview' } else { 'artifacts\performance-mod' })
 $bundleName = 'ZeepCentraal.Optikist.occlusion'
 $bundle = Join-Path $bundleOutput $bundleName
 $requiredUnityVersion = '2021.3.10f1'
@@ -97,12 +116,18 @@ $installFiles = @($artifact, $bundle)
 # while gameplay registration remains gated off. Ship its dependency and notices.
 $fsrLibrary = Join-Path $root 'src\Zeepkist.Performance.Mod\bin\Release\net472\FidelityFX.FSR.dll'
 if (-not (Test-Path -LiteralPath $fsrLibrary)) { throw 'Optikist FSR managed dependency missing.' }
+if ($UpscalingPackage -and (Get-FileHash -LiteralPath $fsrLibrary).Hash -ne (Get-FileHash -LiteralPath (Join-Path $UpscalingPackage 'FidelityFX.FSR.dll')).Hash) {
+    throw 'Compiled FSR algorithm differs from GPU-validated package.'
+}
 Copy-Item -LiteralPath $fsrLibrary -Destination $artifactOutput -Force
 $fsrLicense = Join-Path $artifactOutput 'FSR3Unity-LICENSE.md'
 Copy-Item -LiteralPath (Join-Path $root 'experiments\UpscalingHarness\Packages\fidelityfx.fsr\LICENSE.md') -Destination $fsrLicense -Force
 $fsrNotices = Join-Path $root 'FSR-THIRD-PARTY-NOTICES.md'
 Copy-Item -LiteralPath $fsrNotices -Destination $artifactOutput -Force
 $installFiles += @($fsrLibrary, $fsrLicense, $fsrNotices)
+foreach ($payload in $upscalingPayloads) { Copy-Item -LiteralPath $payload -Destination $artifactOutput -Force }
+$installFiles += $upscalingPayloads
+if (!$UpscalingPackage) { Write-Warning 'No validated upscaling payload supplied. FSR requires -UpscalingPackage; Off remains usable without it.' }
 if (Test-Path $loadingBundle) {
     $loadingLog = Join-Path $root 'experiments\LoadingAssets\Build\unity-loading-build.log'
     if (!(Select-String -Path $loadingLog -SimpleMatch 'Loading AssetBundle validated:')) {
@@ -112,6 +137,28 @@ if (Test-Path $loadingBundle) {
     $installFiles += $loadingBundle
 } else {
     Write-Warning 'Loading UI bundle absent. Consolidated loading will use vanilla fallback. Build with -LoadingSourceAssets to enable it.'
+}
+if ($UpscalingPackage) {
+    $payloadEntries = @($installFiles | ForEach-Object {
+        $name = Split-Path $_ -Leaf
+        $hash = (Get-FileHash -LiteralPath $_).Hash
+        if ((Get-FileHash -LiteralPath (Join-Path $artifactOutput $name)).Hash -ne $hash) { throw "Packaged hash mismatch: $name" }
+        [pscustomobject]@{ path = $name; sha256 = $hash }
+    })
+    $hostSources = @('src/Zeepkist.Performance.Core/UpscalingRuntimeHost.cs', 'src/Zeepkist.Performance.Mod/OptikistUpscaling.cs',
+        'src/Zeepkist.Performance.Mod/Plugin.cs', 'src/Zeepkist.Performance.Mod/PerformanceConfigService.cs',
+        'src/Zeepkist.Performance.Mod/UpscalingStatusDrawer.cs', 'build.ps1')
+    $manifestPath = Join-Path $artifactOutput 'upscaling-build-manifest.json'
+    [pscustomobject]@{
+        experimental = $true
+        upstreamCommit = $fsrManifest.upstreamCommit
+        files = $payloadEntries
+        gpuValidationSources = $fsrManifest.sources
+        hostSources = @($hostSources | ForEach-Object { [pscustomobject]@{ path = $_; sha256 = (Get-FileHash -LiteralPath (Join-Path $root $_)).Hash } })
+        liveHostValidated = $false
+        deploymentBlockedReason = 'Standalone startup failed on installed beta game with FSR Off; compatible Optikist baseline required.'
+    } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+    $installFiles += $manifestPath
 }
 Write-Host "Built performance mod artifacts in $artifactOutput"
 

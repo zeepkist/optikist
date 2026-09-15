@@ -25,7 +25,7 @@ if ($PSBoundParameters.ContainsKey('ColourSpace') -and -not $isPresentation) {
 $isPostProcessing = $Gate.StartsWith('PostProcessing') -or $Gate -eq 'FsrPostProcessing'
 $needsHookHarness = $isPostProcessing -and $Gate -ne 'PostProcessingContract'
 $project = Join-Path $PSScriptRoot 'experiments\UpscalingHarness'
-foreach ($name in @('UpscalingHxComposite', 'UpscalingHxFrameState', 'Fsr31CameraPipeline', 'UpscalingBackbufferSubmission', 'UpscalingUiCompatibility', 'UpscalingUiCameraLease', 'Fsr31GameplayPresenter')) {
+foreach ($name in @('UpscalingSkyCameraLease', 'UpscalingOpaqueBaseline', 'UpscalingOutlineLease', 'UpscalingHxComposite', 'UpscalingHxFrameState', 'Fsr31CameraPipeline', 'UpscalingBackbufferSubmission', 'UpscalingUiCompatibility', 'UpscalingUiCameraLease', 'Fsr31GameplayPresenter')) {
     $source = Join-Path $PSScriptRoot "src/Zeepkist.Performance.Mod/$name.cs"
     $copy = Join-Path $project "Assets/$name.cs"
     Copy-Item -LiteralPath $source -Destination $copy -Force
@@ -213,8 +213,26 @@ if ($process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $log -SimpleMat
 if (Select-String -LiteralPath $log -SimpleMatch 'Dimensions of color surface does not match dimensions of depth surface') {
     throw "Unity reported mismatched colour/depth attachments despite completion markers. Log: $log"
 }
+if (Select-String -LiteralPath $log -Pattern '^[A-Za-z0-9_.]*Exception:|^Shader error|error CS[0-9]+') {
+    throw "Unity logged an exception or shader/compiler error despite completion markers. Log: $log"
+}
+if ($Gate -eq 'Fsr' -and -not (Select-String -LiteralPath $log -SimpleMatch 'Shipped outline attachment PASSED:')) {
+    throw "Shipped outline attachment/cache regression did not complete. Log: $log"
+}
+if ($Gate -eq 'Fsr' -and -not (Select-String -LiteralPath $log -SimpleMatch 'Shipped Hx attachments PASSED: 24')) {
+    throw "Shipped Hx allocation/MRT regression did not complete. Log: $log"
+}
 if ($isPresentation -and -not (Select-String -LiteralPath $log -SimpleMatch "Presentation colour-space contract PASSED: $ColourSpace.")) {
     throw "Presentation did not verify requested colour space $ColourSpace. Log: $log"
+}
+if ($isPresentation) {
+    $orderRuns = if ($Gate -eq 'PostProcessingPresentationResize') { 3 } else { 1 }
+    if (@(Select-String -LiteralPath $log -SimpleMatch 'Gameplay presentation order PASSED:').Count -ne $orderRuns) {
+        throw "Shipped camera-order regression did not verify all $orderRuns lifecycles. Log: $log"
+    }
+    if (@(Select-String -LiteralPath $log -SimpleMatch 'Shipped outline camera PASSED:').Count -ne $orderRuns) {
+        throw "Shipped outline automatic-camera regression did not verify all $orderRuns lifecycles. Log: $log"
+    }
 }
 if ($UseFsr -or $Gate -eq 'FsrPostProcessing') {
     $pipelineFrames = if ($Gate -eq 'PostProcessingPresentationResize') { 135 } else { 45 }

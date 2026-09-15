@@ -2,14 +2,18 @@
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>ZeepCentraal.GateA.FsrProbe</AssemblyName>
-    <Version>0.8.0</Version>
+    <Version>0.19.0</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <NoWarn>$(NoWarn);CS8600;CS8602;CS8625</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Zeepkist.Performance.Fsr/Zeepkist.Performance.Fsr.csproj" />
     <Compile Include="../../src/Zeepkist.Performance.Core/UpscalingPolicy.cs" Link="UpscalingPolicy.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Core/UpscalingBenchmarkSamples.cs" Link="UpscalingBenchmarkSamples.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Core/UpscalingRuntimeHost.cs" Link="UpscalingRuntimeHost.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingApi.cs" Link="UpscalingApi.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingOpaqueBaseline.cs" Link="UpscalingOpaqueBaseline.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingSkyCameraLease.cs" Link="UpscalingSkyCameraLease.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31Backend.cs" Link="Fsr31Backend.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31ShaderBundle.cs" Link="Fsr31ShaderBundle.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31InputPreparation.cs" Link="Fsr31InputPreparation.cs" />
@@ -23,6 +27,7 @@
     <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31SessionOwner.cs" Link="Fsr31SessionOwner.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31CameraPipeline.cs" Link="Fsr31CameraPipeline.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31GameplayRuntime.cs" Link="Fsr31GameplayRuntime.cs" />
+    <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingOutlineLease.cs" Link="UpscalingOutlineLease.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/Fsr31GameplayPresenter.cs" Link="Fsr31GameplayPresenter.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingBackbufferSubmission.cs" Link="UpscalingBackbufferSubmission.cs" />
     <Compile Include="../../src/Zeepkist.Performance.Mod/UpscalingPostProcessTransaction.cs" Link="UpscalingPostProcessTransaction.cs" />

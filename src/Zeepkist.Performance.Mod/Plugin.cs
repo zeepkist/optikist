@@ -16,6 +16,8 @@ public sealed class Plugin : BaseUnityPlugin
 
     private Harmony? _harmony;
     private PerformanceConfigService? _configService;
+    private OptikistUpscaling? _upscaling;
+    internal string UpscalingStatus => _upscaling?.Status ?? "Upscaling Off";
 
     private void Awake()
     {
@@ -25,6 +27,11 @@ public sealed class Plugin : BaseUnityPlugin
 
         _harmony = new Harmony(PluginGuid);
         PatchCoordinator.Apply(_harmony, Logger);
+        var upscalingOwner = new UnityEngine.GameObject("Optikist upscaling lifecycle");
+        UnityEngine.Object.DontDestroyOnLoad(upscalingOwner);
+        _upscaling = upscalingOwner.AddComponent<OptikistUpscaling>();
+        _upscaling.Initialize(_configService.UpscalerSetting, _configService.UpscalingQualitySetting,
+            System.IO.Path.GetDirectoryName(Info.Location)!, message => Logger.LogInfo(message), () => isActiveAndEnabled);
         SceneManager.sceneUnloaded += OnSceneUnloaded;
 
         if (_configService.Options.LogStartupSummary)
@@ -56,6 +63,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
+        _upscaling?.Stop();
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
         if (_configService != null)
             _configService.Changed -= PerformanceRuntime.OnOptionsChanged;

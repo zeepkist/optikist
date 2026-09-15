@@ -22,12 +22,61 @@ namespace ZeepCentraal.Optikist
         private int _jitterIndex;
         private Vector3 _previousPosition, _framePosition;
         private Quaternion _previousRotation, _frameRotation;
+        private Camera _preparedCamera;
+        private RenderTexture _preparedTarget;
+        private Vector2Int _preparedSize;
+        private Upscaler _preparedBackend;
+        private UpscalingQuality _preparedQuality;
+        private Camera _aspectCamera;
+        private float _originalAspect;
+        private bool _restoreAutomaticAspect;
+        public RenderTexture PreparedTarget => _preparedTarget;
+        public Vector2 PreparedJitter => _preparedTarget == null ? throw new InvalidOperationException("No prepared target.") :
+            Jitter(_jitterIndex, Session.Inputs.Width, Session.Output.width);
         private double _previousTime, _frameTime;
         public Fsr31RenderSession Session => _owner.Active;
         public bool IsFrameActive => _camera.IsFrameActive || _awaitingPresentation;
         public string UnavailableReason => _owner.UnavailableReason;
         public UpscalingCameraFrame Frame => IsFrameActive ? _frame : throw new InvalidOperationException("No camera frame.");
         public Fsr31CameraPipeline(Fsr31SessionOwner owner) { _owner = owner ?? throw new ArgumentNullException(nameof(owner)); }
+
+        // Select attachments before Unity enumerates cameras. Matrices/history are
+        // deliberately untouched here; final camera controllers run before Begin.
+        public bool PrepareTarget(Camera camera, UpscalingCameraRole role, Upscaler requested,
+            UpscalingQuality quality, Vector2Int? presentationSize = null, bool restoreAutomaticAspect = false)
+        {
+            if (_closing || IsFrameActive) throw new InvalidOperationException("Prepare targets only between camera frames.");
+            CancelPreparedTarget();
+            string reason = UpscalingCameraCoordinator.UnsupportedReason(camera, role);
+            if (reason.Length != 0) throw new NotSupportedException(reason);
+            var size = presentationSize ?? new Vector2Int(camera.pixelWidth, camera.pixelHeight);
+            if (!_owner.ApplyAtFrameBoundary(requested, new UpscalingContextDescription(camera.GetInstanceID(), size.x, size.y, quality))) return false;
+            Session.EnsureCameraTargets();
+            _preparedCamera = camera; _preparedTarget = Session.SceneColour;
+            _preparedSize = size; _preparedBackend = requested; _preparedQuality = quality;
+            _aspectCamera = camera; _originalAspect = camera.aspect; _restoreAutomaticAspect = restoreAutomaticAspect;
+            // Odd rounded input dimensions must not change the scene's aspect.
+            camera.aspect = _originalAspect;
+            try { camera.targetTexture = _preparedTarget; }
+            catch { CancelPreparedTarget(); throw; }
+            return true;
+        }
+        public void CancelPreparedTarget()
+        {
+            if (_preparedCamera != null && _preparedCamera.targetTexture == _preparedTarget)
+                _preparedCamera.targetTexture = null;
+            _preparedCamera = null; _preparedTarget = null;
+            if (!IsFrameActive) RestoreAspect();
+        }
+        private void RestoreAspect()
+        {
+            if (_aspectCamera != null)
+            {
+                if (_restoreAutomaticAspect) _aspectCamera.ResetAspect();
+                else _aspectCamera.aspect = _originalAspect;
+            }
+            _aspectCamera = null;
+        }
 
         public bool Begin(Camera camera, UpscalingCameraRole role, Upscaler requested,
             UpscalingQuality quality, int sceneGeneration, int frameId, bool restoreAutomaticProjection,
@@ -37,12 +86,15 @@ namespace ZeepCentraal.Optikist
             if (_closing) throw new ObjectDisposedException(nameof(Fsr31CameraPipeline));
             if (IsFrameActive) throw new InvalidOperationException("Finish the previous frame before camera/settings changes.");
             DetachCapture();
-            string unsupported = UpscalingCameraCoordinator.UnsupportedReason(camera, role);
+            bool prepared = _preparedCamera != null;
+            if (prepared && (_preparedCamera != camera || _preparedBackend != requested || _preparedQuality != quality))
+                throw new InvalidOperationException("Prepared camera/settings changed before culling.");
+            string unsupported = UpscalingCameraCoordinator.UnsupportedReason(camera, role, prepared ? _preparedTarget : null);
             if (unsupported.Length != 0) throw new NotSupportedException(unsupported);
             if (camera.orthographic) throw new NotSupportedException("FSR camera pipeline currently requires perspective projection.");
             // A separate validated presenter can own full-resolution output (e.g.
             // a window-size harness). Otherwise the camera display is authoritative.
-            var output = presentationSize ?? new Vector2Int(camera.pixelWidth, camera.pixelHeight);
+            var output = prepared ? _preparedSize : presentationSize ?? new Vector2Int(camera.pixelWidth, camera.pixelHeight);
             var key = new UpscalingHistoryKey(camera.GetInstanceID(), sceneGeneration, output.x,
                 output.y, requested, quality);
             var reset = _reset | (_hasHistory ? key.Compare(_history) : UpscalingResetReason.FirstFrame);
@@ -53,14 +105,15 @@ namespace ZeepCentraal.Optikist
                 (_framePosition - _previousPosition).sqrMagnitude, Quaternion.Angle(_frameRotation, _previousRotation)))
                 reset |= UpscalingResetReason.Discontinuity;
             if (!_owner.ApplyAtFrameBoundary(requested, new UpscalingContextDescription(key.CameraId, key.Width, key.Height, quality)))
-            { _hasHistory = false; return false; }
+            { CancelPreparedTarget(); _hasHistory = false; return false; }
             try
             {
                 Session.EnsureCameraTargets();
                 if (reset != UpscalingResetReason.None) { _camera.InvalidateHistory(); _jitterIndex = 0; }
                 if (contract != null) _aa = contract.SuspendAntialiasing(layer, context);
                 var jitter = explicitJitter ?? Jitter(_jitterIndex, Session.Inputs.Width, key.Width);
-                _frame = _camera.BeginFrame(camera, role, Session.SceneColour, jitter, restoreAutomaticProjection, frameId);
+                _frame = _camera.BeginFrame(camera, role, Session.SceneColour, jitter, restoreAutomaticProjection, frameId, prepared, output);
+                _preparedCamera = null; _preparedTarget = null; // Coordinator now owns exact restoration.
                 if (_frame.ResetHistory) reset |= UpscalingResetReason.Discontinuity;
                 if (reset != UpscalingResetReason.None) Session.ResetHistory(reset);
                 _opaque = new CommandBuffer { name = "Optikist FSR opaque colour before transparency" };
@@ -74,7 +127,7 @@ namespace ZeepCentraal.Optikist
         }
 
         public void Record(CommandBuffer commands, RenderTargetIdentifier colour, bool gammaEncoded,
-            UpscalingHxComposite hx = null)
+            UpscalingHxComposite hx = null, bool spatialReference = false)
         {
             if (!IsFrameActive || _recorded) throw new InvalidOperationException("Record exactly once per owned camera frame.");
             Session.Record(commands, new UpscalingFrame {
@@ -90,7 +143,7 @@ namespace ZeepCentraal.Optikist
                 CameraNear = _attached.nearClipPlane, CameraFar = _attached.farClipPlane,
                 VerticalFovRadians = _attached.fieldOfView * Mathf.Deg2Rad,
                 FrameTimeSeconds = Mathf.Max(.0001f, Time.unscaledDeltaTime)
-            }, gammaEncoded, depthIsAttachment: true, hx: hx);
+            }, gammaEncoded, depthIsAttachment: true, hx: hx, spatialReference: spatialReference);
             _recorded = true;
         }
         public void Seal(CommandBuffer commands)
@@ -115,6 +168,7 @@ namespace ZeepCentraal.Optikist
             if (!_camera.IsFrameActive || !_recorded || !Session.IsSubmissionPending)
                 throw new InvalidOperationException("No recorded camera frame awaiting presentation.");
             DetachCapture(); _camera.CompleteFrame();
+            RestoreAspect();
             _aa?.Dispose(); _aa = null; _awaitingPresentation = true;
         }
         public void DetachRetainingResources()
@@ -136,20 +190,23 @@ namespace ZeepCentraal.Optikist
         public void Poll() => _owner.Poll();
         public void Deactivate()
         {
+            CancelPreparedTarget();
             if (IsFrameActive) throw new InvalidOperationException("Finish presentation before deactivation.");
             DetachCapture(); _hasHistory = false;
             _owner.ApplyAtFrameBoundary(Upscaler.Off, new UpscalingContextDescription(1, 1, 1, UpscalingQuality.Quality));
         }
         public void BeginShutdown()
         {
+            CancelPreparedTarget();
             if (IsFrameActive) throw new InvalidOperationException("Acknowledge or explicitly cancel before shutdown.");
             DetachCapture(); _owner.BeginShutdown(); _closing = true;
         }
         public bool TryFinishShutdown() => _owner.TryFinishShutdown();
         private void Restore(bool complete)
         {
+            CancelPreparedTarget();
             try { DetachCapture(); if (complete) { if (_camera.IsFrameActive) _camera.CompleteFrame(); } else { _hasHistory = false; _camera.AbortFrame(); } }
-            finally { _aa?.Dispose(); _aa = null; _recorded = false; _awaitingPresentation = false; }
+            finally { RestoreAspect(); _aa?.Dispose(); _aa = null; _recorded = false; _awaitingPresentation = false; }
         }
         private void DetachCapture()
         {

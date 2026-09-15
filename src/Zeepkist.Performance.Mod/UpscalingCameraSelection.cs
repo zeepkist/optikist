@@ -8,7 +8,7 @@ namespace ZeepCentraal.Optikist
     {
         public static string UnsupportedReason(Camera callback, Camera authoritativeCamera,
             bool hasMaster, int localCarCount, bool photoMode, bool editorPlaytest,
-            out UpscalingCameraRole role)
+            out UpscalingCameraRole role, RenderTexture preparedTarget = null)
         {
             role = UpscalingCameraRole.Unsupported;
             if (!hasMaster) return "No active gameplay master.";
@@ -18,7 +18,7 @@ namespace ZeepCentraal.Optikist
             if (!callback.isActiveAndEnabled) return "Active player camera is disabled.";
             var candidate = photoMode ? UpscalingCameraRole.Photomode :
                 editorPlaytest ? UpscalingCameraRole.EditorPlaytest : UpscalingCameraRole.Gameplay;
-            string reason = UpscalingCameraCoordinator.UnsupportedReason(callback, candidate);
+            string reason = UpscalingCameraCoordinator.UnsupportedReason(callback, candidate, preparedTarget);
             if (reason.Length != 0) return reason;
             role = candidate;
             return string.Empty;

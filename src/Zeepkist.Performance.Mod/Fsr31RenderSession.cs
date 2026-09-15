@@ -34,7 +34,7 @@ namespace ZeepCentraal.Optikist
             RequireActive();
             if (IsSubmissionPending) throw new InvalidOperationException("Allocate camera targets between frames.");
             if (SceneColour == null) SceneColour = Target(Inputs.Width, Inputs.Height, false, "FSR camera colour/depth", 24);
-            if (PostProcessedColour == null) PostProcessedColour = Target(Output.width, Output.height, false, "FSR post-processed output");
+            if (PostProcessedColour == null) PostProcessedColour = Target(Output.width, Output.height, false, "FSR post-processed output and UI", 24);
         }
         public UpscalingResetReason LastResetReason { get; private set; }
         public bool IsSubmissionPending => _recording != null || _sealed != null;
@@ -62,7 +62,7 @@ namespace ZeepCentraal.Optikist
         }
         public void Record(CommandBuffer commands, UpscalingFrame cameraFrame, bool gammaEncoded,
             bool depthIsAttachment, bool flipColour = false, bool flipDepth = false, bool flipMotion = false,
-            UpscalingHxComposite hx = null)
+            UpscalingHxComposite hx = null, bool spatialReference = false)
         {
             RequireActive();
             if (_recording != null || _sealed != null) throw new InvalidOperationException("Submit or discard the previous recording first.");
@@ -90,7 +90,10 @@ namespace ZeepCentraal.Optikist
                 }
                 Inputs.Record(commands, colour, opaque, cameraFrame.Depth, cameraFrame.Motion,
                     gammaEncoded, flipColour, flipDepth, flipMotion, depthIsAttachment);
-                _context.Submit(commands, new UpscalingFrame
+                // Diagnostic only: same HDR/Hx/preparation/post-processing path,
+                // no temporal reconstruction. Preserve GPU lifetime and frame checks.
+                if (spatialReference) commands.Blit(Inputs.Colour, Output);
+                else _context.Submit(commands, new UpscalingFrame
                 {
                     CameraId = cameraFrame.CameraId, FrameId = cameraFrame.FrameId,
                     InputWidth = Inputs.Width, InputHeight = Inputs.Height, OutputWidth = Output.width, OutputHeight = Output.height,
@@ -101,7 +104,9 @@ namespace ZeepCentraal.Optikist
                     View = cameraFrame.View, Projection = cameraFrame.Projection, UnjitteredProjection = cameraFrame.UnjitteredProjection,
                     PreviousView = cameraFrame.PreviousView, PreviousUnjitteredProjection = cameraFrame.PreviousUnjitteredProjection
                 });
-                LastResetReason = reset; _pendingReset = UpscalingResetReason.None; _lastFrame = cameraFrame.FrameId;
+                LastResetReason = reset;
+                _pendingReset = spatialReference ? UpscalingResetReason.Discontinuity : UpscalingResetReason.None;
+                _lastFrame = cameraFrame.FrameId;
             }
             catch { _faulted = true; throw; } // Caller must discard the unsubmitted buffer, then retire this session.
         }

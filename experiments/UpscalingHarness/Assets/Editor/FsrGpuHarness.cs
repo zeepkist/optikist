@@ -24,13 +24,20 @@ public static class FsrGpuHarness
         }
         try
         {
+            ValidateVanillaBaseline();
+            ValidateDiagnosticReadback();
             HxOpaqueLeaseChecks.Run();
+            OutlineAttachmentChecks.Run();
+            HxAttachmentChecks.Run();
+            FsrReconstructionChecks.Run(assets.shaders, 1.5f, hdrScale: 128);
+            FsrReconstructionChecks.Run(assets.shaders, 1.5f, hdrScale: .01f);
             HxCompositeChecks.Run(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
             UpscalingRegistryChecks.Run();
             FsrPreparationChecks.Run(AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
             FsrRenderSessionChecks.Run(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
             FsrSessionOwnerChecks.Run(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
             FsrCameraPipelineChecks.Run(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
+            FsrCameraPipelineChecks.RunSkyStack(assets.shaders, AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/FsrPrepare.compute"));
             foreach (float ratio in new[] { 1.5f, 1.7f, 2f })
             {
                 FsrReconstructionChecks.Run(assets.shaders, ratio);
@@ -58,5 +65,67 @@ public static class FsrGpuHarness
             Debug.Log("Upscaling harness fsr gate PASSED: Direct3D11.");
         }
         finally { UnityEngine.Object.DestroyImmediate(assets); }
+    }
+    private static void ValidateVanillaBaseline()
+    {
+        var camera = new GameObject("Unowned baseline camera").AddComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color(.2f, .3f, .4f, 1);
+        camera.cullingMask = 0; camera.allowMSAA = false;
+        var projection = camera.projectionMatrix;
+        var depth = camera.depthTextureMode;
+        UpscalingOpaqueBaseline baseline = null;
+        int callbacks = 0; bool error = false;
+        try
+        {
+            baseline = new UpscalingOpaqueBaseline(camera, (commands, copy) =>
+            {
+                commands.RequestAsyncReadback(copy, 0, 0, 1, 0, 1, 0, 1, TextureFormat.RGBAFloat, r =>
+                {
+                    callbacks++; error = r.hasError;
+                    if (!error) error = Mathf.Abs(r.GetData<Color>()[0].r - .2f) > .025f;
+                });
+            });
+            if (camera.targetTexture != null || camera.projectionMatrix != projection || camera.depthTextureMode != depth)
+                throw new Exception("Baseline changed unowned camera state.");
+            camera.Render(); AsyncGPUReadback.WaitAllRequests();
+            if (!baseline.Poll() || callbacks != 1 || error) throw new Exception("One-shot vanilla baseline did not complete or preserve source colour.");
+            if (camera.GetCommandBuffers(CameraEvent.BeforeForwardAlpha).Length != 0)
+                throw new Exception("Baseline retained camera buffer.");
+            camera.Render(); AsyncGPUReadback.WaitAllRequests();
+            if (callbacks != 1 || camera.targetTexture != null || camera.projectionMatrix != projection)
+                throw new Exception("Baseline replayed or changed camera.");
+            Debug.Log("Vanilla baseline PASSED: one submission, exact camera state, detached callback and completed GPU retirement.");
+        }
+        finally { baseline?.Abandon(); UnityEngine.Object.DestroyImmediate(camera.gameObject); }
+    }
+    private static void ValidateDiagnosticReadback()
+    {
+        foreach (var format in new[] { RenderTextureFormat.ARGBHalf, RenderTextureFormat.RFloat, RenderTextureFormat.RGFloat })
+        {
+            var texture = new RenderTexture(16, 16, 0, format, RenderTextureReadWrite.Linear);
+            texture.Create();
+            var previous = RenderTexture.active;
+            bool completed = false, failed = false;
+            try
+            {
+                RenderTexture.active = texture;
+                GL.Clear(false, true, new Color(.25f, .5f, 2, 1));
+                AsyncGPUReadback.Request(texture, 0, 4, 8, 4, 8, 0, 1, TextureFormat.RGBAFloat, request =>
+                {
+                    completed = true; failed = request.hasError;
+                    if (failed) return;
+                    var pixels = request.GetData<Color>();
+                    failed = pixels.Length != 64;
+                    foreach (var p in pixels)
+                        failed |= Mathf.Abs(p.r - .25f) > .001f ||
+                            (format != RenderTextureFormat.RFloat && Mathf.Abs(p.g - .5f) > .001f) ||
+                            (format == RenderTextureFormat.ARGBHalf && Mathf.Abs(p.b - 2) > .001f);
+                });
+                AsyncGPUReadback.WaitAllRequests(); // Isolated GPU test only.
+                if (!completed || failed) throw new Exception("Bounded diagnostic readback failed: " + format);
+            }
+            finally { RenderTexture.active = previous; texture.Release(); UnityEngine.Object.DestroyImmediate(texture); }
+        }
+        Debug.Log("Bounded diagnostic regional HDR/depth/motion readback PASSED.");
     }
 }

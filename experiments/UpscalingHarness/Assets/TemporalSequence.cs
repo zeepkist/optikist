@@ -20,7 +20,10 @@ public sealed class TemporalSequence : MonoBehaviour
     public Action ValidatePostProcessing, DisposePostProcessing;
     public Action<RenderTexture> ValidatePreparedInputs;
     public Action<bool> PrepareReconstructionHistory;
+    public Action<Vector2> PrepareSkyJitter;
     public Func<Vector2, int, UpscalingCameraFrame> AcquireReconstructionCamera;
+    public Action<Action> ScheduleCameraAcquisition;
+    public Action BeforeBackbufferPresentation;
     public Action<bool> CompleteReconstructionCamera;
     public Action InvalidateReconstructionCamera;
     public Func<Camera, LoopUiComposition> CreateLoopUi;
@@ -37,6 +40,7 @@ public sealed class TemporalSequence : MonoBehaviour
     private RenderTexture _colour, _data;
     private Texture2D _readback;
     private Matrix4x4 _projection, _previousView;
+    private Matrix4x4 _renderProjection, _renderView;
     private Vector3 _previousRigidPoint, _previousSkinPoint;
     private Vector2 _previousRedCentroid, _previousJitteredRigidUv;
     private readonly List<UnityEngine.Object> _owned = new List<UnityEngine.Object>();
@@ -75,10 +79,15 @@ public sealed class TemporalSequence : MonoBehaviour
                 // Only this owned fixture camera excludes UI; production cameras stay untouched.
                 _camera.cullingMask &= ~(1 << 5);
                 _loopUi = CreateLoopUi(_camera);
-                if (PresentBackbuffer) _loopUi.EnablePresentation();
+                _loopUi.ExplicitSubmission = ScheduleCameraAcquisition != null;
+                if (PresentBackbuffer) _loopUi.EnablePresentation(BeforeBackbufferPresentation);
             }
             _probe.ProcessImage = source =>
             {
+                // Presentation restores the live camera before next Update.
+                // Validate rendered pixels against the matrices used for this image.
+                _renderProjection = _camera.projectionMatrix;
+                _renderView = _camera.worldToCameraMatrix;
                 RenderPostProcessing?.Invoke(source);
                 if (_loopUi != null) _loopUi.CopyScene(GetPostProcessedOutput());
             };
@@ -134,7 +143,9 @@ public sealed class TemporalSequence : MonoBehaviour
             }
             if (UseCoordinator)
             {
+                PrepareSkyJitter?.Invoke(jitterPixels);
                 // Inputs are final before culling; no manual Camera.Render or second jitter writer.
+                Action acquire = () => {
                 var frame = AcquireReconstructionCamera != null ? AcquireReconstructionCamera(jitterPixels, Time.frameCount) :
                     _coordinator.BeginFrame(_camera, UpscalingCameraRole.Gameplay, _colour, jitterPixels, false, Time.frameCount);
                 bool expectedReset = _step == 0 || _step == 10; // recreated targets / aborted frame 9
@@ -143,6 +154,9 @@ public sealed class TemporalSequence : MonoBehaviour
                 PrepareReconstructionHistory?.Invoke(frame.ResetHistory);
                 if (_step > 0 && !expectedReset && frame.PreviousView != _previousView)
                     throw new InvalidOperationException("Coordinator previous view differs from the last rendered frame.");
+                };
+                if (ScheduleCameraAcquisition != null) ScheduleCameraAcquisition(acquire);
+                else acquire();
             }
             else
             {
@@ -262,7 +276,7 @@ public sealed class TemporalSequence : MonoBehaviour
 
     private Color Sample(Vector3 world, out Vector2 pixelUv)
     {
-        Vector3 viewport = _camera.WorldToViewportPoint(world);
+        Vector3 viewport = RenderedViewport(world);
         if (viewport.z <= 0 || viewport.x < .02f || viewport.x > .98f || viewport.y < .02f || viewport.y > .98f)
             throw new InvalidOperationException("Test point is outside the camera viewport.");
         int x = (int)(viewport.x * _data.width), y = (int)(viewport.y * _data.height);
@@ -321,7 +335,7 @@ public sealed class TemporalSequence : MonoBehaviour
             }
         if (count < 100) throw new InvalidOperationException("Red silhouette missing from colour output.");
         Vector2 centroid = sum / count;
-        Vector2 projected = _camera.WorldToViewportPoint(rigidPoint);
+        Vector2 projected = RenderedViewport(rigidPoint);
         if (_step > 10)
         {
             Vector2 expected = Vector2.Scale(projected - _previousJitteredRigidUv, new Vector2(_colour.width, _colour.height));
@@ -339,12 +353,19 @@ public sealed class TemporalSequence : MonoBehaviour
     private void CheckDepth(string name, Vector3 point)
     {
         Color value = Sample(point, out Vector2 uv);
-        Vector4 view = GL.GetGPUProjectionMatrix(_camera.projectionMatrix, false).inverse *
+        Vector4 view = GL.GetGPUProjectionMatrix(_renderProjection, false).inverse *
             new Vector4(uv.x * 2 - 1, uv.y * 2 - 1, value.r, 1);
-        Vector3 reconstructed = _camera.cameraToWorldMatrix.MultiplyPoint((Vector3)view / view.w);
+        Vector3 reconstructed = _renderView.inverse.MultiplyPoint((Vector3)view / view.w);
         if (!Finite(reconstructed.x) || !Finite(reconstructed.y) || !Finite(reconstructed.z) ||
             Vector3.Distance(reconstructed, point) > .05f)
             throw new InvalidOperationException($"Depth check {name} FAILED: expected={point}, actual={reconstructed}, raw={value.r:R}");
+    }
+
+    private Vector3 RenderedViewport(Vector3 world)
+    {
+        Vector4 view = _renderView * new Vector4(world.x, world.y, world.z, 1);
+        Vector4 clip = _renderProjection * view;
+        return new Vector3(clip.x / clip.w * .5f + .5f, clip.y / clip.w * .5f + .5f, -view.z);
     }
 
     private Transform CreateBlock(string name, Vector3 position, Vector3 scale, Color colour)

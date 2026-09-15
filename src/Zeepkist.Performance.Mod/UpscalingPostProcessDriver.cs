@@ -29,6 +29,7 @@ namespace ZeepCentraal.Optikist
         public UpscalingPostProcessHook TemporalHook { get; private set; }
         public Exception Failure { get; private set; }
         public bool Pending => _pending;
+        public Action AfterEarlyCull { get; set; }
 
         public UpscalingPostProcessDriver(Component layer, Camera camera, Func<int, bool> acquire,
             Func<object, IDisposable> record, Action<object> afterRecord)
@@ -125,6 +126,11 @@ namespace ZeepCentraal.Optikist
         private static Exception CullFinalizer(object __instance, Exception __exception)
         {
             var s = _current;
+            if (s != null && __exception == null && ReferenceEquals(__instance, s._early) && s._pending)
+            {
+                try { s.AfterEarlyCull?.Invoke(); }
+                catch (Exception error) { __exception = error; }
+            }
             if (s != null && (ReferenceEquals(__instance, s._layer) || ReferenceEquals(__instance, s._early)) && __exception != null) s.Failure = __exception;
             return __exception;
         }

@@ -6,12 +6,18 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using ZeepCentraal.Optikist;
 
-[BepInPlugin("zeepcentraal.gatea.fsrprobe", "Gate A FSR reconstruction", "0.8.0")]
+[BepInPlugin("zeepcentraal.gatea.fsrprobe", "Gate A FSR reconstruction", "0.19.0")]
 public sealed class Plugin : BaseUnityPlugin
 {
     private bool _enabled;
     private bool _gpuPassed;
     private Fsr31GameplayRuntime? _gameplay;
+    private FsrBenchmark? _benchmark;
+    private readonly FrameEvidence _evidence = new FrameEvidence();
+    private UpscalingOpaqueBaseline? _baseline;
+    private int _baselineFrames;
+    private bool _baselineAttempted;
+    private float _baselineStarted;
     private string _lastGameplayStatus = "";
     private HxPostProcessingTrial? _hxLease;
     private Camera? _hxCamera;
@@ -28,31 +34,77 @@ public sealed class Plugin : BaseUnityPlugin
         Color old = GUI.color;
         try
         {
-            GUI.Box(new Rect(12, 12, 780, 142), GUIContent.none);
+            GUI.Box(new Rect(12, 12, 900, 180), GUIContent.none);
             GUI.color = _hxLease == null ? Color.white : Color.yellow;
-            GUI.Label(new Rect(22, 18, 750, 28), _gameplay?.Active == true ? "Gate A: FSR ACTIVE — F10 disables; F11 quality" : _gameplay?.Requested == Upscaler.Fsr31 ? "Gate A: FSR INACTIVE / REQUESTED — see reason below" : _hxLease == null ? "Gate A: VANILLA — F10 FSR trial" : "Gate A: HX ONLY — NOT FSR — F9 restores vanilla", _label);
-            GUI.Label(new Rect(22, 46, 750, 42), (_gameplay?.Status ?? "FSR Off") + " — F10: FSR on/off; F11: quality");
+            GUI.Label(new Rect(22, 18, 850, 28), _gameplay?.Active == true ? "Gate A: " + (_gameplay.SpatialReference ? "SPATIAL REFERENCE — NOT FSR" : "FSR ACTIVE") : _gameplay?.Requested == Upscaler.Fsr31 ? "Gate A: FSR INACTIVE / REQUESTED — see reason below" : _hxLease == null ? "Gate A: VANILLA — F10 FSR trial" : "Gate A: HX ONLY — NOT FSR — F9 restores vanilla", _label);
+            GUI.Label(new Rect(22, 46, 850, 42), _benchmark?.Running == true ? _benchmark.Status :
+                (_gameplay?.Status ?? "FSR Off") + " — F10: on/off; F11: quality; F8: reference; F6: fixed-photomode benchmark");
             GUI.Label(new Rect(22, 88, 750, 56), _batch + "; FSR acquired/presented=" + (_gameplay?.AcquiredFrames ?? 0) + "/" + (_gameplay?.PresentedFrames ?? 0) + (_hxLease == null ? "" : "; Hx frames=" + _hxLease.CompletedFrames) + (_trialReason.Length == 0 ? "" : "\n" + _trialReason));
+            GUI.Label(new Rect(22, 148, 870, 40), _gameplay?.PerformanceStatus ?? "Timing starts with F10; CPU submission measurements, not GPU timing.");
         }
         finally { GUI.color = old; }
     }
     private void Update()
     {
+        if (_gpuPassed && _benchmark?.Running != true && !_baselineAttempted && _gameplay?.Requested != Upscaler.Fsr31 && _hxLease == null)
+        {
+            var baselineCamera = PlayerManager.Instance == null ? null : PlayerManager.Instance.cameraPlayer1;
+            if (UpscalingGameCameraSelection.UnsupportedReason(baselineCamera, out _).Length == 0)
+            {
+                if (++_baselineFrames >= 120)
+                {
+                    _baselineAttempted = true;
+                    try
+                    {
+                        _baselineStarted = Time.realtimeSinceStartup;
+                        _baseline = new UpscalingOpaqueBaseline(baselineCamera, new FrameEvidence().RecordBaseline);
+                        _trialReason = "Capturing one vanilla frame before FSR; no camera settings changed.";
+                    }
+                    catch (Exception error) { Logger.LogWarning("Vanilla baseline unavailable: " + error.Message); }
+                }
+            }
+            else _baselineFrames = 0;
+        }
+        if (_baseline != null && !_baseline.Stopped)
+        {
+            try { _baseline.Poll(); }
+            catch (Exception error) { _baseline.Abandon(); Logger.LogWarning(error.Message); }
+            if (!_baseline.Stopped && Time.realtimeSinceStartup - _baselineStarted > 5)
+            { _baseline.Abandon(); Logger.LogWarning("Vanilla baseline did not complete; diagnostic resources retained until exit."); }
+            // Do not change targets while the one-shot baseline is pending.
+            if (!_baseline.Stopped) return;
+            _trialReason = "";
+        }
+        bool benchmarkWasRunning = _benchmark?.Running == true;
+        _benchmark?.Tick();
+        if (benchmarkWasRunning && _benchmark?.Running == false) _trialReason = _benchmark.Status;
         _gameplay?.Tick();
         if (_gameplay != null && _gameplay.Status != _lastGameplayStatus)
         { _lastGameplayStatus = _gameplay.Status; Logger.LogInfo("Gameplay FSR: " + _lastGameplayStatus); }
         if (!_enabled || SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11) return;
+        if (Input.GetKeyDown(KeyCode.F6))
+        {
+            if (_benchmark?.Running == true) { _benchmark.Cancel("F6 pressed"); return; }
+            if (!_gpuPassed || _evidence.Pending || (_baseline != null && !_baseline.Stopped))
+            { _trialReason = "Wait for startup checks and diagnostic readbacks before benchmarking."; return; }
+            var benchmarkCamera = PlayerManager.Instance == null ? null : PlayerManager.Instance.cameraPlayer1;
+            bool ownedPhotomode = _gameplay?.Active == true && PlayerManager.Instance?.currentMaster?.isPhotoMode == true;
+            if (benchmarkCamera == null || (!ownedPhotomode && (UpscalingGameCameraSelection.UnsupportedReason(benchmarkCamera, out var benchmarkRole).Length != 0 || benchmarkRole != UpscalingCameraRole.Photomode)))
+            { _trialReason = "Enter photomode, hold camera still, then F6 starts a 91-second seven-mode comparison."; return; }
+            RestoreHx();
+            try { EnsureGameplay(); _benchmark = new FsrBenchmark(_gameplay!, benchmarkCamera, message => Logger.LogInfo(message)); _trialReason = ""; }
+            catch (Exception error) { _trialReason = error.Message; Logger.LogError(error); }
+            return;
+        }
+        if (_benchmark?.Running == true && (Input.GetKeyDown(KeyCode.F10) || Input.GetKeyDown(KeyCode.F11) || Input.GetKeyDown(KeyCode.F8) || Input.GetKeyDown(KeyCode.F9)))
+            _benchmark.Cancel("manual mode change");
         if (Input.GetKeyDown(KeyCode.F10))
         {
             if (!_gpuPassed) { _trialReason = "FSR requires successful startup GPU batch first."; return; }
             RestoreHx();
             try
             {
-                if (_gameplay == null)
-                {
-                    string path = Path.Combine(Path.GetDirectoryName(Info.Location)!, "ZeepCentraal.Optikist.upscaling");
-                    _gameplay = new Fsr31GameplayRuntime(path, File.ReadAllText(path + ".sha256").Trim());
-                }
+                EnsureGameplay();
                 _gameplay.Requested = _gameplay.Requested == Upscaler.Fsr31 ? Upscaler.Off : Upscaler.Fsr31;
                 _gameplay.Tick(); _trialReason = "";
             }
@@ -61,6 +113,11 @@ public sealed class Plugin : BaseUnityPlugin
         }
         if (Input.GetKeyDown(KeyCode.F11) && _gameplay != null)
             _gameplay.Quality = (UpscalingQuality)(((int)_gameplay.Quality + 1) % 3);
+        if (Input.GetKeyDown(KeyCode.F8) && _gameplay != null)
+        {
+            _gameplay.SpatialReference = !_gameplay.SpatialReference;
+            Logger.LogInfo("Spatial reference requested=" + _gameplay.SpatialReference + ". Same reduced resolution, Hx, colour conversion, post-processing and UI; no FSR reconstruction or jitter. Applies next frame.");
+        }
         bool toggle = Input.GetKeyDown(KeyCode.F9);
         if (toggle && _gameplay != null) { _gameplay.Requested = Upscaler.Off; _gameplay.Tick(); }
         if (_hxLease != null && _hxLease.FailureReason != null)
@@ -99,8 +156,18 @@ public sealed class Plugin : BaseUnityPlugin
         finally { _hxLease = null; _hxCamera = null; }
         Logger.LogInfo($"Hx post-transparency trial OFF: {completed} completed handoffs; original callback restored. Hx render-order/material/AA settings were not modified.");
     }
-    private void OnDisable() { RestoreHx(); _gameplay?.BeginShutdown(); }
-    private void OnDestroy() { RestoreHx(); _gameplay?.BeginShutdown(); }
+    private void EnsureGameplay()
+    {
+        if (_gameplay != null) return;
+        string path = Path.Combine(Path.GetDirectoryName(Info.Location)!, "ZeepCentraal.Optikist.upscaling");
+        _gameplay = new Fsr31GameplayRuntime(path, File.ReadAllText(path + ".sha256").Trim());
+        _gameplay.DiagnosticFramePresented += (session, label) => {
+            if (_benchmark?.Running != true) _evidence.Observe(session, label, _gameplay.LastPresentedFrame);
+        };
+        _evidence.ResetPerformanceWindow = _gameplay.ResetPerformanceWindow;
+    }
+    private void OnDisable() { _benchmark?.Cancel("plugin disabled"); _baseline?.Abandon(); RestoreHx(); _gameplay?.BeginShutdown(); }
+    private void OnDestroy() { _benchmark?.Cancel("plugin destroyed"); _baseline?.Abandon(); RestoreHx(); _gameplay?.BeginShutdown(); }
     private IEnumerator Start()
     {
         if (!Config.Bind("Diagnostic", "Enabled", false,
