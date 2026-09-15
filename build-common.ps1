@@ -3,8 +3,20 @@ function Invoke-ModDotNet {
     $quoted = $Arguments | ForEach-Object { '"' + $_ + '"' }
     $process = Start-Process -FilePath $Executable -ArgumentList $quoted -NoNewWindow -PassThru
     # Compiler servers can outlive the build; only wait for dotnet itself.
+    $null = $process.Handle
     $process.WaitForExit()
     if ($process.ExitCode -ne 0) { throw "dotnet exited with code $($process.ExitCode)." }
+}
+
+function Assert-OptikistPackage {
+    param([string[]]$Files)
+    foreach ($name in @('ZeepCentraal.Optikist.dll', 'ZeepCentraal.Optikist.loading', 'ZeepCentraal.Optikist.occlusion')) {
+        $matches = @($Files | Where-Object { (Split-Path $_ -Leaf) -ceq $name })
+        if ($matches.Count -ne 1 -or !(Test-Path -LiteralPath $matches[0] -PathType Leaf)) {
+            throw "Required package artifact missing or duplicated: $name"
+        }
+        if ((Get-Item -LiteralPath $matches[0]).Length -eq 0) { throw "Empty package artifact: $name" }
+    }
 }
 
 function Install-ModArtifacts {

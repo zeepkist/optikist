@@ -32,6 +32,20 @@ internal static class FastCatalogLoader
         new SemaphoreSlim(FastGameLoadPolicy.MaxSteamRequestsInFlight, FastGameLoadPolicy.MaxSteamRequestsInFlight);
 
     private static bool _forceVanilla;
+    private static LevelManager? _betaCacheOwner;
+
+    // Native update/unsubscribe handlers keep running. Drop our startup snapshots before
+    // those handlers refresh an item, so newly installed files cannot use stale metadata.
+    public static void InvalidateBetaWorkshopItem(LevelManager __instance, ExtendedItem item)
+    {
+        if (__instance != _betaCacheOwner || string.IsNullOrWhiteSpace(item.directory)) return;
+        string folder = new DirectoryInfo(item.directory).FullName;
+        var files = (Dictionary<string, List<FileInfo>>)RequiredField(typeof(LevelManager), "workshopFilesByItemFolder").GetValue(__instance);
+        var levels = (Dictionary<string, LevelScriptableObject>)RequiredField(typeof(LevelManager), "workshopLevelsByPath").GetValue(__instance);
+        if (files.TryGetValue(folder, out List<FileInfo> paths))
+            foreach (FileInfo file in paths) levels.Remove(file.FullName);
+        files.Remove(folder);
+    }
 
     public static async Task LoadWithFallbackAsync(
         LevelManager manager,
@@ -57,6 +71,7 @@ internal static class FastCatalogLoader
                 0,
                 "Fast catalog failed — using vanilla level loading");
             _forceVanilla = true;
+            _betaCacheOwner = null;
             try
             {
                 await manager.LoadAllLevels(callback);
@@ -167,7 +182,7 @@ internal static class FastCatalogLoader
             if (scanned.MetadataAuthors.TryGetValue(item.Id, out string author) && !string.IsNullOrWhiteSpace(author))
                 metadata.Author = author;
             metadataById[item.Id] = metadata;
-            cache.CaptureWorkshop(item.Directory, metadata);
+            if (item.Fingerprint != null) cache.CaptureWorkshop(item.Fingerprint, metadata);
             if (FastGameLoadRuntime.SliceExpired)
             {
                 FastGameLoadRuntime.ObserveMainThreadSlice(reconcileSlice.Elapsed.TotalMilliseconds);
@@ -252,126 +267,26 @@ internal static class FastCatalogLoader
         var collection = (LevelCollectionScriptableObject)AllAdventureLevelsField.GetValue(manager);
         var directory = new DirectoryOrLevel { dirName = Translate("Menu/AdventureLevels", "Adventure Levels") };
         var levels = new Dictionary<string, LevelScriptableObject>(StringComparer.Ordinal);
-        var json = new Dictionary<string, v15LevelJSON>(StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new List<AdventureWork>(8);
         int total = collection.Levels.Count;
-        int next = 0, committed = 0;
         FastGameLoadRuntime.Report(FastLoadProgressEventKind.StageStarted,
             FastLoadStage.Adventure, 0, total, FastLoadLabel.Count("Adventure", 0, total));
-        try
+        for (int index = 0; index < total; index++)
         {
-            while (next < total || pending.Count != 0)
+            token.ThrowIfCancellationRequested();
+            LevelScriptableObject level = collection.Levels[index];
+            if (!levels.ContainsKey(level.UID))
             {
-                token.ThrowIfCancellationRequested();
-                while (next < total && pending.Count < 8)
-                {
-                    var work = new AdventureWork(collection.Levels[next++]);
-                    work.Include = seen.Add(work.Level.UID);
-                    if (work.Include && work.Level.useLevelV15Data)
-                    {
-                        if (work.Level.resourcePathLevel)
-                        {
-                            string path = work.Level.levelResourcePathV16;
-                            const string prefix = "Assets/Resources/";
-                            if (!path.StartsWith(prefix, StringComparison.Ordinal) ||
-                                !path.EndsWith(".txt", StringComparison.Ordinal))
-                                throw new InvalidDataException("Invalid adventure resource path: " + path);
-                            work.Request = Resources.LoadAsync<TextAsset>(
-                                path.Substring(prefix.Length, path.Length - prefix.Length - 4));
-                        }
-                        else
-                        {
-                            work.Text = work.Level.LevelDataV15;
-                            work.Parse = FastGameLoadRuntime.Parsers.RunAsync(() => ParseAdventure(work.Text), token);
-                        }
-                    }
-                    pending.Add(work);
-                    if (FastGameLoadRuntime.SliceExpired) break;
-                }
-
-                foreach (AdventureWork work in pending)
-                {
-                    if (work.Request == null || work.Parse != null || !work.Request.isDone) continue;
-                    TextAsset? asset = work.Request.asset as TextAsset;
-                    if (asset == null) throw new InvalidDataException("Adventure resource was not found.");
-                    work.Text = asset.text;
-                    work.Level.LevelDataV15 = work.Text;
-                    work.Parse = FastGameLoadRuntime.Parsers.RunAsync(() => ParseAdventure(work.Text), token);
-                    if (FastGameLoadRuntime.SliceExpired) break;
-                }
-
-                while (pending.Count != 0)
-                {
-                    AdventureWork work = pending[0];
-                    if (work.Include && work.Level.useLevelV15Data &&
-                        (work.Parse == null || !work.Parse.IsCompleted)) break;
-                    if (work.Include)
-                    {
-                        if (work.Parse != null)
-                        {
-                            AdventureParsed parsed = await work.Parse;
-                            token.ThrowIfCancellationRequested();
-                            json[work.Level.UID] = parsed.Json;
-                            foreach (string error in parsed.Errors) UnityEngine.Debug.Log(error);
-                            if (parsed.Failed)
-                                PlayerManager.Instance.messenger.LogError("JSON Level Parsing Failed! Check player log!", 5f);
-                            else if (parsed.Errors.Count != 0)
-                                PlayerManager.Instance.messenger.Log("Warning: JSON Level Parsed With Errors! Check player log!", 5f);
-                        }
-                        levels.Add(work.Level.UID, work.Level);
-                        directory.contents.Add(new DirectoryOrLevel { isLevel = true, parent = directory, UID = work.Level.UID });
-                    }
-                    pending.RemoveAt(0);
-                    committed++;
-                    FastGameLoadRuntime.Report(FastLoadProgressEventKind.ItemCompleted,
-                        FastLoadStage.Adventure, committed, total, FastLoadLabel.Count("Adventure", committed, total));
-                    if (FastGameLoadRuntime.SliceExpired) break;
-                }
-                if ((next < total || pending.Count != 0) &&
-                    (FastGameLoadRuntime.SliceExpired ||
-                     (pending.Count != 0 && (pending.Count == 8 || next == total))))
-                    await FastGameLoadRuntime.NextFrame();
+                levels.Add(level.UID, level);
+                directory.contents.Add(new DirectoryOrLevel { isLevel = true, parent = directory, UID = level.UID });
             }
-        }
-        finally
-        {
-            // Observe all workers before fallback; abandoned resource requests have no callbacks.
-            foreach (AdventureWork work in pending)
-            {
-                if (work.Parse == null) continue;
-                try { await work.Parse; } catch { }
-            }
+            FastGameLoadRuntime.Report(FastLoadProgressEventKind.ItemCompleted,
+                FastLoadStage.Adventure, index + 1, total, FastLoadLabel.Count("Adventure", index + 1, total));
+            if (FastGameLoadRuntime.SliceExpired) await FastGameLoadRuntime.NextFrame();
         }
         FastGameLoadRuntime.Report(FastLoadProgressEventKind.StageCompleted,
-            FastLoadStage.Adventure, total, total, "Adventure ready");
-        PerformanceRuntime.Logger.LogInfo($"Adventure preparation: {total} levels, {timer.Elapsed.TotalMilliseconds:F0} ms.");
-        return new AdventureCatalog(directory, levels, json);
-    }
-
-    private static AdventureParsed ParseAdventure(string text)
-    {
-        FastLoadJsonResult<v15LevelJSON> parsed = FastLoadJsonResult<v15LevelJSON>.Parse(text);
-        return new AdventureParsed(parsed.Value, parsed.Errors, parsed.Failed);
-    }
-
-    private sealed class AdventureWork
-    {
-        public AdventureWork(LevelScriptableObject level) => Level = level;
-        public readonly LevelScriptableObject Level;
-        public bool Include;
-        public string Text = string.Empty;
-        public ResourceRequest? Request;
-        public Task<AdventureParsed>? Parse;
-    }
-
-    private sealed class AdventureParsed
-    {
-        public AdventureParsed(v15LevelJSON json, List<string> errors, bool failed)
-        { Json = json; Errors = errors; Failed = failed; }
-        public readonly v15LevelJSON Json;
-        public readonly List<string> Errors;
-        public readonly bool Failed;
+            FastLoadStage.Adventure, total, total, string.Empty);
+        PerformanceRuntime.Logger.LogInfo($"Adventure registration: {total} levels, {timer.Elapsed.TotalMilliseconds:F0} ms; payloads deferred to beta.");
+        return new AdventureCatalog(directory, levels);
     }
 
     private static async Task<List<InstalledWorkshopItem>> GetInstalledWorkshopItemsAsync(CancellationToken token)
@@ -388,7 +303,9 @@ internal static class FastCatalogLoader
         {
             token.ThrowIfCancellationRequested();
             ulong id = ids[index].Value;
+            long itemStarted = Stopwatch.GetTimestamp();
             string directory = new Item(ids[index]).Directory;
+            FastGameLoadRuntime.ObserveSynchronousWork("Steam installed directory", itemStarted);
             if (string.IsNullOrWhiteSpace(directory))
                 continue;
 
@@ -419,34 +336,59 @@ internal static class FastCatalogLoader
         CancellationToken token)
     {
         var result = new ScanResult();
-        string[] localFiles = Directory.Exists(localRoot)
-            ? Directory.GetFiles(localRoot, "*.zeeplevel", SearchOption.AllDirectories)
-            : Array.Empty<string>();
-        var workshopFiles = new List<KeyValuePair<InstalledWorkshopItem, string[]>>(workshopItems.Count);
+        long discoveryStarted = Stopwatch.GetTimestamp();
+        long enumerationTicks = 0, workshopAttributeTicks = 0, authorReadTicks = 0;
+        int enumerationRoots = 0, reusedAuthors = 0;
+        FileInfo[] Discover(string directory)
+        {
+            long started = Stopwatch.GetTimestamp();
+            try { return new DirectoryInfo(directory).GetFiles("*.zeeplevel", SearchOption.AllDirectories); }
+            finally { enumerationRoots++; enumerationTicks += Stopwatch.GetTimestamp() - started; }
+        }
+        FileInfo[] localFiles = Directory.Exists(localRoot)
+            ? Discover(localRoot)
+            : Array.Empty<FileInfo>();
+        var observations = new LaunchFileObservations();
+        var workshopFiles = new List<KeyValuePair<InstalledWorkshopItem, FileInfo[]>>(workshopItems.Count);
         int total = localFiles.Length;
         try
         {
             foreach (InstalledWorkshopItem item in workshopItems)
             {
                 token.ThrowIfCancellationRequested();
-                if (cache.TryGetWorkshop(item.Id, item.Directory, out WorkshopMetadata cachedMetadata))
+                WorkshopItemFingerprint workshopFingerprint;
+                long attributesStarted = Stopwatch.GetTimestamp();
+                try { workshopFingerprint = MetadataCache.CreateWorkshopFingerprint(item.Directory); }
+                catch { continue; }
+                finally { workshopAttributeTicks += Stopwatch.GetTimestamp() - attributesStarted; }
+                item.Fingerprint = workshopFingerprint;
+                if (cache.TryGetWorkshop(item.Id, workshopFingerprint, out WorkshopMetadata cachedMetadata))
                     item.CachedMetadata = cachedMetadata;
-                string[] files;
+                FileInfo[] files;
                 try
                 {
-                    files = Directory.GetFiles(item.Directory, "*.zeeplevel", SearchOption.AllDirectories);
+                    files = Discover(item.Directory);
                 }
                 catch (Exception)
                 {
-                    files = Array.Empty<string>();
+                    files = Array.Empty<FileInfo>();
                 }
-                workshopFiles.Add(new KeyValuePair<InstalledWorkshopItem, string[]>(item, files));
+                workshopFiles.Add(new KeyValuePair<InstalledWorkshopItem, FileInfo[]>(item, files));
                 total += files.Length;
 
+                // Cached Author already includes metadata.json's override. Its fingerprint was
+                // validated above; post-menu refresh preserves this effective author as well.
+                if (item.CachedMetadata != null)
+                {
+                    result.MetadataAuthors[item.Id] = item.CachedMetadata.Author;
+                    reusedAuthors++;
+                    continue;
+                }
+                long authorStarted = Stopwatch.GetTimestamp();
                 try
                 {
                     string metadataPath = Path.Combine(item.Directory, "metadata.json");
-                    if (File.Exists(metadataPath))
+                    if (workshopFingerprint.MetadataExists)
                     {
                         WorkshopMetadataFile? itemMetadata = JsonConvert.DeserializeObject<WorkshopMetadataFile>(
                             File.ReadAllText(metadataPath));
@@ -459,6 +401,7 @@ internal static class FastCatalogLoader
                 {
                     // Workshop author is optional. Steam owner remains available.
                 }
+                finally { authorReadTicks += Stopwatch.GetTimestamp() - authorStarted; }
             }
         }
         finally
@@ -467,57 +410,109 @@ internal static class FastCatalogLoader
         }
 
         Volatile.Write(ref state.Total, total);
-        int sequence = 0;
-        foreach (string path in localFiles)
+        var jobs = new List<MetadataJob>(total);
+        foreach (FileInfo file in localFiles) jobs.Add(new MetadataJob(file, 0, localRoot, jobs.Count));
+        foreach (var pair in workshopFiles)
+            foreach (FileInfo file in pair.Value) jobs.Add(new MetadataJob(file, pair.Key.Id, pair.Key.Directory, jobs.Count));
+        long discoveryTicks = Stopwatch.GetTimestamp() - discoveryStarted;
+        long readTicks = 0, fingerprintTicks = 0, parseTicks = 0, writeTicks = 0, streamingTicks = 0;
+        MetadataJob Read(MetadataJob job)
         {
-            int ordinal = sequence++;
-            FastGameLoadRuntime.Parsers.Run(
-                () => ParseOne(path, 0, localRoot, ordinal, cache, state, result, token), token);
+            token.ThrowIfCancellationRequested();
+            long started = Stopwatch.GetTimestamp();
+            try { if (job.Fingerprint == null || job.Retry) job.Fingerprint = observations.Observe(job.File, job.Retry); }
+            catch { job.Fingerprint = null; }
+            started = Stopwatch.GetTimestamp();
+            job.Input = LevelMetadataParser.ReadInput(job.File, job.Fallback);
+            readTicks += Stopwatch.GetTimestamp() - started - job.Input.StreamingTicks;
+            streamingTicks += job.Input.StreamingTicks;
+            return job;
         }
-        foreach (KeyValuePair<InstalledWorkshopItem, string[]> pair in workshopFiles)
+        MetadataJob Parse(MetadataJob job)
         {
-            foreach (string path in pair.Value)
+            token.ThrowIfCancellationRequested();
+            if (!job.Cached)
             {
-                int ordinal = sequence++;
-                FastGameLoadRuntime.Parsers.Run(
-                    () => ParseOne(path, pair.Key.Id, pair.Key.Directory, ordinal, cache, state, result, token), token);
+                long started = Stopwatch.GetTimestamp();
+                job.Valid = LevelMetadataParser.ParseInput(job.Input!, out job.Metadata);
+                job.Fallback = !job.Valid && job.Input!.Index;
+                job.WriteIndex = job.Valid && !job.Input!.Index && !job.Input.Legacy;
+                job.Input = null;
+                Interlocked.Add(ref parseTicks, Stopwatch.GetTimestamp() - started);
+            }
+            if (!job.Fallback) Interlocked.Increment(ref state.Completed);
+            return job;
+        }
+        int workers = FastGameLoadPolicy.ParserWorkerCount(Environment.ProcessorCount);
+        IEnumerable<MetadataJob> Misses()
+        {
+            foreach (MetadataJob job in jobs)
+            {
+                token.ThrowIfCancellationRequested();
+                try { job.Fingerprint = observations.Observe(job.File); } catch { job.Fingerprint = null; }
+                long started = Stopwatch.GetTimestamp();
+                job.Cached = job.Fingerprint != null && cache.TryGet(job.Path, job.Fingerprint, out job.Metadata);
+                fingerprintTicks += Stopwatch.GetTimestamp() - started;
+                if (job.Cached) { state.CacheHits++; Interlocked.Increment(ref state.Completed); }
+                else { state.CacheMisses++; yield return job; }
             }
         }
+        BoundedReadParsePipeline.Run(Misses(), Read, Parse, workers, token);
+        var fallback = jobs.Where(job => job.Fallback).ToList();
+        if (fallback.Count != 0) BoundedReadParsePipeline.Run(fallback, Read, Parse, workers, token);
+        int unstable = 0;
+        foreach (MetadataJob job in jobs)
+        {
+            token.ThrowIfCancellationRequested();
+            if ((!job.Cached && !job.Valid) || job.Metadata.LoadingFailed || string.IsNullOrWhiteSpace(job.Metadata.UID)) continue;
+            if (!job.Cached)
+            {
+                bool Stable()
+                {
+                    try { return job.Fingerprint != null && job.Fingerprint.Equals(observations.Observe(job.File, true)); }
+                    catch { return false; }
+                }
+                if (!Stable())
+                {
+                    job.Retry = true; job.Fallback = true;
+                    BoundedReadParsePipeline.Run(new[] { job }, Read, Parse, workers, token);
+                    if (!job.Valid || !Stable()) { unstable++; continue; }
+                }
+                long started = Stopwatch.GetTimestamp();
+                if (job.WriteIndex) LevelMetadataParser.WriteReplacementIndex(job.File, job.Metadata);
+                writeTicks += Stopwatch.GetTimestamp() - started;
+                started = Stopwatch.GetTimestamp();
+                // Index replacement changes this generation's observation, never reuse its old state.
+                LevelFileFingerprint written = observations.Observe(job.File, true);
+                if (written.LevelLength != job.Fingerprint!.LevelLength ||
+                    written.LevelWriteTimeUtcTicks != job.Fingerprint.LevelWriteTimeUtcTicks)
+                { unstable++; continue; }
+                cache.Capture(job.Path, written, job.Metadata);
+                fingerprintTicks += Stopwatch.GetTimestamp() - started;
+            }
+            result.Levels.Add(new ParsedLevel(job.Sequence, job.Path, job.Root, job.WorkshopId, job.Metadata));
+        }
+        double ms = 1000d / Stopwatch.Frequency;
+        PerformanceRuntime.Logger.LogInfo($"Catalog work: discovery={discoveryTicks * ms:F0} ms; reads={readTicks * ms:F0} ms; fingerprints={fingerprintTicks * ms:F0} ms; parsing CPU={parseTicks * ms:F0} ms; oversized streaming read/parse={streamingTicks * ms:F0} ms; index writes={writeTicks * ms:F0} ms; workers={workers}. Timings overlap.");
+        PerformanceRuntime.Logger.LogInfo($"Catalog observations: attributes={observations.AttributeTicks * ms:F0} ms; level observations={observations.LevelObservations}; index refreshes={observations.IndexObservations}; queued misses={state.CacheMisses}; unstable omitted={unstable}. Enumeration attribute reuse depends on Mono; observation counts are not OS syscall counts.");
+        PerformanceRuntime.Logger.LogInfo($"Discovery breakdown: enumeration={enumerationTicks * ms:F0} ms ({enumerationRoots} roots); Workshop attributes={workshopAttributeTicks * ms:F0} ms; author read/parse={authorReadTicks * ms:F0} ms; cached authors reused={reusedAuthors}. Included in discovery total.");
         return result;
     }
 
-    private static void ParseOne(
-        string path,
-        ulong workshopId,
-        string root,
-        int sequence,
-        MetadataCache cache,
-        ScanState state,
-        ScanResult result,
-        CancellationToken token)
+    private sealed class MetadataJob
     {
-        token.ThrowIfCancellationRequested();
-        var file = new FileInfo(path);
-        var readableFile = new FileInfo(ZeepkistFolders.ConvertToLongPath(file.FullName));
-        bool cacheHit = cache.TryGet(readableFile, out RawLevelMetadata metadata);
-        if (cacheHit)
-        {
-            Interlocked.Increment(ref state.CacheHits);
-        }
-        else
-        {
-            Interlocked.Increment(ref state.CacheMisses);
-            if (!LevelMetadataParser.TryRead(readableFile, true, out metadata))
-            {
-                Interlocked.Increment(ref state.Completed);
-                return;
-            }
-            cache.Capture(readableFile, metadata);
-        }
-
-        if (!metadata.LoadingFailed && !string.IsNullOrWhiteSpace(metadata.UID))
-            result.Levels.Add(new ParsedLevel(sequence, file.FullName, root, workshopId, metadata));
-        Interlocked.Increment(ref state.Completed);
+        public MetadataJob(FileInfo file, ulong workshopId, string root, int sequence)
+        { File = file; Path = MetadataCache.NormalizePath(file.FullName); WorkshopId = workshopId; Root = root; Sequence = sequence; }
+        public readonly FileInfo File;
+        public readonly string Path;
+        public LevelFileFingerprint? Fingerprint;
+        public bool Retry;
+        public readonly ulong WorkshopId;
+        public readonly string Root;
+        public readonly int Sequence;
+        public RawLevelMetadata Metadata = new RawLevelMetadata();
+        public LevelMetadataParser.Input? Input;
+        public bool Cached, Valid, Fallback, WriteIndex;
     }
 
     private static string _steamWaitLabel = "Waiting for Steam";
@@ -774,6 +769,8 @@ internal static class FastCatalogLoader
         var createdLevels = new List<LevelScriptableObject>();
         var workshopAssociations = new List<WorkshopAssociation>();
         var pendingWorkshopUids = new HashSet<string>(StringComparer.Ordinal);
+        var betaFiles = new Dictionary<string, List<FileInfo>>();
+        var betaLevels = new Dictionary<string, LevelScriptableObject>();
         bool committed = false;
 
         try
@@ -835,9 +832,19 @@ internal static class FastCatalogLoader
                     continue;
 
                 var file = new FileInfo(parsed.Path);
+                long createStarted = Stopwatch.GetTimestamp();
                 LevelScriptableObject level = LoadingRuntime.CreateLevel(file, parsed.Metadata);
+                FastGameLoadRuntime.ObserveSynchronousWork("Level ScriptableObject", createStarted);
                 createdLevels.Add(level);
                 level.WorkshopID = parsed.WorkshopId;
+                if (parsed.WorkshopId != 0)
+                {
+                    string folder = new DirectoryInfo(parsed.Root).FullName;
+                    if (!betaFiles.TryGetValue(folder, out List<FileInfo> files))
+                        betaFiles.Add(folder, files = new List<FileInfo>());
+                    files.Add(file);
+                    betaLevels[file.FullName] = level;
+                }
                 DirectoryOrLevel parent = parsed.WorkshopId == 0
                     ? GetOrCreatePath(local, localRoot, ParentDirectory(file, localRoot), 0, localDirectories)
                     : GetOrCreatePath(
@@ -913,7 +920,8 @@ internal static class FastCatalogLoader
                 string.Empty);
 
             slice.Restart();
-            SortDirectoryContents(local);
+            await Task.Run(() => SortDirectoryContents(local), token);
+            token.ThrowIfCancellationRequested();
             FastGameLoadRuntime.Report(
                 FastLoadProgressEventKind.ItemCompleted,
                 FastLoadStage.CatalogRegistration,
@@ -926,9 +934,10 @@ internal static class FastCatalogLoader
                 await FastGameLoadRuntime.NextFrame();
                 slice.Restart();
             }
-            workshop.contents = workshop.contents
+            workshop.contents = await Task.Run(() => workshop.contents
                 .OrderBy(entry => metadataById[entry.workshopID].Name)
-                .ToList();
+                .ToList(), token);
+            token.ThrowIfCancellationRequested();
             FastGameLoadRuntime.Report(
                 FastLoadProgressEventKind.ItemCompleted,
                 FastLoadStage.CatalogRegistration,
@@ -941,9 +950,10 @@ internal static class FastCatalogLoader
                 await FastGameLoadRuntime.NextFrame();
                 slice.Restart();
             }
-            authors.contents = authors.contents
+            authors.contents = await Task.Run(() => authors.contents
                 .OrderBy(entry => metadataById[entry.workshopID].AuthorSteamName)
-                .ToList();
+                .ToList(), token);
+            token.ThrowIfCancellationRequested();
             FastGameLoadRuntime.Report(
                 FastLoadProgressEventKind.ItemCompleted,
                 FastLoadStage.CatalogRegistration,
@@ -961,9 +971,12 @@ internal static class FastCatalogLoader
             GlobalWorkshopDirectoryField.SetValue(manager,
                 workshopItems.Count == 0 ? null : new DirectoryInfo(workshopItems[0].Directory).Parent);
             WorkshopInfoField.SetValue(WorkshopManager.Instance, workshopInfo);
-            manager.dictionaryOfAdventureJSONS.Clear();
-            foreach (KeyValuePair<string, v15LevelJSON> pair in adventureCatalog.Json)
-                manager.dictionaryOfAdventureJSONS.Add(pair.Key, pair.Value);
+            var betaAdventureUids = (HashSet<string>)RequiredField(typeof(LevelManager), "adventureLevelUIDs").GetValue(manager);
+            betaAdventureUids.Clear();
+            betaAdventureUids.UnionWith(adventureCatalog.Levels.Keys);
+            RequiredField(typeof(LevelManager), "workshopFilesByItemFolder").SetValue(manager, betaFiles);
+            RequiredField(typeof(LevelManager), "workshopLevelsByPath").SetValue(manager, betaLevels);
+            _betaCacheOwner = manager;
             manager.mostRecentGottenItems.Clear();
             manager.mostRecentGottenItems.AddRange(extendedItems);
             manager.missingItems.Clear();
@@ -1253,23 +1266,21 @@ internal static class FastCatalogLoader
         public ulong Id { get; }
         public string Directory { get; }
         public WorkshopMetadata? CachedMetadata { get; set; }
+        public WorkshopItemFingerprint? Fingerprint { get; set; }
     }
 
     private sealed class AdventureCatalog
     {
         public AdventureCatalog(
             DirectoryOrLevel directory,
-            Dictionary<string, LevelScriptableObject> levels,
-            Dictionary<string, v15LevelJSON> json)
+            Dictionary<string, LevelScriptableObject> levels)
         {
             Directory = directory;
             Levels = levels;
-            Json = json;
         }
 
         public DirectoryOrLevel Directory { get; }
         public Dictionary<string, LevelScriptableObject> Levels { get; }
-        public Dictionary<string, v15LevelJSON> Json { get; }
     }
 
     private readonly struct WorkshopAssociation

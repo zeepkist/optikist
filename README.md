@@ -19,19 +19,45 @@ construction. Settings-panel failures are logged without blocking runtime patche
 
 ## Default optimizations
 
+This checkout targets v18_1 beta only. The main project and build.ps1 accept
+`BetaGameAssembliesPath`, defaulting to `X:\Unity Asset Ripper\v18_1\Zeepkist\AuxiliaryFiles\GameAssemblies`.
+Game references are never packaged. Native beta interpolation uses structs, so the retained pooling
+preference is a no-op here. Production and Raykist remain separate.
+
+Fast startup publishes beta Workshop lookups from the existing discovery pass and invalidates those
+entries on native item refresh/removal. Optikist's stronger fingerprints remain authoritative for its
+catalog path; native metadata cache files remain untouched. Native backup pruning keeps its settings.
+Cold/warm timings, first adventure-load cost, peak memory, and responsiveness require live beta profiling.
+
 - Fast game load replaces coarse boot and catalog work with async boot-scene activation, accurate
-  staged progress, 4 ms main-thread slices, one bounded sequential disk/parser worker, and
+  staged progress, a shared 50 ms main-thread scheduling budget, bounded disk/parser workers, and
   transactional catalog commit. It covers folder migration, progression, replay conversion, cosmetics,
   adventure levels, local levels, Workshop metadata, sorting, cache persistence, and launcher cars.
 - Boot scene loading uses High priority and overlaps audio readiness; activation waits for audio and
-  Steam initialization. Previous loading priority restores after the transition. Adventure resources
-  load asynchronously with eight items in flight; full JSON parsing shares at most two workers with
-  catalog scanning. Progression, replay preparation, and catalog work overlap, while Unity work shares
-  one 4 ms frame budget. Progress tracks concurrent work independently; loading labels remain one line
+  Steam initialization and ordered beta preload objects, with frame barriers for required Start callbacks.
+  Previous loading priority restores after the transition. Adventure metadata and UIDs register at startup;
+  beta loads JSON on first use, without eager resource requests or prewarming.
+  Progression, replay preparation, backup pruning, and catalog work overlap, while Unity work shares
+  one 50 ms frame budget. Indivisible native calls can exceed it. Progress tracks concurrent work independently; loading labels remain one line
   and at most 26 Unicode text elements including compact counters. Menu entry does not wait for the
   progress animation to catch up. Loading-screen animation can be less smooth at High priority.
-- Persistent schema-v2 local and Workshop metadata cache, invalidated by level/index/Workshop
-  fingerprints and game assembly MVID. Schema-v1 level entries migrate after next successful load.
+- Persistent schema-v2 metadata cache: game assembly changes invalidate parsed level entries only.
+  Workshop records survive beta updates, subject to subscription and filesystem fingerprints.
+  Schema-v1 level entries migrate after next successful load; reset reasons are logged.
+- One sequential reader feeds a bounded two-item queue and at most two parser workers. Results
+  commit in discovery order. Levels larger than 8 MiB use streaming read/parse on the reader to
+  avoid retaining multiple huge JSON strings. Diagnostics separate discovery, reads, fingerprints,
+  parser CPU, oversized streaming work, and index writes; overlapping timings are not additive.
+- Warm hits bypass parser workers. Discovery retains FileInfo attributes and observes each shared
+  index once per scan directory; refreshes after writes and mutation checks are explicit. Attribute
+  timings include runtime fallback reads; observation counts are not operating-system syscall counts.
+- Native IntroScene2 now loads concurrently with the UI bundle. Pending UI never gates activation;
+  IntroScene3 routing is decided once, with native presentation retained when UI is unavailable.
+  Launch diagnostics distinguish pre-Awake unattributed time, module setup, UI work, scene readiness,
+  prerequisites, handoff, and first destination Update. Frame-budget spans are elapsed time, not CPU.
+- Normal packaging requires the DLL, `ZeepCentraal.Optikist.loading`, and
+  `ZeepCentraal.Optikist.occlusion`. Missing artifacts fail packaging; damaged installations retain
+  runtime fallback. Loading assets rebuild from the beta export with Unity 2021.3.10f1.
 - Workshop detail requests use batches of at most 50 with no more than two requests in flight and a
   15-second soft timeout. Valid cached metadata remains usable when Steam is slow or offline.
 - v14/v15 block loading batched to an internal 50 ms main-thread budget.

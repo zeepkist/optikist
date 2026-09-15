@@ -5,6 +5,7 @@
     <RootNamespace>ZeepCentraal.Optikist</RootNamespace>
     <Version>1.6.0</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <BetaGameAssembliesPath Condition="'$(BetaGameAssembliesPath)' == ''">X:\Unity Asset Ripper\v18_1\Zeepkist\AuxiliaryFiles\GameAssemblies</BetaGameAssembliesPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,7 +16,18 @@
     <PackageReference Include="HarmonyX" Version="2.7.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" PrivateAssets="all" />
-    <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" PrivateAssets="all" />
+    <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" PrivateAssets="all" GeneratePathProperty="true" ExcludeAssets="compile" />
     <PackageReference Include="ZeepSDK" Version="2.6.1" PrivateAssets="all" />
   </ItemGroup>
+  <Target Name="ReferenceBetaGame" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(BetaGameAssembliesPath)/Zeepkist.dll')" Text="Set BetaGameAssembliesPath to the v18_1 GameAssemblies directory." />
+    <ItemGroup>
+      <BetaLibrary Include="$(BetaGameAssembliesPath)/*.dll"
+        Exclude="$(BetaGameAssembliesPath)/Newtonsoft.Json.dll;$(BetaGameAssembliesPath)/System.IO.Compression.dll;$(BetaGameAssembliesPath)/System.Net.Http.dll" />
+      <Reference Include="@(BetaLibrary)">
+        <HintPath>%(Identity)</HintPath>
+        <Private>false</Private>
+      </Reference>
+    </ItemGroup>
+  </Target>
 </Project>

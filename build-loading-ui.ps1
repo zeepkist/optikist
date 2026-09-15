@@ -15,14 +15,18 @@ $essential = Join-Path $project 'Library\PackageCache\com.unity.textmeshpro@3.0.
 if (!(Test-Path -LiteralPath $essential)) {
     $resolve = Start-Process -FilePath $UnityPath -ArgumentList @('-batchmode', '-nographics', '-quit',
         '-projectPath', "`"$project`"", '-logFile', "`"$(Join-Path $output 'unity-resolve.log')`"") -PassThru
+    $null = $resolve.Handle
     $resolve.WaitForExit()
     if ($resolve.ExitCode -ne 0 -or !(Test-Path -LiteralPath $essential)) { throw 'TMP package resolution failed.' }
 }
+if (!(Test-Path (Join-Path $project 'Assets\TextMesh Pro\Resources\TMP Settings.asset'))) {
 $extracted = Join-Path $output ('tmp-essentials-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $extracted | Out-Null
-$unpack = Start-Process -FilePath "$env:SystemRoot\System32\tar.exe" -ArgumentList @('-xf', "`"$essential`"", '-C', "`"$extracted`"") -PassThru -NoNewWindow
-$unpack.WaitForExit()
-if ($unpack.ExitCode -ne 0) { throw "TMP essential resources extraction failed: $($unpack.ExitCode)." }
+$extractProcess = Start-Process -FilePath "$env:SystemRoot\System32\tar.exe" -ArgumentList @(
+    '-xf', "`"$essential`"", '-C', "`"$extracted`"") -NoNewWindow -PassThru
+$null = $extractProcess.Handle
+$extractProcess.WaitForExit()
+if ($extractProcess.ExitCode -ne 0) { throw "TMP essential resources extraction failed: $($extractProcess.ExitCode)." }
 foreach ($entry in Get-ChildItem -LiteralPath $extracted -Directory) {
     $pathname = Join-Path $entry.FullName 'pathname'
     $asset = Join-Path $entry.FullName 'asset'
@@ -37,11 +41,13 @@ foreach ($entry in Get-ChildItem -LiteralPath $extracted -Directory) {
 }
 # Only this invocation's generated extraction directory is removed; imported resources remain.
 Remove-Item -LiteralPath $extracted -Recurse -Force
+}
 $process = Start-Process -FilePath $UnityPath -ArgumentList @(
     '-batchmode', $graphics, '-quit', '-projectPath', "`"$project`"",
     '-executeMethod', 'LoadingAssetBuilder.Build', '-loadingSource', "`"$SourceAssets`"",
     '-loadingOutput', "`"$output`"", '-logFile', "`"$log`""
 ) -PassThru
+$null = $process.Handle
 $process.WaitForExit()
 if ($process.ExitCode -ne 0 -or !(Select-String -Path $log -SimpleMatch 'Loading AssetBundle validated:')) {
     Get-Content $log -Tail 100

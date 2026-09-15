@@ -15,6 +15,7 @@ public enum FastLoadStage
     Cosmetics,
     Adventure,
     Steam,
+    Backups,
 }
 
 public enum FastLoadProgressEventKind
@@ -51,7 +52,7 @@ public readonly struct FastLoadProgressEvent
 
 public sealed class FastLoadProgressTracker
 {
-    private readonly float[] _fractions = new float[10];
+    private readonly float[] _fractions = new float[11];
     private float _target;
     private float _displayed;
 
@@ -112,7 +113,8 @@ public sealed class FastLoadProgressTracker
         switch (stage)
         {
             case FastLoadStage.Discovery: start = 0f; end = 0.05f; break;
-            case FastLoadStage.StartupData: start = 0f; end = 0.01f; break;
+            case FastLoadStage.StartupData: start = 0f; end = 0.005f; break;
+            case FastLoadStage.Backups: start = 0f; end = 0.005f; break;
             case FastLoadStage.Progression: start = 0f; end = 0.02f; break;
             case FastLoadStage.Replays: start = 0f; end = 0.02f; break;
             case FastLoadStage.Cosmetics: start = 0f; end = 0.04f; break;

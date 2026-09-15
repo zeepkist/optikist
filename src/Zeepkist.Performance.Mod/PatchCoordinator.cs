@@ -16,6 +16,8 @@ internal static class PatchCoordinator
     public static void Apply(Harmony harmony, ManualLogSource logger)
     {
         PatchFastGameLoadModule(harmony, logger);
+        Patch(harmony, logger, "menu readiness timing", typeof(MainMenuUI), "Start", Type.EmptyTypes,
+            postfix: Method(typeof(LaunchDiagnostics), nameof(LaunchDiagnostics.MenuStarted)));
 
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);
         Patch(harmony, logger, "legacy CSV parser", gameExtensions, "FastCSVSplit",
@@ -31,12 +33,7 @@ internal static class PatchCoordinator
         Patch(harmony, logger, "v15 load budget", typeof(GeneralLevelLoader), nameof(GeneralLevelLoader.DoLoad_v15),
             Type.EmptyTypes, transpiler: Method(typeof(LoadingPatches), nameof(LoadingPatches.LevelBudgetTranspiler)));
 
-        Patch(harmony, logger, "ghost interpolation pool", typeof(NetworkedZeepkistGhost), nameof(NetworkedZeepkistGhost.AddInterpolatedState),
-            null, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.AddInterpolatedStatePrefix)));
-        Patch(harmony, logger, "ghost interpolation recycle", typeof(NetworkedZeepkistGhost), "Update",
-            Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.GhostUpdatePrefix)), postfix: Method(typeof(GhostPatches), nameof(GhostPatches.GhostUpdatePostfix)));
-        Patch(harmony, logger, "ghost interpolation reset", typeof(NetworkedZeepkistGhost), nameof(NetworkedZeepkistGhost.Reset),
-            new[] { typeof(Vector3), typeof(Quaternion) }, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.GhostResetPrefix)));
+        logger.LogInfo("Beta uses value-type tracked positions; native interpolation retained.");
         PatchFadeModule(harmony, logger);
         Patch(harmony, logger, "remote particle initialization", typeof(GeneralParticles), "Awake",
             Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.ParticleAwakePrefix)));
@@ -99,6 +96,7 @@ internal static class PatchCoordinator
 
     private static void PatchFastGameLoadModule(Harmony harmony, ManualLogSource logger)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch fast game load");
         MethodInfo? gameLoader = AccessTools.Method(typeof(GameLoader), "BeginLoading", Type.EmptyTypes);
         MethodInfo? catalog = AccessTools.Method(
             typeof(LevelManager), nameof(LevelManager.LoadAllLevels), new[] { typeof(UnityAction<float, string>) });
@@ -113,7 +111,7 @@ internal static class PatchCoordinator
         {
             "LevelDictionary", "OverviewDirectory", "AdventureDirectory", "LocalDirectory",
             "WorkshopDirectory", "WorkshopAuthorDirectory", "AuthorDirectories", "globalWorkshopDir",
-            "AllAdventureLevels",
+            "AllAdventureLevels", "adventureLevelUIDs", "workshopFilesByItemFolder", "workshopLevelsByPath",
         };
         string[] cosmeticFields =
         {
@@ -121,7 +119,12 @@ internal static class PatchCoordinator
             "display_glasses_index", "display_wheel_index", "display_paraglider_index",
             "display_horn_index",
         };
-        bool valid = gameLoader != null && gameLoader.ReturnType == typeof(void) &&
+        bool valid = AccessTools.Field(typeof(LoadIntroScene2), "preloadObjects")?.FieldType == typeof(GameObject[]) &&
+                     AccessTools.Method(typeof(LevelManager), "GetOrLoadAdventureLevel", new[] { typeof(string) })?.ReturnType == typeof(v15LevelJSON) &&
+                     AccessTools.Method(typeof(BackupPruner), "RunBackupPrune", new[] { typeof(Action<long>) })?.ReturnType == typeof(Task) &&
+                     AccessTools.Method(typeof(IntroSceneLauncher), "Launch", Type.EmptyTypes)?.ReturnType == typeof(void) &&
+                     AccessTools.Method(typeof(LevelManager), "RemoveWorkshopItem", new[] { typeof(ExtendedItem) })?.ReturnType == typeof(void) &&
+                     gameLoader != null && gameLoader.ReturnType == typeof(void) &&
                      AccessTools.Method(typeof(GameLoader), "OnLevelLoadingProgress",
                          new[] { typeof(float), typeof(string) }) is MethodInfo progressMethod &&
                      progressMethod.ReturnType == typeof(void) &&
@@ -164,6 +167,8 @@ internal static class PatchCoordinator
                 typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.GameLoaderPrefix))));
             harmony.Patch(catalog!, prefix: new HarmonyMethod(Method(
                 typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.LevelCatalogPrefix))));
+            harmony.Patch(AccessTools.Method(typeof(LevelManager), "RemoveWorkshopItem", new[] { typeof(ExtendedItem) }),
+                prefix: new HarmonyMethod(Method(typeof(FastCatalogLoader), nameof(FastCatalogLoader.InvalidateBetaWorkshopItem))));
             harmony.Patch(intro!, prefix: new HarmonyMethod(Method(
                 typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.IntroSceneUpdatePrefix))));
             harmony.Patch(folders!, prefix: new HarmonyMethod(Method(
@@ -195,6 +200,7 @@ internal static class PatchCoordinator
 
     private static void PatchDynamicOcclusionModule(Harmony harmony, ManualLogSource logger)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch dynamic occlusion");
         MethodInfo? endStart = AccessTools.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
         if (endStart == null || endStart.ReturnType != typeof(void))
         {
@@ -220,6 +226,7 @@ internal static class PatchCoordinator
 
     private static void PatchStaticMeshCombinerModule(Harmony harmony, ManualLogSource logger)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch mesh combining");
         MethodInfo? endStart = AccessTools.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
         MethodInfo? register = AccessTools.Method(typeof(BlockProperties), nameof(BlockProperties.RegisterYannicBatching), Type.EmptyTypes);
         MethodInfo? combine = AccessTools.Method(
@@ -257,6 +264,7 @@ internal static class PatchCoordinator
 
     private static void PatchFadeModule(Harmony harmony, ManualLogSource logger)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch fade cache");
         var installed = new System.Collections.Generic.List<(MethodInfo Target, MethodInfo Patch)>();
         try
         {
@@ -307,6 +315,7 @@ internal static class PatchCoordinator
         MethodInfo? postfix = null,
         MethodInfo? transpiler = null)
     {
+        using var timing = LaunchDiagnostics.Measure("Patch " + module);
         try
         {
             MethodInfo? original = arguments == null

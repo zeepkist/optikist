@@ -25,17 +25,20 @@ internal static class BootSceneLoadRuntime
         if (state.UseVanilla)
             return true;
         if (state.StartupStarted) return false;
-        if (state.Operation == null && !state.UiPreflightComplete)
+        bool nextIsIntro3 = loader.gameObject.scene.name == "IntroScene2" && loader.sceneName == "IntroScene3";
+        if (nextIsIntro3 && !state.Route.Decided)
         {
-            SetText(loader, "Preparing loading UI");
-            int preparation = ConsolidatedLoadingView.Prepare();
-            if (preparation == 0) return false;
-            state.UiPreflightComplete = true;
-            state.UiReadyFrame = Time.frameCount;
-            return false;
+            ConsolidatedLoadingView.Prepare();
+            // Required preload frames also advance bundle/prefab preparation. Choose only
+            // at the handoff boundary; never add a frame solely to wait for the UI.
+            bool preloadsReady = PrepareBetaObjects(loader, state);
+            if (!state.Route.TryDecide(preloadsReady, ConsolidatedLoadingView.Ready)) return false;
+            LaunchDiagnostics.Mark(state.Route.Consolidated
+                ? "Boot route: consolidated after preloads" : "Boot route: native, UI unavailable after preloads");
+            if (!state.Route.Consolidated)
+                ConsolidatedLoadingView.AbandonForLaunch();
         }
-        if (state.Operation == null && Time.frameCount == state.UiReadyFrame) return false;
-        if (ConsolidatedLoadingView.Ready && loader.gameObject.scene.name == "IntroScene2" && loader.sceneName == "IntroScene3")
+        if (nextIsIntro3 && state.Route.Consolidated)
         {
             state.StartupStarted = true;
             FastGameLoadRuntime.BeginInBootstrap(loader);
@@ -44,8 +47,6 @@ internal static class BootSceneLoadRuntime
         if (state.Operation == null)
         {
             SetText(loader, "Preparing scene");
-            // Give the existing vanilla loading text a frame before native loading work.
-            if (Time.frameCount == state.CreatedFrame) return false;
             state.PreviousPriority = Application.backgroundLoadingPriority;
             Application.backgroundLoadingPriority = ThreadPriority.High;
             state.SceneStartedAt = Time.realtimeSinceStartup;
@@ -58,6 +59,7 @@ internal static class BootSceneLoadRuntime
                 if (state.Operation == null)
                     throw new InvalidOperationException("Scene load returned no operation.");
                 state.Operation.allowSceneActivation = false;
+                LaunchDiagnostics.Mark("Scene request " + loader.sceneName);
             }
             catch (Exception exception)
             {
@@ -70,6 +72,13 @@ internal static class BootSceneLoadRuntime
             }
         }
 
+        // UI work is independent; never hold scene loading/activation for its completion.
+        if (!nextIsIntro3) ConsolidatedLoadingView.Prepare();
+        if (!state.SceneReadyObserved && state.Operation.progress >= .9f)
+        {
+            state.SceneReadyObserved = true;
+            LaunchDiagnostics.Mark("Scene 90% " + loader.sceneName);
+        }
         if (!state.SteamStarted)
         {
             if (loader.listenerToLoad != null)
@@ -100,6 +109,7 @@ internal static class BootSceneLoadRuntime
             state.SteamStarted = true;
         }
 
+        if (!PrepareBetaObjects(loader, state)) return false;
         if (state.Operation.progress < 0.9f)
         {
             ConsolidatedLoadingView.Show(.25f * Mathf.Clamp01(state.Operation.progress / .9f),
@@ -109,6 +119,7 @@ internal static class BootSceneLoadRuntime
         }
         if (!state.ActivationRequested)
         {
+            LaunchDiagnostics.Mark("Activation requested " + loader.sceneName);
             PerformanceRuntime.Logger.LogInfo(
                 $"Boot {loader.sceneName} ready: {(Time.realtimeSinceStartup - state.SceneStartedAt) * 1000f:F0} ms.");
             SetText(loader, loader.sceneName == "IntroScene2" ? "Activating managers" : "Activating scene");
@@ -123,6 +134,31 @@ internal static class BootSceneLoadRuntime
             States.Remove(id);
         }
         return false;
+    }
+
+    private static bool PrepareBetaObjects(LoadIntroScene2 loader, State state)
+    {
+        // A frame barrier lets Start run on the object activated in the preceding Update.
+        GameObject[] objects = loader.preloadObjects;
+        int count = objects == null ? 0 : objects.Length;
+        while (state.Preloads.TryNext(Time.frameCount, count, out int index))
+        {
+            GameObject target = objects![index];
+            if (target == null || target.activeSelf) continue;
+            SetText(loader, FastLoadLabel.Count("Preload", index + 1, count));
+            float started = Time.realtimeSinceStartup;
+            target.SetActive(true);
+            state.Preloads.Activated(Time.frameCount);
+            PerformanceRuntime.Logger.LogInfo($"Preload {target.name}: {(Time.realtimeSinceStartup - started) * 1000f:F0} ms.");
+            return false;
+        }
+        bool ready = state.Preloads.Ready(Time.frameCount, count);
+        if (ready && !state.PreloadsObserved)
+        {
+            state.PreloadsObserved = true;
+            LaunchDiagnostics.Mark("Preloads ready " + loader.gameObject.scene.name);
+        }
+        return ready;
     }
 
     public static void SceneUnloaded(Scene scene)
@@ -195,9 +231,10 @@ internal static class BootSceneLoadRuntime
         public bool ActivationRequested { get; set; }
         public bool PriorityRestored { get; set; }
         public bool UseVanilla { get; set; }
-        public int CreatedFrame { get; } = Time.frameCount;
-        public int UiReadyFrame { get; set; } = -1;
-        public bool UiPreflightComplete { get; set; }
+        public bool SceneReadyObserved { get; set; }
+        public bool PreloadsObserved { get; set; }
+        public BootUiRoute Route { get; } = new BootUiRoute();
         public bool StartupStarted { get; set; }
+        public BetaPreloadSequence Preloads { get; } = new BetaPreloadSequence();
     }
 }

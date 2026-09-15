@@ -40,9 +40,11 @@ public static class LoadingAssetBuilder
         Blocks = Regex.Matches(scene, @"(?ms)^--- !u!\d+ &(\d+)\r?\n(.*?)(?=^--- !u!|\z)")
             .Cast<Match>().ToDictionary(m => int.Parse(m.Groups[1].Value), m => m.Groups[2].Value);
         // Require the inspected loading contracts before generating anything usable.
-        if (!Blocks[1375].Contains("ProgressSlider: {fileID: 1351}") ||
-            !Blocks[1330].Contains("032ba023a13ecf14980e310a958a60df")) throw new Exception("Loading scene contract changed.");
-        Copy("032ba023a13ecf14980e310a958a60df");
+        if (!Blocks[1375].Contains("ProgressSlider: {fileID: 1351}")) throw new Exception("Loading scene contract changed.");
+        Match fontReference = Regex.Match(Blocks[1330], @"m_fontAsset: \{fileID: \d+, guid: ([a-f0-9]{32})");
+        if (!fontReference.Success) throw new Exception("Loading status font reference missing.");
+        string fontGuid = fontReference.Groups[1].Value;
+        Copy(fontGuid);
         // Full slider hierarchy: preserve source anchors, shadows, image colours and sprites.
         var rectIds = new HashSet<int> { 1306 };
         bool changed;
@@ -108,7 +110,7 @@ public static class LoadingAssetBuilder
         var status = CreateRect(1304, root.transform);
         status.name = "Status";
         var text = status.gameObject.AddComponent<TextMeshProUGUI>();
-        text.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Output + "/" + Path.GetFileName(Sources["032ba023a13ecf14980e310a958a60df"]));
+        text.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Output + "/" + Path.GetFileName(Sources[fontGuid]));
         text.fontSharedMaterial = text.font.material;
         text.fontSize = 1920 * .033f; text.alignment = TextAlignmentOptions.Center;
         text.color = new Color(1, .6604271f, 0, 1); text.enableWordWrapping = false;
@@ -171,7 +173,8 @@ public static class LoadingAssetBuilder
         string content = File.ReadAllText(path);
         if (content.Contains("m_GlyphTable:"))
         {
-            content = content.Replace("7901cf09679667a489e0dc3f467a8c63", FontScript);
+            content = Regex.Replace(content, @"m_Script: \{fileID: \d+, guid: [a-f0-9]{32}, type: 3\}",
+                "m_Script: {fileID: 11500000, guid: " + FontScript + ", type: 3}");
             // Loading labels are built-in English; do not bundle every localization font.
             content = Regex.Replace(content, @"(?m)^  m_FallbackFontAssetTable:\r?\n(?:  - .*\r?\n)*", "  m_FallbackFontAssetTable: []\n");
         }

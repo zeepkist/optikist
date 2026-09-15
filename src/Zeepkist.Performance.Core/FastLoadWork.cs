@@ -68,6 +68,7 @@ public static class FastLoadLabel
 
 public sealed class FastLoadFrameBudget
 {
+    public const double BudgetMilliseconds = 50;
     private int _frame = -1;
     private double _started;
     public double Elapsed { get; private set; }
@@ -75,7 +76,7 @@ public sealed class FastLoadFrameBudget
     {
         if (_frame != frame) { _frame = frame; _started = milliseconds; }
         Elapsed = Math.Max(0, milliseconds - _started);
-        return Elapsed >= 4;
+        return Elapsed >= BudgetMilliseconds;
     }
 }
 

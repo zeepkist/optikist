@@ -143,32 +143,40 @@ public sealed class MetadataCache
         }
     }
 
-    public static MetadataCache Load(string path, string gameAssemblyMvid)
+    public static MetadataCache Load(string path, string gameAssemblyMvid, Action<string>? diagnostic = null)
     {
         try
         {
             if (!File.Exists(path))
+            {
+                diagnostic?.Invoke("Metadata cache missing; starting cold.");
                 return Empty(gameAssemblyMvid);
+            }
 
             string json = File.ReadAllText(path);
             MetadataCacheDocument? document = JsonConvert.DeserializeObject<MetadataCacheDocument>(json);
             if (document == null ||
                 (document.SchemaVersion != 1 && document.SchemaVersion != CurrentSchemaVersion) ||
-                !string.Equals(document.GameAssemblyMvid, gameAssemblyMvid, StringComparison.OrdinalIgnoreCase) ||
                 document.Entries == null)
             {
+                diagnostic?.Invoke("Metadata cache schema invalid; starting cold.");
                 return Empty(gameAssemblyMvid);
             }
 
+            bool sameAssembly = string.Equals(document.GameAssemblyMvid, gameAssemblyMvid, StringComparison.OrdinalIgnoreCase);
+            diagnostic?.Invoke(sameAssembly ? "Metadata cache loaded." :
+                "Game assembly changed; level entries invalidated, Workshop records retained pending fingerprint validation.");
+
             return new MetadataCache(
                 gameAssemblyMvid,
-                document.Entries,
+                sameAssembly ? document.Entries : new Dictionary<string, MetadataCacheEntry>(),
                 document.SchemaVersion >= 2 && document.WorkshopItems != null
                     ? document.WorkshopItems
                     : new Dictionary<string, WorkshopMetadataCacheEntry>());
         }
         catch (Exception)
         {
+            diagnostic?.Invoke("Metadata cache unreadable; starting cold.");
             return Empty(gameAssemblyMvid);
         }
     }
@@ -188,6 +196,13 @@ public sealed class MetadataCache
             return false;
         }
 
+        return TryGet(path, current, out metadata);
+    }
+
+    public bool TryGet(string normalizedPath, LevelFileFingerprint current, out RawLevelMetadata metadata)
+    {
+        string path = normalizedPath;
+        metadata = new RawLevelMetadata();
         lock (_sync)
         {
             if (!_entries.TryGetValue(path, out MetadataCacheEntry? entry) ||
@@ -233,10 +248,20 @@ public sealed class MetadataCache
         }
     }
 
+    public bool Capture(string normalizedPath, LevelFileFingerprint fingerprint, RawLevelMetadata metadata)
+    {
+        if (metadata == null || metadata.LoadingFailed || string.IsNullOrWhiteSpace(metadata.UID)) return false;
+        lock (_sync)
+        {
+            _entries[normalizedPath] = new MetadataCacheEntry { Fingerprint = fingerprint, Metadata = metadata };
+            _seen.Add(normalizedPath);
+        }
+        return true;
+    }
+
     public bool TryGetWorkshop(ulong itemId, string directory, out WorkshopMetadata metadata)
     {
         metadata = new WorkshopMetadata();
-        string key = itemId.ToString();
         WorkshopItemFingerprint current;
         try
         {
@@ -247,6 +272,13 @@ public sealed class MetadataCache
             return false;
         }
 
+        return TryGetWorkshop(itemId, current, out metadata);
+    }
+
+    public bool TryGetWorkshop(ulong itemId, WorkshopItemFingerprint current, out WorkshopMetadata metadata)
+    {
+        string key = itemId.ToString();
+        metadata = new WorkshopMetadata();
         lock (_sync)
         {
             if (!_workshopItems.TryGetValue(key, out WorkshopMetadataCacheEntry? entry) ||
@@ -290,6 +322,18 @@ public sealed class MetadataCache
         {
             return false;
         }
+    }
+
+    public bool CaptureWorkshop(WorkshopItemFingerprint fingerprint, WorkshopMetadata metadata)
+    {
+        if (metadata == null || metadata.ItemId == 0 || string.IsNullOrWhiteSpace(metadata.Name)) return false;
+        string key = metadata.ItemId.ToString();
+        lock (_sync)
+        {
+            _workshopItems[key] = new WorkshopMetadataCacheEntry { Fingerprint = fingerprint, Metadata = metadata };
+            _seenWorkshopItems.Add(key);
+        }
+        return true;
     }
 
     public void Save(string path)
