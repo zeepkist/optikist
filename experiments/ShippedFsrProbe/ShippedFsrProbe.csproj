@@ -48,6 +48,7 @@
     <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
     <PackageReference Include="HarmonyX" Version="2.7.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
-    <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" PrivateAssets="all" />
+    <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" PrivateAssets="all" ExcludeAssets="compile" />
   </ItemGroup>
+  <Import Project="../../BetaGameReferences.targets" />
 </Project>

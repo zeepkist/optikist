@@ -19,15 +19,5 @@
     <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" PrivateAssets="all" GeneratePathProperty="true" ExcludeAssets="compile" />
     <PackageReference Include="ZeepSDK" Version="2.6.1" PrivateAssets="all" />
   </ItemGroup>
-  <Target Name="ReferenceBetaGame" BeforeTargets="ResolveAssemblyReferences">
-    <Error Condition="!Exists('$(BetaGameAssembliesPath)/Zeepkist.dll')" Text="Set BetaGameAssembliesPath to the v18_1 GameAssemblies directory." />
-    <ItemGroup>
-      <BetaLibrary Include="$(BetaGameAssembliesPath)/*.dll"
-        Exclude="$(BetaGameAssembliesPath)/Newtonsoft.Json.dll;$(BetaGameAssembliesPath)/System.IO.Compression.dll;$(BetaGameAssembliesPath)/System.Net.Http.dll" />
-      <Reference Include="@(BetaLibrary)">
-        <HintPath>%(Identity)</HintPath>
-        <Private>false</Private>
-      </Reference>
-    </ItemGroup>
-  </Target>
+  <Import Project="../../BetaGameReferences.targets" />
 </Project>

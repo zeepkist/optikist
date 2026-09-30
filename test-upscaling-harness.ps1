@@ -9,6 +9,8 @@ param(
     [switch]$UseHxTrial
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'build-common.ps1')
+if ([IO.Path]::GetFileName($UnityPath) -ine 'Unity.exe') { throw 'Harness only accepts Unity editor, never the game executable.' }
 $isPresentation = $Gate -in @('PostProcessingPresentation', 'PostProcessingPresentationResize')
 if ($UseFsr -and (-not $isPresentation -or $GraphicsApi -ne 'Direct3D11')) {
     throw '-UseFsr requires a Direct3D11 standalone presentation gate.'
@@ -83,7 +85,7 @@ if ($needsHookHarness) {
     $hookOutput = Join-Path $output ('hook-managed-' + [Guid]::NewGuid().ToString('N'))
     $hookProject = Join-Path $PSScriptRoot 'experiments\PostProcessingHookHarness.csproj'
     $compilerProcess = Start-Process -FilePath $dotnet -ArgumentList @('build', "`"$hookProject`"", '--configuration', 'Release', '--output', "`"$hookOutput`"") -NoNewWindow -PassThru
-    $compilerProcess.WaitForExit()
+    Wait-ModProcess $compilerProcess
     if ($compilerProcess.ExitCode -ne 0) { throw "Windows .NET hook harness build failed (exit $($compilerProcess.ExitCode))." }
     $hookAssembly = Join-Path $hookOutput 'Optikist.GateA.PostProcessingHook.dll'
     if (-not (Test-Path -LiteralPath $hookAssembly)) { throw 'Hook harness assembly missing.' }

@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <BetaGameAssembliesPath Condition="'$(BetaGameAssembliesPath)' == ''">X:\Unity Asset Ripper\v18_1\Zeepkist\AuxiliaryFiles\GameAssemblies</BetaGameAssembliesPath>
+  </PropertyGroup>
+  <Target Name="ReferenceBetaGame" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(BetaGameAssembliesPath)/Zeepkist.dll')" Text="Set BetaGameAssembliesPath to matching beta GameAssemblies." />
+    <ItemGroup>
+      <BetaLibrary Include="$(BetaGameAssembliesPath)/*.dll"
+        Exclude="$(BetaGameAssembliesPath)/Newtonsoft.Json.dll;$(BetaGameAssembliesPath)/System.IO.Compression.dll;$(BetaGameAssembliesPath)/System.Net.Http.dll" />
+      <Reference Include="@(BetaLibrary)"><HintPath>%(Identity)</HintPath><Private>false</Private></Reference>
+    </ItemGroup>
+  </Target>
+</Project>

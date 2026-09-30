@@ -1,5 +1,58 @@
 # Temporal upscaling — Gate A incomplete
 
+## Current operation: beta merge and standalone integration
+
+Never launch or close Zeepkist automatically. The user controls game startup and
+shutdown. Only bounded editor/synthetic harness processes may be started for tests;
+cleanup must target those owned processes, never a game or unrelated editor.
+
+Merged `origin/feat/v18-beta` at `513fa42` into `feat/upscaling` with merge commit
+`eb9208f` (parents `3e3b1bf`, `513fa42`). Kept Optikist 1.6.0, FSR host and beta
+launch cleanup. Original 198 unstaged changes were restored byte-for-byte against
+the pre-merge diff. Recovery stash remains; patches are retained under
+`artifacts/merge-backups/beta-513fa42-from-3e3b1bf`. No push performed.
+
+Shared beta references now bind both main Optikist and shipped FSR diagnostic;
+API-neutral algorithm project remains separate. Metadata preflight compares game,
+HX and post-processing signatures/type kinds against installed assemblies without
+executing game code. The old unconditional compatibility blocker is replaced by
+metadata, source, reference-hash and complete-payload prerequisites.
+
+286 managed tests pass, including merged beta startup/catalog coverage. New
+PowerShell tests reject missing/duplicate FSR payloads and altered game metadata,
+verify owned-process timeout cleanup, and inspect compiled merged startup/shutdown,
+version and dependency isolation. Normal host still defaults Off, performs no
+diagnostic readbacks, and retains failed GPU ownership rather than forcing release.
+
+`install-optikist-fsr.ps1 -Package <standalone-fsr-preview>` validates before writing,
+backs up configs and camera/FSR diagnostic packages, requires game closed and
+verifies installed hashes. `-ValidateOnly` performs read-only preflight. It does not
+start or stop the game. All ten DX11 GPU gates passed, including Gamma/Linear
+presentation with and without HX. Windows Release builds, all 286 managed tests,
+package/metadata negative tests and compiled-host checks passed. Complete package
+is in `artifacts/standalone-fsr-preview`; its manifest records source, reference
+and payload hashes. User-run standalone startup/gameplay validation remains pending.
+
+Installed the complete experimental 1.6.0 package while Zeepkist was closed.
+All nine payload hashes were independently verified after installation; existing
+configs match their backups. GateA.FsrProbe was moved out of plugins into recovery
+backup; no FSR/camera diagnostic owner remains installed. No game was launched or
+closed. Final process check found no Zeepkist, presentation harness or Unity editor.
+
+Recovery locations:
+
+- Diagnostic/config backup: `artifacts/install-backups/standalone-fsr-ffe2cd25ed824ba7a30f9b458e5a50ab`.
+- Previous payloads: `X:\Steam\steamapps\common\Zeepkist\BepInEx\backups\performance-98f83d8d2d2640cc8a509b2139978608`.
+- Fresh GPU-validation package: `artifacts/shipped-fsr-probe/6ee1e93aa95e4649810876cccf4883f1/GateA.FsrProbe` (validation evidence only; not installed).
+
+Next: manually launch DX11, enable FSR in Optikist settings, cycle quality,
+check gameplay/photomode, moving objects, HX/transparency/UI, reload and exit
+normally. Supply Player.log. No performance improvement or live correctness is
+claimed from build/harness results.
+
+The sections below record earlier trials; the prior missing-beta blocker is
+historical, not permission to skip current compatibility checks.
+
 Actual managed FSR 3.1 reconstruction works in the DX11 GPU harness, including
 the packaged shader bundle. Diagnostic v0.5 adds opt-in gameplay camera takeover;
 normal Optikist now has an experimental, default-Off DX11 host. DLSS/XeSS remain

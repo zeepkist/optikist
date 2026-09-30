@@ -26,7 +26,8 @@ if ($UpscalingPackage) {
     if ($ZeepkistPath -and (Get-ChildItem -LiteralPath (Join-Path $ZeepkistPath 'BepInEx\plugins') -Recurse -Filter 'ZeepCentraal.GateA.*Probe.dll')) {
         throw 'Remove diagnostic probe packages before installing standalone Optikist FSR. Keep a backup; never load two camera owners.'
     }
-    if ($ZeepkistPath) { throw 'Standalone FSR deployment blocked: this checkout lacks the installed beta-compatible Optikist startup fixes. Build preview only until baseline compatibility is resolved.' }
+    $metadataGame = if ($ZeepkistPath) { $ZeepkistPath } else { 'X:\Steam\steamapps\common\Zeepkist' }
+    & (Join-Path $root 'test-beta-fsr-contract.ps1') -BetaGameAssembliesPath $BetaGameAssembliesPath -GamePath $metadataGame
 }
 $solution = Join-Path $root 'Zeepkist.Performance.Mod.sln'
 $plugin = Join-Path $root 'src\Zeepkist.Performance.Mod\Zeepkist.Performance.Mod.csproj'
@@ -53,6 +54,7 @@ if (-not (Test-Path $UnityPath)) {
 
 Invoke-ModDotNet $dotnet @('test', $solution, '--configuration', 'Release')
 & (Join-Path $root 'tests\PackageValidation.Tests.ps1')
+if ($UpscalingPackage) { & (Join-Path $root 'tests\BetaFsrIntegration.Tests.ps1') }
 if ($LoadingSourceAssets) {
     & (Join-Path $root 'build-loading-ui.ps1') -SourceAssets $LoadingSourceAssets -UnityPath $UnityPath
 }
@@ -75,7 +77,7 @@ $unityProcess = Start-Process `
     -PassThru
 # Wait for the editor, not its persistent compiler-server descendants.
 $null = $unityProcess.Handle
-$unityProcess.WaitForExit()
+Wait-ModProcess $unityProcess
 if ($unityProcess.ExitCode -ne 0) {
     if (Test-Path -LiteralPath $unityLog) { Get-Content -LiteralPath $unityLog -Tail 200 }
     throw "Unity exited with code $($unityProcess.ExitCode). Expected build log: $unityLog"
@@ -102,6 +104,7 @@ if (-not (Select-String -Path $unityLog -SimpleMatch 'Occlusion AssetBundle vali
 Invoke-ModDotNet $dotnet @('build', $plugin, '--configuration', 'Release', '--no-restore', "-p:BetaGameAssembliesPath=$BetaGameAssembliesPath")
 
 $artifact = Join-Path $root 'src\Zeepkist.Performance.Mod\bin\Release\net472\ZeepCentraal.Optikist.dll'
+if ($UpscalingPackage) { & (Join-Path $root 'tests\BetaFsrHostMetadata.Tests.ps1') -AssemblyPath $artifact }
 if (-not (Test-Path $bundle)) {
     throw "Occlusion AssetBundle was not produced: $bundle"
 }
@@ -141,7 +144,7 @@ if (Test-Path $loadingBundle) {
 if (!(Test-Path $artifact)) { throw 'Required Optikist DLL absent.' }
 $loadingHeader = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($loadingBundle), 0, 80)
 if (!$loadingHeader.Contains($requiredUnityVersion)) { throw 'Loading UI bundle Unity version mismatch.' }
-Assert-OptikistPackage $installFiles
+Assert-OptikistPackage $installFiles -IncludeUpscaling:([bool]$UpscalingPackage)
 foreach ($file in $installFiles) {
     $destination = Join-Path $artifactOutput (Split-Path $file -Leaf)
     if ([IO.Path]::GetFullPath($file) -ne [IO.Path]::GetFullPath($destination)) { Copy-Item -Force $file $destination }
@@ -155,7 +158,12 @@ if ($UpscalingPackage) {
     })
     $hostSources = @('src/Zeepkist.Performance.Core/UpscalingRuntimeHost.cs', 'src/Zeepkist.Performance.Mod/OptikistUpscaling.cs',
         'src/Zeepkist.Performance.Mod/Plugin.cs', 'src/Zeepkist.Performance.Mod/PerformanceConfigService.cs',
-        'src/Zeepkist.Performance.Mod/UpscalingStatusDrawer.cs', 'build.ps1')
+        'src/Zeepkist.Performance.Mod/UpscalingStatusDrawer.cs', 'build.ps1', 'build-common.ps1', 'BetaGameReferences.targets', 'test-beta-fsr-contract.ps1', 'install-optikist-fsr.ps1', 'tests/BetaFsrIntegration.Tests.ps1', 'tests/BetaFsrHostMetadata.Tests.ps1')
+    $hostSources += @('Directory.Build.props', 'src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj')
+    foreach ($sourceDirectory in @('src/Zeepkist.Performance.Mod', 'src/Zeepkist.Performance.Core')) {
+        $hostSources += @(Get-ChildItem -LiteralPath (Join-Path $root $sourceDirectory) -Filter '*.cs' -File | ForEach-Object { $sourceDirectory + '/' + $_.Name })
+    }
+    $hostSources = @($hostSources | Sort-Object -Unique)
     $manifestPath = Join-Path $artifactOutput 'upscaling-build-manifest.json'
     [pscustomobject]@{
         experimental = $true
@@ -164,7 +172,9 @@ if ($UpscalingPackage) {
         gpuValidationSources = $fsrManifest.sources
         hostSources = @($hostSources | ForEach-Object { [pscustomobject]@{ path = $_; sha256 = (Get-FileHash -LiteralPath (Join-Path $root $_)).Hash } })
         liveHostValidated = $false
-        deploymentBlockedReason = 'Standalone startup failed on installed beta game with FSR Off; compatible Optikist baseline required.'
+        betaCompatibilityCommit = '513fa42e13129d48c5b52a3ef0fb17ef8784bb18'
+        betaReferences = @('Zeepkist.dll', 'HxVolumetricLighting.dll', 'Unity.Postprocessing.Runtime.dll' | ForEach-Object { [pscustomobject]@{ path = $_; sha256 = (Get-FileHash -LiteralPath (Join-Path $BetaGameAssembliesPath $_)).Hash } })
+        validationStatus = 'Beta metadata and automated gates passed; user-run gameplay validation pending.'
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding utf8
     $installFiles += $manifestPath
 }

@@ -4,6 +4,7 @@ param(
     [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'build-common.ps1')
 $project = Join-Path $PSScriptRoot 'experiments\LoadingAssets'
 $output = Join-Path $project 'Build'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
@@ -16,7 +17,7 @@ if (!(Test-Path -LiteralPath $essential)) {
     $resolve = Start-Process -FilePath $UnityPath -ArgumentList @('-batchmode', '-nographics', '-quit',
         '-projectPath', "`"$project`"", '-logFile', "`"$(Join-Path $output 'unity-resolve.log')`"") -PassThru
     $null = $resolve.Handle
-    $resolve.WaitForExit()
+    Wait-ModProcess $resolve
     if ($resolve.ExitCode -ne 0 -or !(Test-Path -LiteralPath $essential)) { throw 'TMP package resolution failed.' }
 }
 if (!(Test-Path (Join-Path $project 'Assets\TextMesh Pro\Resources\TMP Settings.asset'))) {
@@ -25,7 +26,7 @@ New-Item -ItemType Directory -Path $extracted | Out-Null
 $extractProcess = Start-Process -FilePath "$env:SystemRoot\System32\tar.exe" -ArgumentList @(
     '-xf', "`"$essential`"", '-C', "`"$extracted`"") -NoNewWindow -PassThru
 $null = $extractProcess.Handle
-$extractProcess.WaitForExit()
+Wait-ModProcess $extractProcess 120
 if ($extractProcess.ExitCode -ne 0) { throw "TMP essential resources extraction failed: $($extractProcess.ExitCode)." }
 foreach ($entry in Get-ChildItem -LiteralPath $extracted -Directory) {
     $pathname = Join-Path $entry.FullName 'pathname'
@@ -48,7 +49,7 @@ $process = Start-Process -FilePath $UnityPath -ArgumentList @(
     '-loadingOutput', "`"$output`"", '-logFile', "`"$log`""
 ) -PassThru
 $null = $process.Handle
-$process.WaitForExit()
+Wait-ModProcess $process
 if ($process.ExitCode -ne 0 -or !(Select-String -Path $log -SimpleMatch 'Loading AssetBundle validated:')) {
     Get-Content $log -Tail 100
     throw 'Loading UI bundle validation failed.'

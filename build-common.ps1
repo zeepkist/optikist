@@ -1,16 +1,28 @@
+function Wait-ModProcess {
+    param($Process, [int]$TimeoutSeconds = 900)
+    $null = $Process.Handle
+    try {
+        if (!$Process.WaitForExit($TimeoutSeconds * 1000)) { throw "Owned build/test process timed out after $TimeoutSeconds seconds (PID $($Process.Id))." }
+    } finally {
+        if (!$Process.HasExited) { $Process.Kill(); $null = $Process.WaitForExit(5000) }
+    }
+}
+
 function Invoke-ModDotNet {
     param([string]$Executable, [string[]]$Arguments)
     $quoted = $Arguments | ForEach-Object { '"' + $_ + '"' }
     $process = Start-Process -FilePath $Executable -ArgumentList $quoted -NoNewWindow -PassThru
     # Compiler servers can outlive the build; only wait for dotnet itself.
     $null = $process.Handle
-    $process.WaitForExit()
+    Wait-ModProcess $process
     if ($process.ExitCode -ne 0) { throw "dotnet exited with code $($process.ExitCode)." }
 }
 
 function Assert-OptikistPackage {
-    param([string[]]$Files)
-    foreach ($name in @('ZeepCentraal.Optikist.dll', 'ZeepCentraal.Optikist.loading', 'ZeepCentraal.Optikist.occlusion')) {
+    param([string[]]$Files, [switch]$IncludeUpscaling)
+    $required = @('ZeepCentraal.Optikist.dll', 'ZeepCentraal.Optikist.loading', 'ZeepCentraal.Optikist.occlusion')
+    if ($IncludeUpscaling) { $required += @('FidelityFX.FSR.dll', 'ZeepCentraal.Optikist.upscaling', 'ZeepCentraal.Optikist.upscaling.sha256', 'FSR3Unity-LICENSE.md', 'FSR-THIRD-PARTY-NOTICES.md', 'fsr-dependency-manifest.json') }
+    foreach ($name in $required) {
         $matches = @($Files | Where-Object { (Split-Path $_ -Leaf) -ceq $name })
         if ($matches.Count -ne 1 -or !(Test-Path -LiteralPath $matches[0] -PathType Leaf)) {
             throw "Required package artifact missing or duplicated: $name"
