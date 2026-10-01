@@ -9,9 +9,9 @@ namespace ZeepCentraal.Optikist;
 internal sealed class PatchSpec
 {
     public PatchSpec(Type target, string name, Type patches, string? prefix = null,
-        string? postfix = null, string? transpiler = null, string? finalizer = null, Type[]? arguments = null)
+        string? postfix = null, string? transpiler = null, string? finalizer = null, Type[]? arguments = null, Type[]? fieldTypes = null, Action? preflight = null)
     { Target = target; Name = name; Patches = patches; Prefix = prefix; Postfix = postfix;
-      Transpiler = transpiler; Finalizer = finalizer; Arguments = arguments; }
+      Transpiler = transpiler; Finalizer = finalizer; Arguments = arguments; FieldTypes = fieldTypes; Preflight = preflight; }
     public Type Target { get; }
     public string Name { get; }
     public Type Patches { get; }
@@ -20,6 +20,8 @@ internal sealed class PatchSpec
     public string? Transpiler { get; }
     public string? Finalizer { get; }
     public Type[]? Arguments { get; }
+    public Type[]? FieldTypes { get; }
+    public Action? Preflight { get; }
 }
 
 internal static class PatchModuleInstaller
@@ -39,7 +41,10 @@ internal static class PatchModuleInstaller
                     AccessTools.Method(spec.Patches, name) ?? throw new MissingMethodException(spec.Patches.FullName, name);
                 MethodInfo? prefix = Resolve(spec.Prefix), postfix = Resolve(spec.Postfix);
                 MethodInfo? transpiler = Resolve(spec.Transpiler), finalizer = Resolve(spec.Finalizer);
+                if (spec.FieldTypes != null && !PatchContractRuntime.ValidateFields(spec.FieldTypes))
+                    throw new InvalidOperationException(PatchContractRuntime.LastError);
                 PatchContractRuntime.ValidateInjection(target, prefix, postfix, finalizer);
+                spec.Preflight?.Invoke();
                 foreach (MethodInfo? patch in new[] { prefix, postfix, transpiler, finalizer })
                     if (patch != null) installed.Add((target, patch));
                 HarmonyMethod? Wrap(MethodInfo? method) => method == null ? null : new HarmonyMethod(method);

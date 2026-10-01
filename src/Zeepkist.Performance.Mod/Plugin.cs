@@ -87,6 +87,7 @@ internal static class PerformanceRuntime
         _logger = logger;
         Options = options;
         Options.Normalize();
+        ThumbnailRuntime.OnOptionsChanged();
         ParticlePoolRuntime.OnOptionsChanged();
         MeshLodPatches.Invalidate();
         MaterialLifetimePatches.OnOptionsChanged();
@@ -97,6 +98,7 @@ internal static class PerformanceRuntime
 
     public static void Tick()
     {
+        ThumbnailRuntime.Tick();
         FastGameLoadRuntime.Tick();
         DynamicOcclusionRuntime.Tick();
         GhostRuntime.Tick();
@@ -126,6 +128,7 @@ internal static class PerformanceRuntime
     public static void SceneUnloaded(Scene scene)
     {
         MeshLodPatches.Invalidate();
+        ThumbnailRuntime.SceneUnloaded(scene);
         FastGameLoadRuntime.SceneUnloaded(scene);
         StaticMeshCombineRuntime.SceneUnloaded(scene);
         DynamicOcclusionRuntime.SceneUnloaded(scene);
@@ -139,6 +142,7 @@ internal static class PerformanceRuntime
     public static void Shutdown()
     {
         MeshLodPatches.Invalidate();
+        ThumbnailRuntime.Shutdown();
         ParticlePoolRuntime.Shutdown();
         MaterialLifetimePatches.Shutdown();
         StaticMeshCombineRuntime.Shutdown();

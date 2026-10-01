@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _enableThumbnailOptimization;
     private readonly ConfigEntry<bool> _enableParticlePoolOptimization;
     private readonly ConfigEntry<bool> _enableLightSelectionOptimization;
     private readonly ConfigEntry<bool> _enableMeshLodOptimization;
@@ -176,6 +177,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableParticlePoolOptimization = Bind(config, "Particles", "Optimize Particle Pools", true,
                 "Use FIFO free lists and a shared pool warmup budget.");
 
+            _enableThumbnailOptimization = Bind(config, "Thumbnails", "Optimize Thumbnail Browsing", true,
+                "Reuse the native thumbnail cache and load browser thumbnails asynchronously.");
+
             RefreshOptions();
         }
         finally
@@ -194,6 +198,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_enableThumbnailOptimization, "Optimize Thumbnail Browsing")
                 .Entry(_enableParticlePoolOptimization, "Optimize Particle Pools")
                 .Entry(_enableLightSelectionOptimization, "Efficient Light Selection")
                 .Entry(_enableMeshLodOptimization, "Optimize Mesh LOD")
@@ -317,6 +322,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableThumbnailOptimization = _enableThumbnailOptimization.Value;
         Options.EnableParticlePoolOptimization = _enableParticlePoolOptimization.Value;
         Options.EnableLightSelectionOptimization = _enableLightSelectionOptimization.Value;
         Options.EnableMeshLodOptimization = _enableMeshLodOptimization.Value;

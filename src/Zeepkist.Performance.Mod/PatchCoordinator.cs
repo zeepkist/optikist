@@ -46,6 +46,15 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(GeneralParticles), "SpawnParticle", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
             new PatchSpec(typeof(GeneralParticles), "DoReset", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
             new PatchSpec(typeof(GeneralParticles), "OnDestroy", typeof(ParticlePoolRuntime), prefix: nameof(ParticlePoolRuntime.DestroyPrefix))));
+        ThumbnailRuntime.Configure(PatchModuleInstaller.Install(harmony, logger, "thumbnail browsing",
+            new PatchSpec(typeof(ThumbnailManager), "GetLevelThumbnailAsync", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.LevelPrefix)),
+            new PatchSpec(typeof(ThumbnailManager), "TryGetLevelThumbnail", typeof(ThumbnailRuntime), postfix: nameof(ThumbnailRuntime.CacheLookupPostfix)),
+            new PatchSpec(typeof(ThumbnailManager), "GetWorkshopTextureAsync", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.WorkshopPrefix)),
+            new PatchSpec(typeof(ThumbnailManager), "EvictLeastRecentlyUsedThumbnail", typeof(ThumbnailRuntime),
+                prefix: nameof(ThumbnailRuntime.EvictPrefix), fieldTypes: new[] { ThumbnailRuntime.CachedType }, preflight: ThumbnailRuntime.Prepare),
+            new PatchSpec(typeof(SelectNextLevelMenu), "ReloadImages", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.ReloadPrefix)),
+            new PatchSpec(typeof(SelectNextLevelMenu), "LoadImageAsync", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.ImagePrefix)),
+            new PatchSpec(typeof(SelectNextLevelMenu), "Begin", typeof(ThumbnailPatches), transpiler: nameof(ThumbnailPatches.BeginTranspiler))));
         PatchFastGameLoadModule(harmony, logger);
 
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);

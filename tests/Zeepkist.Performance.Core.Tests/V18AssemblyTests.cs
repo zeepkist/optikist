@@ -43,23 +43,31 @@ public sealed class V18AssemblyTests
 
     private static string Name(TypeReference type) => type.FullName.Replace('/', '+');
     private static TypeDefinition Type(ModuleDefinition module, string name)
-        => Assert.Single(module.Types, type => Name(type) == name);
+        => Assert.Single(AllTypes(module.Types), type => Name(type) == name);
+    private static System.Collections.Generic.IEnumerable<TypeDefinition> AllTypes(System.Collections.Generic.IEnumerable<TypeDefinition> types)
+    {
+        foreach (TypeDefinition type in types)
+        {
+            yield return type;
+            foreach (TypeDefinition nested in AllTypes(type.NestedTypes)) yield return nested;
+        }
+    }
     private static MethodDefinition Method(ModuleDefinition module, string type, string name)
         => Assert.Single(Type(module, type).Methods, method => method.Name == name);
     private static MethodDefinition StateMachine(ModuleDefinition module, string type, string name)
         => Assert.Single(Type(module, type).NestedTypes, nested => nested.Name.StartsWith("<" + name + ">", StringComparison.Ordinal))
             .Methods.Single(method => method.Name == "MoveNext");
 
-    private static void AssertContracts(ModuleDefinition module)
+    private static void AssertContracts(ModuleDefinition module, bool referenceAssembly = false)
     {
-        foreach (PatchMethodContract contract in PatchContracts.Methods)
+        foreach (PatchMethodContract contract in PatchContracts.Methods.Where(contract => !referenceAssembly || !contract.RuntimeOnly))
         {
             MethodDefinition method = Assert.Single(Type(module, contract.TypeName).Methods, method =>
                 method.Name == contract.Name && method.Parameters.Select(parameter => Name(parameter.ParameterType)).SequenceEqual(contract.Arguments));
             Assert.Equal(contract.ReturnType, Name(method.ReturnType));
             Assert.Equal(contract.IsStatic, method.IsStatic);
         }
-        foreach (PatchFieldContract contract in PatchContracts.Fields)
+        foreach (PatchFieldContract contract in PatchContracts.Fields.Where(contract => !referenceAssembly || !contract.RuntimeOnly))
         {
             FieldDefinition field = Assert.Single(Type(module, contract.TypeName).Fields, field => field.Name == contract.Name);
             Assert.Equal(contract.FieldType, Name(field.FieldType));
@@ -142,6 +150,20 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void ThumbnailBrowsingUsesNativeCacheAndNoMainThreadImageReads()
+    {
+        using ModuleDefinition game = Game();
+        Assert.Equal(1, Calls(Method(game, "SelectNextLevelMenu", "Begin"), "UnityEngine.Resources", "UnloadUnusedAssets"));
+        using ModuleDefinition mod = Mod();
+        MethodDefinition page = StateMachine(mod, "ZeepCentraal.Optikist.ThumbnailRuntime", "LoadPage");
+        Assert.Equal(1, Calls(page, "ThumbnailManager", "GetLevelThumbnailAsync"));
+        Assert.DoesNotContain(page.Body.Instructions, instruction => instruction.Operand is MethodReference target &&
+            (target.Name == "ReadAllBytes" || target.Name == "Compress" || target.Name == "UnloadUnusedAssets"));
+        Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.ThumbnailRuntime", "LevelPrefix"),
+            "ZeepCentraal.Optikist.InFlightRequests`2<System.String,UnityEngine.Texture2D>", "GetOrStart"));
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();
@@ -158,7 +180,7 @@ public sealed class V18AssemblyTests
         string package = Path.Combine(packageRoot, "zeepkist.gamelibs", "18.10.2087");
         string assembly = Assert.Single(Directory.GetFiles(package, "Zeepkist.dll", SearchOption.AllDirectories));
         using ModuleDefinition reference = ModuleDefinition.ReadModule(assembly);
-        AssertContracts(reference);
+        AssertContracts(reference, true);
     }
 
     private static int Calls(MethodDefinition method, string owner, string name)

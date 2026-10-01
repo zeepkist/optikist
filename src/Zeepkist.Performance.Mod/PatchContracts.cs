@@ -12,6 +12,13 @@ internal static class PatchContracts
 
     public static readonly PatchMethodContract[] Methods =
     {
+        new PatchMethodContract("ThumbnailManager", "TryGetLevelThumbnail", "System.Boolean", false, "System.String", "UnityEngine.Texture2D&"),
+        new PatchMethodContract("ThumbnailManager", "GetLevelThumbnailAsync", "System.Threading.Tasks.Task`1<UnityEngine.Texture2D>", false, "System.String"),
+        new PatchMethodContract("ThumbnailManager", "GetWorkshopTextureAsync", "System.Threading.Tasks.Task`1<UnityEngine.Texture2D>", false, "System.UInt64"),
+        new PatchMethodContract("ThumbnailManager", "EvictLeastRecentlyUsedThumbnail", "System.Boolean", false) { RuntimeOnly = true },
+        new PatchMethodContract("SelectNextLevelMenu", "Begin", "System.Void", false),
+        new PatchMethodContract("SelectNextLevelMenu", "ReloadImages", "System.Void", false),
+        new PatchMethodContract("SelectNextLevelMenu", "LoadImageAsync", "System.Collections.IEnumerator", false, "System.Int32"),
         new PatchMethodContract("GeneralParticles", "DoAwake", "System.Void", false),
         new PatchMethodContract("GeneralParticles", "DoReset", "System.Void", false),
         new PatchMethodContract("GeneralParticles", "FreeParticle", "System.Void", false, "System.Int32"),
@@ -83,6 +90,12 @@ internal static class PatchContracts
 
     public static readonly PatchFieldContract[] Fields =
     {
+        new PatchFieldContract("ThumbnailManager", "LevelThumbnailCache", "System.Collections.Generic.Dictionary`2<System.String,ThumbnailManager+CachedThumbnail>") { RuntimeOnly = true },
+        new PatchFieldContract("ThumbnailManager", "WorkshopThumbnailCache", "System.Collections.Generic.Dictionary`2<System.UInt64,ThumbnailManager+CachedThumbnail>") { RuntimeOnly = true },
+        new PatchFieldContract("ThumbnailManager", "thumbnailBytesInUse", "System.Int64") { RuntimeOnly = true },
+        new PatchFieldContract("ThumbnailManager+CachedThumbnail", "texture", "UnityEngine.Texture2D") { RuntimeOnly = true },
+        new PatchFieldContract("ThumbnailManager+CachedThumbnail", "bytes", "System.Int32") { RuntimeOnly = true },
+        new PatchFieldContract("ThumbnailManager+CachedThumbnail", "lastUsedTick", "System.Int64") { RuntimeOnly = true },
         new PatchFieldContract("GeneralParticles", "particlesPool", "System.Collections.Generic.List`1<ParticleBase>"),
         new PatchFieldContract("GeneralParticles", "particlePrefabs", "System.Collections.Generic.List`1<ParticleBase>"),
         new PatchFieldContract("LODManager", "CurrentLOD", "System.Int32"),
@@ -169,6 +182,7 @@ internal sealed class PatchMethodContract
     public string ReturnType { get; }
     public bool IsStatic { get; }
     public string[] Arguments { get; }
+    public bool RuntimeOnly { get; set; }
 }
 
 internal sealed class PatchFieldContract
@@ -178,4 +192,5 @@ internal sealed class PatchFieldContract
     public string TypeName { get; }
     public string Name { get; }
     public string FieldType { get; }
+    public bool RuntimeOnly { get; set; }
 }
