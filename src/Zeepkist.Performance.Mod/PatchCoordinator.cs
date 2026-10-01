@@ -32,14 +32,14 @@ internal static class PatchCoordinator
                 transpiler: nameof(MaterialLifetimePatches.CheckpointTranspiler)),
             new PatchSpec(typeof(CheckpointGlowController), "Update", typeof(MaterialLifetimePatches),
                 transpiler: nameof(MaterialLifetimePatches.CheckpointTranspiler)));
-        PatchModuleInstaller.Install(harmony, logger, "mesh LOD scheduling",
-            new PatchSpec(typeof(LODManager), "GetTriangleIndexCount", typeof(MeshLodPatches), prefix: nameof(MeshLodPatches.IndexCountPrefix)),
+        NumericalJobs.Configure(PatchModuleInstaller.Install(harmony, logger, "mesh LOD scheduling and numerical snapshots",
+            new PatchSpec(typeof(LODManager), "GetTriangleIndexCount", typeof(MeshLodPatches), prefix: nameof(MeshLodPatches.IndexCountPrefix), preflight: NumericalJobs.ValidateContracts),
             new PatchSpec(typeof(LODManager), "Update", typeof(MeshLodPatches), prefix: nameof(MeshLodPatches.UpdatePrefix)),
             new PatchSpec(typeof(CustomLOD), "DoLODShadows", typeof(MeshLodPatches),
                 prefix: nameof(MeshLodPatches.ShadowPrefix), postfix: nameof(MeshLodPatches.ShadowPostfix)),
             new PatchSpec(typeof(LODManager), "Register", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)),
             new PatchSpec(typeof(LODManager), "Deregister", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)),
-            new PatchSpec(typeof(LODManager), "Clear", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)));
+            new PatchSpec(typeof(LODManager), "Clear", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix))));
         ParticlePoolRuntime.Configure(PatchModuleInstaller.Install(harmony, logger, "particle pool queues and warmup",
             new PatchSpec(typeof(GeneralParticles), "DoAwake", typeof(ParticlePoolRuntime), postfix: nameof(ParticlePoolRuntime.AwakePostfix)),
             new PatchSpec(typeof(GeneralParticles), "FreeParticle", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),

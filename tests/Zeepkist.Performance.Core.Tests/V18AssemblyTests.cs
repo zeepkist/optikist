@@ -225,6 +225,22 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void NumericalJobKernelContainsOnlyValueDataAndPureCalls()
+    {
+        using ModuleDefinition mod = Mod();
+        TypeDefinition job = Type(mod, "ZeepCentraal.Optikist.NumericalJobs+Calculate");
+        Assert.All(job.Fields, field => Assert.DoesNotContain("UnityEngine", Name(field.FieldType)));
+        MethodDefinition execute = Method(mod, Name(job), "Execute");
+        Assert.All(execute.Body.Instructions.Where(instruction => instruction.Operand is MethodReference), instruction =>
+            Assert.DoesNotContain("UnityEngine", Name(((MethodReference)instruction.Operand).DeclaringType)));
+        Assert.Equal(1, Calls(execute, "ZeepCentraal.Optikist.NumericalPolicy", "Accumulate"));
+        using ModuleDefinition game = Game();
+        Assert.Equal(1, Calls(Method(game, "CustomLOD", "GetLODDistance"), "UnityEngine.Bounds", "ClosestPoint"));
+        Assert.Equal(1, Calls(Method(game, "CustomLOD", "GetLODDistance"), "LODManager", "GetLodSize"));
+        Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.NumericalJobs", "ReleaseAll"), "ZeepCentraal.Optikist.NumericalJobs", "Dispose"));
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();

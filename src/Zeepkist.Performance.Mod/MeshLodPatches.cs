@@ -17,7 +17,7 @@ internal static class MeshLodPatches
         public float SingleSide, OffDistance;
         public object? Meshes;
     }
-    private sealed class ManagerState { public bool Failed; }
+    private sealed class ManagerState { public bool Failed; public NumericalJobs? Jobs; }
     private static readonly ConditionalWeakTable<LODManager, ManagerState> Managers = new ConditionalWeakTable<LODManager, ManagerState>();
     private static ConditionalWeakTable<CustomLOD, ShadowState> Shadows = new ConditionalWeakTable<CustomLOD, ShadowState>();
     private static readonly Action<LODManager> CollectViewers = (Action<LODManager>)
@@ -52,13 +52,37 @@ internal static class MeshLodPatches
             CollectViewers(__instance);
             int processed = 0;
             long start = Stopwatch.GetTimestamp();
+            ManagerState state = Managers.GetOrCreateValue(__instance);
+            NumericalJobs? jobs = null;
+            int first = Math.Max(0, ___CurrentLOD);
+            int count = Math.Min(___SceneLODs.Count - first, ___firstTime ? int.MaxValue : MeshLodPolicy.MaximumEntriesPerFrame);
+            if (NumericalJobs.Enabled && count >= JobBatchPolicy.NumericalThreshold)
+            {
+                jobs = state.Jobs ?? (state.Jobs = new NumericalJobs());
+                jobs.Begin();
+                foreach (Vector3 viewer in ___viewerPositions) jobs.Views.Add(new NumericViewer { Position = NumericalJobs.Vector(viewer) });
+                for (int offset = 0; offset < count; offset++)
+                {
+                    CustomLOD item = ___SceneLODs[first + offset];
+                    jobs.Inputs.Add(item == null ? default : new NumericCandidate { Id = item.GetInstanceID(), Work = NumericWork.Lod,
+                        Bounds = NumericalJobs.Bounds(item.boundingbox), Scale = __instance.GetLodSize(item.GetTransform()), Dynamic = item.dynamic });
+                }
+                if (!jobs.Run()) jobs = null;
+            }
             for (int index = Math.Max(0, ___CurrentLOD); index < ___SceneLODs.Count; index++)
             {
                 CustomLOD lod = ___SceneLODs[index];
                 ___iterations++;
                 if (lod != null)
                 {
-                    float distance = lod.GetLODDistance(___viewerPositions);
+                    int resultIndex = index - first;
+                    bool valid = jobs != null && jobs.IsCurrent && resultIndex < jobs.Results.Count &&
+                        jobs.Results[resultIndex].Id == lod.GetInstanceID() && !jobs.Results[resultIndex].Uncertain &&
+                        jobs.Inputs[resultIndex].Bounds.Matches(NumericalJobs.Bounds(lod.boundingbox)) &&
+                        jobs.Inputs[resultIndex].Dynamic == lod.dynamic &&
+                        jobs.Inputs[resultIndex].Scale == __instance.GetLodSize(lod.GetTransform());
+                    if (valid && NearThreshold(jobs!.Results[resultIndex].Distance, jobs.Inputs[resultIndex])) valid = false;
+                    float distance = valid ? jobs!.Results[resultIndex].Distance : lod.GetLODDistance(___viewerPositions);
                     if (!lod.onlyDoShadows) lod.DoLODMesh(distance);
                     lod.DoLODShadows(distance);
                 }
@@ -83,6 +107,17 @@ internal static class MeshLodPatches
             PerformanceRuntime.Logger.LogWarning($"Mesh LOD scheduler restored vanilla updates: {exception.GetBaseException().Message}");
             return true;
         }
+    }
+
+    private static bool NearThreshold(float distance, NumericCandidate snapshot)
+    {
+        BaseGameSettingsScriptableObject settings = PlayerManager.Instance.instellingen.Settings;
+        NumericVector center = snapshot.Bounds.Center, extents = snapshot.Bounds.Extents;
+        float magnitude = Math.Max(Math.Abs(center.X) + extents.X, Math.Max(Math.Abs(center.Y) + extents.Y, Math.Abs(center.Z) + extents.Z));
+        float error = Math.Max(0.0001f, magnitude * 0.000001f / snapshot.Scale * (snapshot.Dynamic ? 2f : 1f));
+        return Math.Abs(distance - 20f) <= error || Math.Abs(distance - settings.graphics_LOD1_distance) <= error ||
+            Math.Abs(distance - settings.graphics_LOD2_distance) <= error || Math.Abs(distance - settings.graphics_LOD3_distance) <= error ||
+            Math.Abs(distance - settings.shadow_single_side_distance) <= error || Math.Abs(distance - settings.shadow_off_distance) <= error;
     }
 
     public static bool ShadowPrefix(CustomLOD __instance, float distance, out bool __state)

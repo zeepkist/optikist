@@ -664,6 +664,8 @@ internal static class DynamicOcclusionRuntime
             ActiveCameras[count++] = camera;
     }
 
+    private static readonly NumericalJobs RelevanceJobs = new NumericalJobs();
+
     private static void UpdateCandidatesAndVotes()
     {
         int frame = Time.frameCount;
@@ -704,6 +706,28 @@ internal static class DynamicOcclusionRuntime
                 continue;
             }
             UpdateCandidateState(candidate);
+        }
+        RelevanceJobs.Begin();
+        bool prepared = NumericalJobs.Enabled && Candidates.Count >= JobBatchPolicy.NumericalThreshold;
+        if (prepared)
+        {
+            for (int cameraIndex = 0; cameraIndex < _activeCameraCount; cameraIndex++)
+            {
+                CameraState state = CameraStates[cameraIndex]!;
+                RelevanceJobs.Views.Add(NumericalJobs.Viewer(state.Camera.transform.position, state.Camera.cullingMask, state.FrustumPlanes));
+            }
+            float minimum = PerformanceRuntime.Options.DynamicOcclusionMinimumDistance;
+            foreach (Candidate item in Candidates)
+                RelevanceJobs.Inputs.Add(new NumericCandidate { Id = item.Id, Work = NumericWork.Occlusion,
+                    Bounds = NumericalJobs.Bounds(item.Bounds), Mask = 1 << item.Layer, MinimumDistanceSquared = minimum * minimum });
+            prepared = RelevanceJobs.Run();
+        }
+        for (int index = Candidates.Count - 1; index >= 0; index--)
+        {
+            Candidate candidate = Candidates[index];
+            bool validSnapshot = prepared && RelevanceJobs.IsCurrent && RelevanceJobs.Results[index].Id == candidate.Id &&
+                RelevanceJobs.Inputs[index].Bounds.Matches(NumericalJobs.Bounds(candidate.Renderer.bounds));
+            bool uncertain = prepared && (!validSnapshot || RelevanceJobs.Results[index].Uncertain);
             bool anyRelevant = false;
             bool allConfirmed = candidate.Eligible;
             for (int cameraIndex = 0; cameraIndex < CameraCapacity; cameraIndex++)
@@ -716,15 +740,17 @@ internal static class DynamicOcclusionRuntime
                 }
                 CameraState state = CameraStates[cameraIndex]!;
                 Camera camera = state.Camera;
-                bool relevant = (camera.cullingMask & (1 << candidate.Layer)) != 0 &&
-                                GeometryUtility.TestPlanesAABB(state.FrustumPlanes, candidate.Bounds);
+                uint bit = 1u << cameraIndex;
+                bool relevant = validSnapshot ? (RelevanceJobs.Results[index].Relevant & bit) != 0 :
+                    (camera.cullingMask & (1 << candidate.Layer)) != 0 && GeometryUtility.TestPlanesAABB(state.FrustumPlanes, candidate.Bounds);
                 vote.Relevant = relevant;
                 if (!relevant)
                     continue;
                 anyRelevant = true;
-                if (candidate.Bounds.SqrDistance(camera.transform.position) <
-                    PerformanceRuntime.Options.DynamicOcclusionMinimumDistance *
-                    PerformanceRuntime.Options.DynamicOcclusionMinimumDistance)
+                bool near = validSnapshot ? (RelevanceJobs.Results[index].Near & bit) != 0 :
+                    candidate.Bounds.SqrDistance(camera.transform.position) < PerformanceRuntime.Options.DynamicOcclusionMinimumDistance *
+                    PerformanceRuntime.Options.DynamicOcclusionMinimumDistance;
+                if (near || uncertain)
                 {
                     vote.Observation = DynamicOcclusionPolicy.ApplyResult(
                         vote.Observation, DynamicOcclusionResult.Visible, frame, _generation);
@@ -736,7 +762,7 @@ internal static class DynamicOcclusionRuntime
                     allConfirmed = false;
                 }
             }
-            candidate.Suppressed = anyRelevant && allConfirmed;
+            candidate.Suppressed = !uncertain && anyRelevant && allConfirmed;
         }
     }
 

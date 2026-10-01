@@ -19,6 +19,9 @@ internal static class PatchContracts
     };
     public static readonly PatchMethodContract[] Methods =
     {
+        new PatchMethodContract("LODManager", "GetLodSize", "System.Single", false, "UnityEngine.Transform"),
+        new PatchMethodContract("CustomLOD", "GetLODDistance", "System.Single", false, "System.Collections.Generic.List`1<UnityEngine.Vector3>"),
+        new PatchMethodContract("CustomLOD", "GetTransform", "UnityEngine.Transform", false),
         new PatchMethodContract("Ghost_AnimateWheel_v16", "Start", "System.Void", false),
         new PatchMethodContract("SetupGame", "LoadOfflineLevel", "System.Void", false),
         new PatchMethodContract("SetupGame", "TryToPrimeOnlineLevel", "System.Boolean", false),
@@ -104,6 +107,9 @@ internal static class PatchContracts
 
     public static readonly PatchFieldContract[] Fields =
     {
+        new PatchFieldContract("CustomLOD", "boundingbox", "UnityEngine.Bounds"),
+        new PatchFieldContract("CustomLOD", "dynamic", "System.Boolean"),
+        new PatchFieldContract("CustomLOD", "onlyDoShadows", "System.Boolean"),
         new PatchFieldContract("SetupGame", "v15JSON", "v15LevelJSON"),
         new PatchFieldContract("SetupGame", "v15data", "System.String"),
         new PatchFieldContract("SetupGame", "lines", "System.String[]"),

@@ -216,12 +216,30 @@ internal static class CustomLightBudgetRuntime
         Cameras[_cameraCount++] = camera;
     }
 
+    private readonly struct LightWork
+    {
+        public readonly CustomLightState State;
+        public readonly BaseState Base;
+        public readonly Vector3 Center;
+        public readonly float Radius;
+        public LightWork(CustomLightState state, BaseState baseState, Vector3 center, float radius)
+        { State = state; Base = baseState; Center = center; Radius = radius; }
+    }
+    private static readonly NumericalJobs InfluenceJobs = new NumericalJobs();
+    private static readonly List<LightWork> InfluenceWork = new List<LightWork>();
+
     private static void RebuildSelection()
     {
         for (int cameraIndex = 0; cameraIndex < _cameraCount; cameraIndex++)
             GeometryUtility.CalculateFrustumPlanes(Cameras[cameraIndex]!, FrustumPlanes[cameraIndex]);
 
         Candidates.Clear();
+        InfluenceWork.Clear();
+        InfluenceJobs.Begin();
+        bool prepareJobs = NumericalJobs.Enabled && Lights.Count >= JobBatchPolicy.NumericalThreshold;
+        if (prepareJobs)
+            for (int cameraIndex = 0; cameraIndex < _cameraCount; cameraIndex++)
+                InfluenceJobs.Views.Add(NumericalJobs.Viewer(Cameras[cameraIndex]!.transform.position, Cameras[cameraIndex]!.cullingMask, FrustumPlanes[cameraIndex]));
         BaseGameSettingsScriptableObject settings = PlayerManager.Instance.instellingen.Settings;
         for (int index = 0; index < Lights.Count; index++)
         {
@@ -232,30 +250,15 @@ internal static class CustomLightBudgetRuntime
                 !TryCalculateInfluence(state.Light, out Vector3 center, out float radius))
                 continue;
 
-            var bounds = new Bounds(center, Vector3.one * (radius * 2f));
-            float score = 0f;
-            bool visible = false;
-            for (int cameraIndex = 0; cameraIndex < _cameraCount; cameraIndex++)
+            if (prepareJobs)
             {
-                if ((state.Light.cullingMask & Cameras[cameraIndex]!.cullingMask) == 0)
-                    continue;
-                if (!GeometryUtility.TestPlanesAABB(FrustumPlanes[cameraIndex], bounds))
-                    continue;
-
-                visible = true;
-                float distanceToVolume = Mathf.Max(
-                    0f,
-                    Vector3.Distance(Cameras[cameraIndex]!.transform.position, center) - radius);
-                score = CustomLightBudgetSelector.MaxScore(
-                    score,
-                    CustomLightBudgetSelector.CalculateInfluenceScore(
-                        state.Light.intensity,
-                        radius,
-                        distanceToVolume));
-            }
-
-            if (!visible)
+                InfluenceWork.Add(new LightWork(state, baseState, center, radius));
+                InfluenceJobs.Inputs.Add(new NumericCandidate { Id = state.Id, Work = NumericWork.Light,
+                    Bounds = NumericalJobs.Bounds(new Bounds(center, Vector3.one * (radius * 2f))),
+                    Radius = radius, Intensity = state.Light.intensity, Mask = state.Light.cullingMask });
                 continue;
+            }
+            if (!CalculateInfluence(state.Light, center, radius, out float score)) continue;
 
             Candidates.Add(new CustomLightBudgetCandidate(
                 state.Id,
@@ -267,6 +270,30 @@ internal static class CustomLightBudgetRuntime
                 state.DirectSelected,
                 state.VolumetricSelected,
                 state.ShadowSelected));
+        }
+
+        if (prepareJobs)
+        {
+            bool ready = InfluenceJobs.Run();
+            for (int index = 0; index < InfluenceWork.Count; index++)
+            {
+                LightWork item = InfluenceWork[index];
+                CustomLightState state = item.State;
+                if (state.Light == null) continue;
+                bool valid = ready && InfluenceJobs.IsCurrent && InfluenceJobs.Results[index].Id == state.Id &&
+                    !InfluenceJobs.Results[index].Uncertain && TryCalculateInfluence(state.Light, out Vector3 center, out float radius) &&
+                    center == item.Center && radius == item.Radius && state.Light.intensity == InfluenceJobs.Inputs[index].Intensity &&
+                    state.Light.cullingMask == InfluenceJobs.Inputs[index].Mask;
+                float score;
+                if (valid) { if (InfluenceJobs.Results[index].Relevant == 0) continue; score = InfluenceJobs.Results[index].Score; }
+                else if (!TryCalculateInfluence(state.Light, out Vector3 currentCenter, out float currentRadius) ||
+                    !CalculateInfluence(state.Light, currentCenter, currentRadius, out score)) continue;
+                Candidates.Add(new CustomLightBudgetCandidate(state.Id, score, true,
+                    state.Volumetric != null && item.Base.Effective.VolumetricEnabled, item.Base.Effective.UnityShadows,
+                    state.Light.type == LightType.Point ? PointShadowFaceCost : SpotShadowFaceCost,
+                    state.DirectSelected, state.VolumetricSelected, state.ShadowSelected));
+            }
+            InfluenceWork.Clear();
         }
 
         PerformanceOptions options = PerformanceRuntime.Options;
@@ -295,6 +322,34 @@ internal static class CustomLightBudgetRuntime
 
         _dirty = false;
         _lastEvaluationFrame = Time.frameCount;
+    }
+
+    private static bool CalculateInfluence(Light light, Vector3 center, float radius, out float score)
+    {
+            var bounds = new Bounds(center, Vector3.one * (radius * 2f));
+            score = 0f;
+            bool visible = false;
+            for (int cameraIndex = 0; cameraIndex < _cameraCount; cameraIndex++)
+            {
+                if ((light.cullingMask & Cameras[cameraIndex]!.cullingMask) == 0)
+                    continue;
+                if (!GeometryUtility.TestPlanesAABB(FrustumPlanes[cameraIndex], bounds))
+                    continue;
+
+                visible = true;
+                float distanceToVolume = Mathf.Max(
+                    0f,
+                    Vector3.Distance(Cameras[cameraIndex]!.transform.position, center) - radius);
+                score = CustomLightBudgetSelector.MaxScore(
+                    score,
+                    CustomLightBudgetSelector.CalculateInfluenceScore(
+                        light.intensity,
+                        radius,
+                        distanceToVolume));
+            }
+
+            return visible;
+
     }
 
     private static bool TryCalculateInfluence(Light light, out Vector3 center, out float radius)

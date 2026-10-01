@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _numericalJobs;
     private readonly ConfigEntry<bool> _remoteWheelJobs;
     private readonly ConfigEntry<bool> _enableSelectedLevelPreparation;
     private readonly ConfigEntry<bool> _enableThumbnailOptimization;
@@ -188,6 +189,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _remoteWheelJobs = Bind(config, "Ghosts", "Batch Remote Wheel Raycasts", true,
                 "Batch remote-wheel physics queries with Unity jobs; retain synchronous queries below 32 due rays.");
 
+            _numericalJobs = Bind(config, "General", "Parallel LOD Light And Occlusion", true,
+                "Evaluate numerical LOD, light influence and occlusion relevance using Unity jobs at 128 candidates; snapshots and engine changes stay on the main thread.");
+
             RefreshOptions();
         }
         finally
@@ -206,6 +210,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_numericalJobs, "Parallel LOD Light And Occlusion")
                 .Entry(_remoteWheelJobs, "Batch Remote Wheel Raycasts")
                 .Entry(_enableSelectedLevelPreparation, "Prepare Levels Asynchronously")
                 .Entry(_enableThumbnailOptimization, "Optimize Thumbnail Browsing")
@@ -332,6 +337,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableNumericalJobs = _numericalJobs.Value;
         Options.EnableRemoteWheelJobs = _remoteWheelJobs.Value;
         Options.EnableSelectedLevelPreparation = _enableSelectedLevelPreparation.Value;
         Options.EnableThumbnailOptimization = _enableThumbnailOptimization.Value;

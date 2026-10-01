@@ -127,6 +127,7 @@ internal static class PerformanceRuntime
         FastGameLoadRuntime.OnOptionsChanged();
         StaticMeshCombineRuntime.OnOptionsChanged();
         DynamicOcclusionRuntime.OnOptionsChanged();
+        NumericalJobs.ReleaseAll();
         RemoteWheelJobs.OnOptionsChanged();
         GhostRuntime.OnOptionsChanged();
         CustomLightBudgetRuntime.OnOptionsChanged();
@@ -136,6 +137,7 @@ internal static class PerformanceRuntime
 
     public static void SceneUnloaded(Scene scene)
     {
+        NumericalJobs.ReleaseAll();
         RemoteWheelJobs.Release();
         MeshLodPatches.Invalidate();
         SelectedLevelRuntime.SceneUnloaded(scene);
@@ -162,6 +164,7 @@ internal static class PerformanceRuntime
         CustomLightBudgetRuntime.Shutdown();
         FastGameLoadRuntime.Shutdown();
         LoadingRuntime.Shutdown();
+        NumericalJobs.ReleaseAll();
         RemoteWheelJobs.Shutdown();
         GhostRuntime.Shutdown();
         LightingRuntime.Shutdown();
