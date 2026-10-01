@@ -127,6 +127,21 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void ParticleQueueAnchorsAndRemoteSuspensionHandshakeMatchV18()
+    {
+        using ModuleDefinition game = Game();
+        foreach (var expected in new[] { ("SpawnParticle", 4), ("FreeParticle", 1), ("DoReset", 1) })
+            Assert.Equal(expected.Item2, Method(game, "GeneralParticles", expected.Item1).Body.Instructions.Count(
+                instruction => instruction.OpCode.Code == Code.Ldfld && instruction.Operand is FieldReference field &&
+                    field.Name == "freeParticles"));
+        using ModuleDefinition mod = Mod();
+        Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.GhostRuntime", "SuspendParticles"),
+            "ZeepCentraal.Optikist.ParticlePoolRuntime", "RestoreQueue"));
+        Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.GhostPatches", "ParticleUpdatePrefix"),
+            "ZeepCentraal.Optikist.ParticlePoolRuntime", "BeforeUpdate"));
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();

@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _enableParticlePoolOptimization;
     private readonly ConfigEntry<bool> _enableLightSelectionOptimization;
     private readonly ConfigEntry<bool> _enableMeshLodOptimization;
     private readonly ConfigEntry<bool> _enableMaterialLifetime;
@@ -172,6 +173,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableLightSelectionOptimization = Bind(config, "Custom Light Limits", "Efficient Light Selection", true,
                 "Reduce light selection work while preserving budgets and ranking.");
 
+            _enableParticlePoolOptimization = Bind(config, "Particles", "Optimize Particle Pools", true,
+                "Use FIFO free lists and a shared pool warmup budget.");
+
             RefreshOptions();
         }
         finally
@@ -190,6 +194,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_enableParticlePoolOptimization, "Optimize Particle Pools")
                 .Entry(_enableLightSelectionOptimization, "Efficient Light Selection")
                 .Entry(_enableMeshLodOptimization, "Optimize Mesh LOD")
                 .Entry(_enableMaterialLifetime, "Manage Material Lifetimes")
@@ -312,6 +317,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableParticlePoolOptimization = _enableParticlePoolOptimization.Value;
         Options.EnableLightSelectionOptimization = _enableLightSelectionOptimization.Value;
         Options.EnableMeshLodOptimization = _enableMeshLodOptimization.Value;
         Options.EnableMaterialLifetime = _enableMaterialLifetime.Value;

@@ -40,6 +40,12 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(LODManager), "Register", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)),
             new PatchSpec(typeof(LODManager), "Deregister", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)),
             new PatchSpec(typeof(LODManager), "Clear", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)));
+        ParticlePoolRuntime.Configure(PatchModuleInstaller.Install(harmony, logger, "particle pool queues and warmup",
+            new PatchSpec(typeof(GeneralParticles), "DoAwake", typeof(ParticlePoolRuntime), postfix: nameof(ParticlePoolRuntime.AwakePostfix)),
+            new PatchSpec(typeof(GeneralParticles), "FreeParticle", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
+            new PatchSpec(typeof(GeneralParticles), "SpawnParticle", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
+            new PatchSpec(typeof(GeneralParticles), "DoReset", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
+            new PatchSpec(typeof(GeneralParticles), "OnDestroy", typeof(ParticlePoolRuntime), prefix: nameof(ParticlePoolRuntime.DestroyPrefix))));
         PatchFastGameLoadModule(harmony, logger);
 
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);

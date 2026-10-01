@@ -12,6 +12,11 @@ internal static class PatchContracts
 
     public static readonly PatchMethodContract[] Methods =
     {
+        new PatchMethodContract("GeneralParticles", "DoAwake", "System.Void", false),
+        new PatchMethodContract("GeneralParticles", "DoReset", "System.Void", false),
+        new PatchMethodContract("GeneralParticles", "FreeParticle", "System.Void", false, "System.Int32"),
+        new PatchMethodContract("GeneralParticles", "SpawnParticle", "System.Void", false, "System.Int32"),
+        new PatchMethodContract("GeneralParticles", "OnDestroy", "System.Void", false),
         new PatchMethodContract("LODManager", "GetTriangleIndexCount", "System.Int32", false, "UnityEngine.Mesh"),
         new PatchMethodContract("LODManager", "Update", "System.Void", false),
         new PatchMethodContract("LODManager", "CollectViewerPositions", "System.Void", false),
@@ -78,6 +83,8 @@ internal static class PatchContracts
 
     public static readonly PatchFieldContract[] Fields =
     {
+        new PatchFieldContract("GeneralParticles", "particlesPool", "System.Collections.Generic.List`1<ParticleBase>"),
+        new PatchFieldContract("GeneralParticles", "particlePrefabs", "System.Collections.Generic.List`1<ParticleBase>"),
         new PatchFieldContract("LODManager", "CurrentLOD", "System.Int32"),
         new PatchFieldContract("LODManager", "iterations", "System.Int32"),
         new PatchFieldContract("LODManager", "firstTime", "System.Boolean"),

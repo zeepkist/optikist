@@ -540,6 +540,7 @@ internal static class GhostRuntime
 
     private static void SuspendParticles(GeneralParticles particles, ParticleState state)
     {
+        ParticlePoolRuntime.RestoreQueue(particles);
         foreach (ParticleBase particle in particles.particlesPool)
         {
             if (particle != null)
@@ -758,7 +759,8 @@ internal static class GhostPatches
     public static bool FadeUpdatePrefix(FadeGhostModel __instance) => GhostRuntime.UpdateFade(__instance);
 
     public static void ParticleAwakePrefix(GeneralParticles __instance) => GhostRuntime.CaptureParticleDefaults(__instance);
-    public static bool ParticleUpdatePrefix(GeneralParticles __instance) => GhostRuntime.BeforeParticleUpdate(__instance);
+    public static bool ParticleUpdatePrefix(GeneralParticles __instance)
+        => GhostRuntime.BeforeParticleUpdate(__instance) && ParticlePoolRuntime.BeforeUpdate(__instance);
     public static void BridgeStartPostfix(UnityParticlesBridge __instance) => GhostRuntime.RegisterBridge(__instance);
     public static void EmitterStartPostfix(UnityParticleCustomEmitter __instance) => GhostRuntime.EmitterStarting(__instance);
     public static void EmitterSetPrefix(UnityParticleCustomEmitter __instance, bool active) => GhostRuntime.BeforeSetEmitting(__instance, active);
