@@ -213,24 +213,33 @@ internal sealed class PerformanceConfigService : IDisposable
         SettingsApi.ConfigureModSettingsTabs(plugin, builder =>
         {
             builder.Tab("General")
+                .Drawer(new ZeepSettingsHeaderDrawer("Mod"))
                 .Entry(_enabled, "Enable Mod")
-                .Entry(_threadedMeshPreparation, "Prepare Mesh Combines On Workers")
-                .Entry(_numericalJobs, "Parallel LOD Light And Occlusion")
-                .Entry(_remoteWheelJobs, "Batch Remote Wheel Raycasts")
-                .Entry(_enableSelectedLevelPreparation, "Prepare Levels Asynchronously")
-                .Entry(_enableThumbnailOptimization, "Optimize Thumbnail Browsing")
-                .Entry(_enableParticlePoolOptimization, "Optimize Particle Pools")
-                .Entry(_enableLightSelectionOptimization, "Efficient Light Selection")
-                .Entry(_enableMeshLodOptimization, "Optimize Mesh LOD")
-                .Entry(_enableMaterialLifetime, "Manage Material Lifetimes")
-                .Entry(_enableReceivedLevelBuilder, "Efficient Packet Assembly")
-                .Entry(_enableFanScratch, "Reuse Fan Scratch")
                 .Drawer(new ZeepSettingsHeaderDrawer("Game Launch"))
                 .Entry(_enableFastGameLoad, "Fast Game Load")
                 .Entry(_skipIntro, "Skip Intro")
-                .Drawer(new ZeepSettingsHeaderDrawer("Levels"))
+                .Drawer(new ZeepSettingsHeaderDrawer("Physics"))
+                .Entry(_enableFanScratch, "Reuse Fan Scratch")
+                .Drawer(new ZeepSettingsHeaderDrawer("Materials"))
+                .Entry(_enableMaterialLifetime, "Material Lifetimes")
+                .Drawer(new ZeepSettingsHeaderDrawer("Particles"))
+                .Entry(_enableParticlePoolOptimization, "Fast Particle Pools")
+                .Drawer(new ZeepSettingsHeaderDrawer("Parallel Calculations"))
+                .Entry(_numericalJobs, "LOD Lights Occlusion")
+                .Drawer(new ZeepSettingsHeaderDrawer("Diagnostics"))
+                .Entry(_logStartupSummary, "Startup Summary");
+
+            builder.Tab("Levels")
+                .Drawer(new ZeepSettingsHeaderDrawer("Loading"))
                 .Entry(_enableLevelLoadBatching, "Fast Level Load")
+                .Entry(_enableSelectedLevelPreparation, "Prepare Level Data")
+                .Drawer(new ZeepSettingsHeaderDrawer("Browsing"))
+                .Entry(_enableThumbnailOptimization, "Async Thumbnails")
+                .Drawer(new ZeepSettingsHeaderDrawer("Mesh LOD"))
+                .Entry(_enableMeshLodOptimization, "Optimize Mesh LOD")
+                .Drawer(new ZeepSettingsHeaderDrawer("Mesh Combining"))
                 .Entry(_enableStaticLevelMeshCombining, "Merge Meshes")
+                .Entry(_threadedMeshPreparation, "Worker Mesh Combining")
                 .Entry(_staticMeshCombineChunkSize, "Chunk Size")
                 .Entry(_staticMeshCombineMinRenderers, "Min Blocks")
                 .Drawer(new ZeepSettingsHeaderDrawer("Dynamic Occlusion"))
@@ -241,12 +250,15 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_dynamicOcclusionMinimumDistance, "Min Distance");
 
             builder.Tab("Online")
-                .Drawer(new ZeepSettingsHeaderDrawer("Remote Player Soapboxes"))
+                .Drawer(new ZeepSettingsHeaderDrawer("Level Transfer"))
+                .Entry(_enableReceivedLevelBuilder, "Fast Packet Assembly")
+                .Drawer(new ZeepSettingsHeaderDrawer("Remote Soapboxes"))
                 .Entry(_enableFadeMaterialCaching, "Cache Materials")
                 .Entry(_enableDisabledParticleSuspension, "Suspend Particles")
                 .Entry(_enableDisabledRagdollSuspension, "Kinematic Ragdolls")
-                .Drawer(new ZeepSettingsHeaderDrawer("Distant Wheel Suspension"))
-                .Entry(_enableDistantWheelPhysicsLod, "Enable")
+                .Drawer(new ZeepSettingsHeaderDrawer("Wheel Suspension"))
+                .Entry(_remoteWheelJobs, "Batch Wheel Raycasts")
+                .Entry(_enableDistantWheelPhysicsLod, "Distant Wheel LOD")
                 .Drawer(new PerformancePresetDrawer<float>(_wheelPhysicsLodStartDistance, "Enabled Distance",
                     PerformanceSettingPresets.WheelDistances, PerformanceSettingPresets.WheelDistanceLabels))
                 .Drawer(new PerformancePresetDrawer<int>(_distantWheelRaycastInterval, "Update Frequency",
@@ -260,6 +272,7 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_enableLogicLightChangeDetection, "Light Logic")
                 .Drawer(new ZeepSettingsHeaderDrawer("Custom Light Limits"))
                 .Entry(_enableCustomLightBudget, "Limit Lights")
+                .Entry(_enableLightSelectionOptimization, "Fast Light Selection")
                 .Entry(_maxCustomDirectLights, "Max Direct Lights")
                 .Entry(_maxCustomVolumetricLights, "Max Volumetric Lights")
                 .Drawer(new PerformancePresetDrawer<int>(_customLightShadowFaceBudget, "Max Shadow Faces",
@@ -269,19 +282,16 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_lightLodIntervalFrames, "Update Frequency");
 
             builder.Tab("Reflections")
+                .Drawer(new ZeepSettingsHeaderDrawer("Sky Reflections"))
                 .Entry(_enableReflectionStateGuards, "Skip Re-render")
                 .Entry(_enableOwnedCubemapCleanup, "Cleanup Cubemaps")
                 .Entry(_reflectedSkyCubemapResolution, "Sky Quality")
-                .Entry(_enableCameraOriginRacerReflections, "Accurate Reflections");
-
-            builder.Tab("Experimental")
+                .Entry(_enableCameraOriginRacerReflections, "Accurate Reflections")
                 .Drawer(new ZeepSettingsHeaderDrawer("Reflection Updates"))
                 .Entry(_enableRealtimeProbeThrottling, "Throttle Reflections")
                 .Entry(_realtimeProbeUpdatesPerSecond, "Updates per Second")
                 .Entry(_realtimeProbeMovementThreshold, "Movement Threshold")
-                .Entry(_enableScriptedProbeTimeSlicing, "Spread Probe Updates")
-                .Drawer(new ZeepSettingsHeaderDrawer("Diagnostics"))
-                .Entry(_logStartupSummary, "Startup Summary");
+                .Entry(_enableScriptedProbeTimeSlicing, "Spread Probe Updates");
         });
         // Entry-level layouts do not mark legacy storage sections as assigned in ZeepSDK.
         // Only show the configured tabs, not a second copy of those sections underneath.
@@ -311,6 +321,10 @@ internal sealed class PerformanceConfigService : IDisposable
 
     private ConfigEntry<T> Bind<T>(ConfigFile config, string section, string key, T defaultValue, ConfigDescription description)
     {
+        // Wrap once for SDK entries, preset drawers and persisted config comments.
+        // Keep acceptable values and metadata intact.
+        description = new ConfigDescription(PerformanceSettingsText.WrapTooltip(description.Description),
+            description.AcceptableValues, description.Tags);
         T previousValue = defaultValue;
         bool migrate = false;
         string? legacySection, legacyKey;

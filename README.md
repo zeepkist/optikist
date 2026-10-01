@@ -121,19 +121,27 @@ whether a level benefits.
 
 Open ZeepSDK's in-game mod settings panel and select **Optikist**.
 
-Five tabs keep navigation usable at lower resolutions:
+Five tabs group related settings into categories:
 
-- **General:** Enable Mod; Game Launch; Levels; Dynamic Occlusion.
-- **Online:** Remote Player Soapboxes; Distant Wheel Suspension.
+- **General:** Mod; Game Launch; Physics; Materials; Particles; Parallel Calculations; Diagnostics.
+- **Levels:** Loading; Browsing; Mesh LOD; Mesh Combining; Dynamic Occlusion.
+- **Online:** Level Transfer; Remote Soapboxes; Wheel Suspension.
 - **Lights:** Light Updates; Custom Light Limits; Distant Light Updates.
-- **Reflections:** Skip Re-render; Cleanup Cubemaps; Sky Quality; Accurate Reflections.
-- **Experimental:** reflection throttling/time slicing (off by default), plus Diagnostics.
+- **Reflections:** Sky Reflections; Reflection Updates.
+
+Displayed option titles and category headers fit within 22 characters.
+Tooltips wrap at word boundaries within 40 characters per line using explicit `\n` breaks;
+existing paragraph breaks and warnings remain intact.
+Display labels and tab placement do not change saved config keys, values, defaults or ranges.
+Reflection updates now share the Reflections tab; Diagnostics moves to General.
+Mesh combining and dynamic occlusion remain disabled by default.
 
 Wheel distance presets are Performance (16 m), Balanced (32 m, default), High (64 m),
 Very High (80 m), and Extreme (128 m). Wheel update intervals are Performance (30 frames),
 Balanced (15), High (4, default), and Very High (2). Shadow-face presets are Performance (6),
 Balanced (12, default), High (18), and Extreme (32).
-Individual config entries now use the short on-screen titles, without numeric prefixes.
+Config entries keep their existing keys, without numeric prefixes. Some short display labels
+use different wording to fit the settings panel.
 Old keys migrate to the renamed sections and entries; an already-saved new value takes precedence.
 Custom numeric values display as **Custom** until a preset or Reset is chosen.
 Moving an option does not enable it.
@@ -264,7 +272,7 @@ Dispatch to a bounded worker took 0.0020 ms on the calling thread; total complet
 Worker preparation moves this work off the main thread; it does not reduce its total elapsed cost.
 Snapshot acquisition, waiting during cancellation, and native mesh creation are excluded.
 
-Final managed validation: 314 tests pass in both Debug and Release, including opt-in Cecil audits
+Final managed validation: 323 tests pass in both Debug and Release, including opt-in Cecil audits
 against the supplied V18 assemblies; both Performance solution builds have zero warnings/errors.
 No playable Zeepkist session was available. Live launch/Skip Intro, browsing, local/Adventure/Workshop
 and received online loading, ghosts, lighting/reflections, mesh combining, occlusion, and disable/unload

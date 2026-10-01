@@ -75,6 +75,61 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void SettingsLayoutShowsEveryOptionOnceWithShortTitlesAndCategories()
+    {
+        using ModuleDefinition mod = Mod();
+        TypeDefinition service = Type(mod, "ZeepCentraal.Optikist.PerformanceConfigService");
+        MethodDefinition layout = Assert.Single(service.Methods, method => method.HasBody &&
+            method.Body.Instructions.Any(instruction => instruction.Operand is MethodReference target &&
+                target.DeclaringType.FullName == "ZeepSDK.Settings.ModSettingsTabsBuilder" && target.Name == "Tab"));
+        var tabs = new System.Collections.Generic.List<string>();
+        var entries = new System.Collections.Generic.Dictionary<string, string>();
+        string? tab = null;
+        string? category = null;
+        foreach (Instruction instruction in layout.Body.Instructions)
+        {
+            if (!(instruction.Operand is MethodReference target)) continue;
+            if (target.Name == "Tab")
+            {
+                // Tab passes an empty params array after its label.
+                tab = Assert.IsType<string>(instruction.Previous.Previous.Operand);
+                tabs.Add(tab);
+                category = null;
+            }
+            else if (target.DeclaringType.Name == "ZeepSettingsHeaderDrawer" && target.Name == ".ctor")
+            {
+                category = Assert.IsType<string>(instruction.Previous.Operand);
+                Assert.InRange(category.Length, 1, PerformanceSettingsText.MaximumTitleLength);
+            }
+            else if (target.Name == "Entry" || (target.Name == ".ctor" &&
+                target.DeclaringType.Name.StartsWith("PerformancePresetDrawer`", StringComparison.Ordinal)))
+            {
+                Instruction fieldLoad = instruction.Previous;
+                while (fieldLoad.OpCode.Code != Code.Ldfld) fieldLoad = fieldLoad.Previous;
+                FieldReference field = Assert.IsAssignableFrom<FieldReference>(fieldLoad.Operand);
+                string title = Assert.IsType<string>(fieldLoad.Next.Operand);
+                Assert.InRange(title.Length, 1, PerformanceSettingsText.MaximumTitleLength);
+                Assert.False(string.IsNullOrEmpty(tab));
+                Assert.False(string.IsNullOrEmpty(category));
+                Assert.True(entries.TryAdd(field.Name, tab + "/" + category), "Duplicate option: " + field.Name);
+            }
+        }
+        Assert.Equal(new[] { "General", "Levels", "Online", "Lights", "Reflections" }, tabs);
+        Assert.Equal(service.Fields.Where(field => field.FieldType.Name == "ConfigEntry`1")
+            .Select(field => field.Name).OrderBy(name => name), entries.Keys.OrderBy(name => name));
+        Assert.Equal("General/Game Launch", entries["_skipIntro"]);
+        Assert.Equal("Levels/Loading", entries["_enableSelectedLevelPreparation"]);
+        Assert.Equal("Levels/Mesh Combining", entries["_threadedMeshPreparation"]);
+        Assert.Equal("Online/Level Transfer", entries["_enableReceivedLevelBuilder"]);
+        Assert.Equal("Online/Wheel Suspension", entries["_remoteWheelJobs"]);
+        Assert.Equal("Lights/Custom Light Limits", entries["_enableLightSelectionOptimization"]);
+        Assert.Equal("Reflections/Reflection Updates", entries["_enableRealtimeProbeThrottling"]);
+        MethodDefinition bind = Assert.Single(service.Methods, method => method.Name == "Bind" &&
+            method.Parameters.Last().ParameterType.Name == "ConfigDescription");
+        Assert.Equal(1, Calls(bind, "ZeepCentraal.Optikist.PerformanceSettingsText", "WrapTooltip"));
+    }
+
+    [V18Fact]
     public void FanScratchAnchorIsUniqueAndTheModClearsScratchInItsFinalizer()
     {
         using ModuleDefinition game = Game();
