@@ -8,7 +8,6 @@ namespace ZeepCentraal.Optikist.Tests;
 public sealed class BundleProjectTests
 {
     [Theory]
-    [InlineData("OcclusionAssets")]
     [InlineData("DxrAssets")]
     public void BundleProjectsEnableNativeAssetBundleModule(string project)
     {

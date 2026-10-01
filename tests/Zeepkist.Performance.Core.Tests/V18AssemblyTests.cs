@@ -75,6 +75,27 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void DynamicOcclusionHasNoRuntimeOptionsHooksOrShaderLoader()
+    {
+        using ModuleDefinition mod = Mod();
+        Assert.DoesNotContain(AllTypes(mod.Types), type =>
+            type.Name.StartsWith("DynamicOcclusion", StringComparison.Ordinal) || type.Name == "UnityAssetBundleHeader");
+        TypeDefinition options = Type(mod, "ZeepCentraal.Optikist.PerformanceOptions");
+        Assert.DoesNotContain(options.Fields, field => field.Name.Contains("DynamicOcclusion", StringComparison.Ordinal));
+        Assert.DoesNotContain(Type(mod, "ZeepCentraal.Optikist.NumericWork").Fields, field => field.Name == "Occlusion");
+        foreach (MethodDefinition method in AllTypes(mod.Types).SelectMany(type => type.Methods).Where(method => method.HasBody))
+        {
+            Assert.DoesNotContain(method.Body.Instructions, instruction =>
+                instruction.Operand is MethodReference target && target.DeclaringType.Name.StartsWith("DynamicOcclusion", StringComparison.Ordinal));
+            Assert.DoesNotContain(method.Body.Instructions, instruction => instruction.OpCode.Code == Code.Ldstr &&
+                (Equals(instruction.Operand, "Dynamic Occlusion") || Equals(instruction.Operand, "ZeepCentraal.Optikist.occlusion")));
+        }
+        // The remaining numerical jobs still support LOD and light evaluation.
+        Assert.Contains(Type(mod, "ZeepCentraal.Optikist.NumericWork").Fields, field => field.Name == "Lod");
+        Assert.Contains(Type(mod, "ZeepCentraal.Optikist.NumericWork").Fields, field => field.Name == "Light");
+    }
+
+    [V18Fact]
     public void SettingsLayoutShowsEveryOptionOnceWithShortTitlesAndCategories()
     {
         using ModuleDefinition mod = Mod();

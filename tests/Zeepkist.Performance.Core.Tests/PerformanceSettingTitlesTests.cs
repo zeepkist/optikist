@@ -6,6 +6,7 @@ namespace ZeepCentraal.Optikist.Tests;
 public sealed class PerformanceSettingTitlesTests
 {
     [Theory]
+    [InlineData("General", "Parallel LOD And Lights", "General", "Parallel LOD Light And Occlusion")]
     [InlineData("Levels", "Fast Level Load", "2. Loading", "2. Level-Load Batching")]
     [InlineData("Levels", "Merge Meshes", "6. Experimental", "7.2 Static Level Mesh Combining")]
     [InlineData("Remote Player Soapboxes", "Pool Transforms", "3. Online Ghosts", "1. Interpolation Pooling")]

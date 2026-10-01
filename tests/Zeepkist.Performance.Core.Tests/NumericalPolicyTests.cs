@@ -43,12 +43,12 @@ public sealed class NumericalPolicyTests
         Assert.Equal(CustomLightBudgetSelector.CalculateInfluenceScore(3, 5, 2), result.Score);
     }
     [Fact]
-    public void OcclusionKeepsStrictMinimumDistanceAndInclusiveFrustumEdges()
+    public void LightKeepsLayerMasksAndInclusiveFrustumEdges()
     {
-        var input = new NumericCandidate { Work = NumericWork.Occlusion, Mask = 1, MinimumDistanceSquared = 81,
+        var input = new NumericCandidate { Work = NumericWork.Light, Mask = 1, Radius = 1, Intensity = 1,
             Bounds = new NumericBounds { Extents = new NumericVector(1, 1, 1) } };
         NumericResult result = NumericalPolicy.Evaluate(input, new[] { Viewer(10), Viewer(9.99f), Viewer(0, 2) });
-        Assert.Equal(3u, result.Relevant); Assert.Equal(2u, result.Near);
+        Assert.Equal(3u, result.Relevant);
         input.Bounds.Center = new NumericVector(101, 0, 0);
         Assert.Equal(1u, NumericalPolicy.Evaluate(input, new[] { Viewer(0) }).Relevant);
         input.Bounds.Center = new NumericVector(101.01f, 0, 0);
@@ -58,10 +58,10 @@ public sealed class NumericalPolicyTests
     public void CorruptLaterPlanesCannotHideAnAlreadyRejectedCandidate()
     {
         NumericViewer viewer = Viewer(0); viewer.P5.Distance = float.NaN;
-        var input = new NumericCandidate { Work = NumericWork.Occlusion, Mask = -1,
+        var input = new NumericCandidate { Work = NumericWork.Light, Mask = -1, Radius = 1, Intensity = 1,
             Bounds = new NumericBounds { Center = new NumericVector(-200, 0, 0), Extents = new NumericVector(1, 1, 1) } };
         NumericResult result = NumericalPolicy.Evaluate(input, new[] { viewer });
-        Assert.True(result.Uncertain); Assert.Equal(1u, result.Relevant); Assert.Equal(1u, result.Near);
+        Assert.True(result.Uncertain); Assert.Equal(1u, result.Relevant); Assert.True(result.Score > 0f);
     }
     [Fact]
     public void SerialAndParallelKernelsProduceIdenticalOrderedResults()
@@ -69,8 +69,8 @@ public sealed class NumericalPolicyTests
         var random = new Random(128);
         NumericViewer[] viewers = { Viewer(-10), Viewer(40), Viewer(150, 4) };
         NumericCandidate[] inputs = Enumerable.Range(0, 2048).Select(i => new NumericCandidate {
-            Id = i, Work = (NumericWork)(i % 3), Mask = i % 7, Radius = 5, Intensity = i % 10, Scale = 0.01f + i % 5,
-            MinimumDistanceSquared = 400, Dynamic = i % 2 == 0,
+            Id = i, Work = (NumericWork)(i % 2), Mask = i % 7, Radius = 5, Intensity = i % 10, Scale = 0.01f + i % 5,
+            Dynamic = i % 2 == 0,
             Bounds = new NumericBounds { Center = new NumericVector(random.Next(-150, 150), random.Next(-150, 150), random.Next(-150, 150)),
                 Extents = new NumericVector(random.Next(1, 20), random.Next(1, 20), random.Next(1, 20)) }
         }).ToArray();

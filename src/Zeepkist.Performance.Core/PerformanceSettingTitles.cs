@@ -9,6 +9,7 @@ public static class PerformanceSettingTitles
 {
     private static readonly string[][] Names =
     {
+        new[] { "General", "Parallel LOD And Lights", "General", "Parallel LOD Light And Occlusion" },
         new[] { "General", "Enable Mod", "1. General", "1. Enabled" },
         new[] { "Game Launch", "Fast Game Load", "2. Loading", "1. Fast Game Load" },
         new[] { "Game Launch", "Skip Intro", "2. Loading", "4. Skip Intro" },
@@ -16,11 +17,6 @@ public static class PerformanceSettingTitles
         new[] { "Levels", "Merge Meshes", "6. Experimental", "7.2 Static Level Mesh Combining" },
         new[] { "Levels", "Chunk Size", "6. Experimental", "7.3 Static Mesh Chunk Size" },
         new[] { "Levels", "Min Blocks", "6. Experimental", "7.5 Static Mesh Minimum Renderers" },
-        new[] { "Dynamic Occlusion", "Dynamic Occlusion", "6. Experimental", "7.6 Dynamic Occlusion Culling" },
-        new[] { "Dynamic Occlusion", "Depth Buffer", "6. Experimental", "7.7 Dynamic Occlusion Depth Resolution" },
-        new[] { "Dynamic Occlusion", "Meshes per Update", "6. Experimental", "7.8 Dynamic Occlusion Queries Per Camera" },
-        new[] { "Dynamic Occlusion", "Update Frequency", "6. Experimental", "7.9 Dynamic Occlusion Query Interval" },
-        new[] { "Dynamic Occlusion", "Min Distance", "6. Experimental", "7.10 Dynamic Occlusion Minimum Distance" },
         new[] { "Remote Player Soapboxes", "Pool Transforms", "3. Online Ghosts", "1. Interpolation Pooling" },
         new[] { "Remote Player Soapboxes", "Cache Materials", "3. Online Ghosts", "2. Fade Material Caching" },
         new[] { "Remote Player Soapboxes", "Suspend Particles", "3. Online Ghosts", "3. Suspend Disabled Particles" },

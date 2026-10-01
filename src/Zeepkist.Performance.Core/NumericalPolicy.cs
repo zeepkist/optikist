@@ -24,33 +24,26 @@ public struct NumericViewer
             case 3: return P3; case 4: return P4; default: return P5; }
     }
 }
-public enum NumericWork { Lod, Light, Occlusion }
+public enum NumericWork { Lod, Light }
 public struct NumericCandidate
 {
     public NumericWork Work;
     public NumericBounds Bounds;
     public int Id, Mask;
-    public float Scale, Radius, Intensity, MinimumDistanceSquared;
+    public float Scale, Radius, Intensity;
     public bool Dynamic;
 }
 public struct NumericResult
 {
     public int Id;
     public float Distance, Score;
-    public uint Relevant, Near;
+    public uint Relevant;
     public bool Uncertain;
 }
 public static class NumericalPolicy
 {
     public static NumericResult Begin(NumericCandidate candidate)
         => new NumericResult { Id = candidate.Id, Distance = float.MaxValue };
-    public static float SqrDistance(NumericVector point, NumericBounds bounds)
-    {
-        float x = Math.Max(0f, Math.Abs(point.X - bounds.Center.X) - bounds.Extents.X);
-        float y = Math.Max(0f, Math.Abs(point.Y - bounds.Center.Y) - bounds.Extents.Y);
-        float z = Math.Max(0f, Math.Abs(point.Z - bounds.Center.Z) - bounds.Extents.Z);
-        return x * x + y * y + z * z;
-    }
     public static float Distance(NumericVector a, NumericVector b)
     {
         float x = a.X - b.X, y = a.Y - b.Y, z = a.Z - b.Z;
@@ -105,22 +98,14 @@ public static class NumericalPolicy
         result.Uncertain |= uncertain;
         if (!intersects && !uncertain) return;
         result.Relevant |= bit;
-        if (candidate.Work == NumericWork.Occlusion)
-        {
-            if (uncertain || SqrDistance(viewer.Position, candidate.Bounds) < candidate.MinimumDistanceSquared) result.Near |= bit;
-        }
-        else
-        {
-            float distance = Math.Max(0f, Distance(viewer.Position, candidate.Bounds.Center) - candidate.Radius);
-            result.Score = CustomLightBudgetSelector.MaxScore(result.Score,
-                CustomLightBudgetSelector.CalculateInfluenceScore(candidate.Intensity, candidate.Radius, distance));
-        }
+        float lightDistance = Math.Max(0f, Distance(viewer.Position, candidate.Bounds.Center) - candidate.Radius);
+        result.Score = CustomLightBudgetSelector.MaxScore(result.Score,
+            CustomLightBudgetSelector.CalculateInfluenceScore(candidate.Intensity, candidate.Radius, lightDistance));
     }
+
     public static void Finish(ref NumericResult result, NumericCandidate candidate)
     {
         if (candidate.Work == NumericWork.Lod && candidate.Dynamic) result.Distance *= 2f;
-        // Uncertain occlusion can never supply evidence to hide a renderer.
-        if (candidate.Work == NumericWork.Occlusion && result.Uncertain) result.Near |= result.Relevant;
     }
     public static NumericResult Evaluate(NumericCandidate candidate, NumericViewer[] viewers)
     {

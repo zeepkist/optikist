@@ -94,7 +94,6 @@ internal static class PerformanceRuntime
         MaterialLifetimePatches.OnOptionsChanged();
         LoadingRuntime.Initialize();
         ReflectionRuntime.Initialize();
-        DynamicOcclusionRuntime.Initialize(logger);
     }
 
     public static void Tick()
@@ -102,7 +101,6 @@ internal static class PerformanceRuntime
         SelectedLevelRuntime.Tick();
         ThumbnailRuntime.Tick();
         FastGameLoadRuntime.Tick();
-        DynamicOcclusionRuntime.Tick();
         GhostRuntime.Tick();
         ParticlePoolRuntime.Tick();
         LightingRuntime.Tick();
@@ -113,7 +111,6 @@ internal static class PerformanceRuntime
     {
         RemoteWheelJobs.Flush();
         CustomLightBudgetRuntime.LateTick();
-        DynamicOcclusionRuntime.LateTick();
     }
 
     public static void OnOptionsChanged()
@@ -126,7 +123,6 @@ internal static class PerformanceRuntime
         MaterialLifetimePatches.OnOptionsChanged();
         FastGameLoadRuntime.OnOptionsChanged();
         StaticMeshCombineRuntime.OnOptionsChanged();
-        DynamicOcclusionRuntime.OnOptionsChanged();
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.OnOptionsChanged();
         GhostRuntime.OnOptionsChanged();
@@ -144,7 +140,6 @@ internal static class PerformanceRuntime
         ThumbnailRuntime.SceneUnloaded(scene);
         FastGameLoadRuntime.SceneUnloaded(scene);
         StaticMeshCombineRuntime.SceneUnloaded(scene);
-        DynamicOcclusionRuntime.SceneUnloaded(scene);
         ReflectionRuntime.SceneUnloaded();
         CustomLightBudgetRuntime.SceneUnloaded();
         MaterialLifetimePatches.OnOptionsChanged();
@@ -160,7 +155,6 @@ internal static class PerformanceRuntime
         ParticlePoolRuntime.Shutdown();
         MaterialLifetimePatches.Shutdown();
         StaticMeshCombineRuntime.Shutdown();
-        DynamicOcclusionRuntime.Shutdown();
         CustomLightBudgetRuntime.Shutdown();
         FastGameLoadRuntime.Shutdown();
         LoadingRuntime.Shutdown();
@@ -183,11 +177,7 @@ internal static class PerformanceRuntime
            $"camera-following racer reflections={OnOff(Options.EnableCameraOriginRacerReflections)}; " +
            $"static mesh combining={OnOff(Options.EnableStaticLevelMeshCombining)} " +
            $"({Options.StaticMeshCombineChunkSize} m/{Options.StaticMeshCombineBuildBudgetMs} ms/" +
-           $"min {Options.StaticMeshCombineMinRenderers}); " +
-           $"dynamic occlusion={OnOff(Options.EnableDynamicOcclusionCulling)} " +
-           $"({Options.DynamicOcclusionDepthResolution}px/{Options.DynamicOcclusionQueriesPerCamera} queries/" +
-           $"{Options.DynamicOcclusionQueryIntervalFrames} frames/{Options.DynamicOcclusionMinimumDistance:0.#} m) " +
-           "(experimental).";
+           $"min {Options.StaticMeshCombineMinRenderers}) (experimental).";
 
     private static string OnOff(bool value) => value ? "on" : "off";
 }

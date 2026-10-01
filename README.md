@@ -48,7 +48,7 @@ and startup logging aligned with the assembly release version.
 - Thumbnail cache internals are runtime-only V18 contracts: the supplied game exposes newer cache bookkeeping than the NuGet reference assembly. A mismatch disables the complete thumbnail module.
 - **Prepare Levels Asynchronously** reads selected files and prepares JSON using at most two workers, including online, Adventure and test levels. Unity resources, warnings and gameplay handoff remain on the main thread; stale requests are discarded and started work drains before fallback. Custom global JSON serializers retain vanilla loading.
 - Remote wheels batch 32 due physics queries at a time with V18 PhysicsScene-aware Unity jobs (one hit per ray). Jobs complete in LateUpdate before visual application; smaller batches use the original scene query. The independent switch defaults on and does not enable distant-wheel LOD. Disable, owner destruction, and scene teardown complete jobs before releasing buffers.
-- Numerical LOD distances, custom-light influence, and occlusion relevance use reusable Unity job buffers for 128 or more candidates. Bounds, cameras, frustum planes, masks, identifiers, and settings are captured on the main thread. Jobs complete before decisions; stale or uncertain occlusion snapshots remain visible. Existing LOD thresholds, light ranking, occlusion confirmation, and parent feature defaults are preserved.
+- Numerical LOD distances and custom-light influence use reusable Unity job buffers for 128 or more candidates. Bounds, cameras, frustum planes, masks, identifiers, and settings are captured on the main thread. Jobs complete before decisions. Existing LOD thresholds, light ranking, and parent feature defaults are preserved.
 - Static mesh combining prepares groups, partitions, relative transforms, and lightmap offsets on bounded workers after both stability observations. Worker snapshots contain identifiers and values only. Sources are revalidated before mesh creation and atomic activation; cancellation drains preparation before vanilla handoff. The independent preparation switch defaults on; static mesh combining retains its existing default.
 - v14/v15 block loading batched to an internal 50 ms main-thread budget.
 - Reusable per-fan collider scratch storage, controlled by **Reuse Fan Scratch** (enabled by default).
@@ -97,11 +97,6 @@ Experimental options default off:
   minimum, 60,000-vertex outputs, and an internal 50 ms loading-frame budget reduce draw submissions while
   preserving source colliders and scripts. Original renderers restore on disable, failure, unload,
   or plugin shutdown.
-- Dynamic occlusion culling builds a per-gameplay-camera 256/512/1024 Hi-Z depth pyramid and tests
-  opaque/cutout level renderer bounds asynchronously. Two fresh hidden results from every relevant
-  camera are required before raster suppression. Shadows remain enabled; reflection, thumbnail, and
-  unrelated cameras see restored geometry. Default: 512 px, 2,048 queries/camera every two frames,
-  15 m minimum distance. `LevelEditor2` and `WorkshopEditor` bypass this first version.
 - Far-light distance checks can use deterministic phases instead of random polling.
 
 Camera-origin racer reflections preserve vanilla behavior when disabled and bypass split-screen.
@@ -126,7 +121,7 @@ Open ZeepSDK's in-game mod settings panel and select **Optikist**.
 Five tabs group related settings into categories:
 
 - **General:** Mod; Game Launch; Physics; Materials; Particles; Parallel Calculations; Diagnostics.
-- **Levels:** Loading; Browsing; Mesh LOD; Mesh Combining; Dynamic Occlusion.
+- **Levels:** Loading; Browsing; Mesh LOD; Mesh Combining.
 - **Online:** Level Transfer; Remote Soapboxes; Wheel Suspension.
 - **Lights:** Light Updates; Custom Light Limits; Distant Light Updates.
 - **Reflections:** Sky Reflections; Reflection Updates.
@@ -136,9 +131,11 @@ Tooltips use plain player-facing descriptions and fit within 40 characters per l
 Single line breaks are reflowed; blank lines preserve separate paragraphs and warnings.
 Wrapping fills each line and avoids lone final words when moving a word does not add lines
 or leave a lone word on the preceding line.
-Display labels and tab placement do not change saved config keys, values, defaults or ranges.
+Remaining option values, defaults and ranges stay unchanged. The numerical jobs key migrates
+to `Parallel LOD And Lights`, preserving its saved value.
 Reflection updates now share the Reflections tab; Diagnostics moves to General.
-Mesh combining and dynamic occlusion remain disabled by default.
+Mesh combining remains disabled by default.
+Dynamic Occlusion is removed. Old settings and its old bundle are no longer used.
 
 Wheel distance presets are Performance (16 m), Balanced (32 m, default), High (64 m),
 Very High (80 m), and Extreme (128 m). Wheel update intervals are Performance (30 frames),
@@ -202,7 +199,8 @@ translations are unchanged.
 
 ## Build and install
 
-Requirements: Windows .NET 8 SDK and Unity 2021.3.10f1, matching Zeepkist's runtime exactly.
+Requirements: Windows .NET 8 SDK. Building the optional loading UI also requires Unity
+2021.3.10f1, matching Zeepkist's runtime exactly.
 
 To build the consolidated UI locally from your own v18 AssetRipper export:
 
@@ -227,7 +225,6 @@ Without `-ZeepkistPath`, artifacts are written to `artifacts\performance-mod`:
 
 ```text
 ZeepCentraal.Optikist.dll
-ZeepCentraal.Optikist.occlusion
 ZeepCentraal.Optikist.loading  (when built; required for consolidated loading)
 ```
 
@@ -241,9 +238,6 @@ Do not copy `ZeepSDK.dll` from build output. Install ZeepSDK separately through 
 Both build scripts install directly into `plugins`, reject duplicate copies in child directories,
 and require Zeepkist to be closed. Existing DLL/bundle pairs are backed up under
 `BepInEx\backups\performance-<id>` before replacement; installed SHA-256 hashes are verified.
-Missing/incompatible occlusion bundle disables only experimental dynamic occlusion module.
-Bundle compatibility is checked before Unity's native loader is called. Failed loads remain disabled
-until settings change, preventing per-frame native error stacks and frame-rate collapse.
 
 ## Core performance measurements
 
@@ -276,10 +270,10 @@ Dispatch to a bounded worker took 0.0020 ms on the calling thread; total complet
 Worker preparation moves this work off the main thread; it does not reduce its total elapsed cost.
 Snapshot acquisition, waiting during cancellation, and native mesh creation are excluded.
 
-Final managed validation: 326 tests pass in both Debug and Release, including opt-in Cecil audits
+Final managed validation: 292 tests pass in both Debug and Release, including opt-in Cecil audits
 against the supplied V18 assemblies; both Performance solution builds have zero warnings/errors.
 No playable Zeepkist session was available. Live launch/Skip Intro, browsing, local/Adventure/Workshop
-and received online loading, ghosts, lighting/reflections, mesh combining, occlusion, and disable/unload
+and received online loading, ghosts, lighting/reflections, mesh combining and disable/unload
 restoration remain unverified. Game frame-time, CPU, memory, and GPU measurements remain unavailable.
 
 ## Experimental DXR spike
@@ -447,7 +441,7 @@ Only the Performance solution is built/tested; DXR projects are excluded.
 
 Build/tests validate managed behavior and V18 patch structure. Live launch with Skip Intro on/off,
 cold/warm catalogs, Adventure/local/Workshop levels, online ghosts, lighting, reflections, mesh
-combining, occlusion, and disable/unload restoration remain the runtime acceptance checks.
+combining and disable/unload restoration remain the runtime acceptance checks.
 FPS, GPU time, crowded 63-player lobby
 behavior, and visual parity still require live-game profiling with Unity Profiler and representative
 levels/scenes.
@@ -458,7 +452,6 @@ Delete:
 
 ```text
 <Zeepkist>\BepInEx\plugins\ZeepCentraal.Optikist.dll
-<Zeepkist>\BepInEx\plugins\ZeepCentraal.Optikist.occlusion
 ```
 
 If installed, remove experimental spike files separately:

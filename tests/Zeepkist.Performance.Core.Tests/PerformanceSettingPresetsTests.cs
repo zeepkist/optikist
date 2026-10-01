@@ -57,7 +57,6 @@ public sealed class PerformanceSettingPresetsTests
         Assert.True(options.EnableLightLodScheduler);
         Assert.False(options.LogStartupSummary);
         Assert.False(options.EnableStaticLevelMeshCombining);
-        Assert.False(options.EnableDynamicOcclusionCulling);
         Assert.False(options.EnableDistantWheelPhysicsLod);
     }
 }

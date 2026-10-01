@@ -106,6 +106,6 @@ public sealed class StaticMeshPreparationTests
         Assert.True(options.EnableLightSelectionOptimization); Assert.True(options.EnableParticlePoolOptimization);
         Assert.True(options.EnableThumbnailOptimization); Assert.True(options.EnableSelectedLevelPreparation);
         Assert.True(options.EnableRemoteWheelJobs); Assert.True(options.EnableNumericalJobs); Assert.True(options.EnableThreadedMeshPreparation);
-        Assert.False(options.EnableStaticLevelMeshCombining); Assert.False(options.EnableDynamicOcclusionCulling);
+        Assert.False(options.EnableStaticLevelMeshCombining);
     }
 }

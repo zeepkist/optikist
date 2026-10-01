@@ -58,11 +58,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _enableStaticLevelMeshCombining;
     private readonly ConfigEntry<int> _staticMeshCombineChunkSize;
     private readonly ConfigEntry<int> _staticMeshCombineMinRenderers;
-    private readonly ConfigEntry<bool> _enableDynamicOcclusionCulling;
-    private readonly ConfigEntry<int> _dynamicOcclusionDepthResolution;
-    private readonly ConfigEntry<int> _dynamicOcclusionQueriesPerCamera;
-    private readonly ConfigEntry<int> _dynamicOcclusionQueryIntervalFrames;
-    private readonly ConfigEntry<float> _dynamicOcclusionMinimumDistance;
     private readonly ConfigEntry<bool> _enableLightLodScheduler;
     private readonly ConfigEntry<int> _lightLodIntervalFrames;
 
@@ -143,18 +138,6 @@ internal sealed class PerformanceConfigService : IDisposable
                     new AcceptableValueList<int>(32, 64, 128, 256)));
             _staticMeshCombineMinRenderers = Bind(config, "Levels", "Min Blocks", 4,
                 Range("Minimum number of matching blocks to group.", 2, 64));
-            _enableDynamicOcclusionCulling = Bind(config, "Dynamic Occlusion", "Dynamic Occlusion", false,
-                "[EXPERIMENTAL - May cause game crashes]\n\nStop drawing solid blocks hidden from every player camera.");
-            _dynamicOcclusionDepthResolution = Bind(config, "Dynamic Occlusion", "Depth Buffer", 512,
-                new ConfigDescription(
-                    "Accuracy of hidden-block checks. Higher values use more GPU resources.",
-                    new AcceptableValueList<int>(256, 512, 1024)));
-            _dynamicOcclusionQueriesPerCamera = Bind(config, "Dynamic Occlusion", "Meshes per Update", 2048,
-                Range("Maximum blocks checked per camera update. Higher values use more GPU resources.", 128, 8192));
-            _dynamicOcclusionQueryIntervalFrames = Bind(config, "Dynamic Occlusion", "Update Frequency", 2,
-                Range("Frames between hidden-block checks. Higher values save work but react more slowly.", 1, 8));
-            _dynamicOcclusionMinimumDistance = Bind(config, "Dynamic Occlusion", "Min Distance", 15f,
-                Range("Keep nearby blocks visible within this distance in metres.", 0f, 100f));
             _enableLightLodScheduler = Bind(config, "Distant Light Updates", "Deterministic Lights", true,
                 "Spread distant light checks evenly across frames.");
             _lightLodIntervalFrames = Bind(config, "Distant Light Updates", "Update Frequency", 4,
@@ -190,8 +173,8 @@ internal sealed class PerformanceConfigService : IDisposable
             _remoteWheelJobs = Bind(config, "Ghosts", "Batch Remote Wheel Raycasts", true,
                 "Use extra CPU cores for other players' wheel updates.");
 
-            _numericalJobs = Bind(config, "General", "Parallel LOD Light And Occlusion", true,
-                "Use extra CPU cores for block detail, lighting and hidden-block checks.");
+            _numericalJobs = Bind(config, "General", "Parallel LOD And Lights", true,
+                "Use extra CPU cores for block detail and lighting.");
 
             _threadedMeshPreparation = Bind(config, "Mesh Combining", "Prepare Mesh Combines On Workers", true,
                 "Prepare block groups in the background. Requires Merge Meshes.");
@@ -225,7 +208,7 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Drawer(new ZeepSettingsHeaderDrawer("Particles"))
                 .Entry(_enableParticlePoolOptimization, "Fast Particle Pools")
                 .Drawer(new ZeepSettingsHeaderDrawer("Parallel Calculations"))
-                .Entry(_numericalJobs, "LOD Lights Occlusion")
+                .Entry(_numericalJobs, "LOD And Lights")
                 .Drawer(new ZeepSettingsHeaderDrawer("Diagnostics"))
                 .Entry(_logStartupSummary, "Startup Summary");
 
@@ -241,13 +224,7 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_enableStaticLevelMeshCombining, "Merge Meshes")
                 .Entry(_threadedMeshPreparation, "Worker Mesh Combining")
                 .Entry(_staticMeshCombineChunkSize, "Chunk Size")
-                .Entry(_staticMeshCombineMinRenderers, "Min Blocks")
-                .Drawer(new ZeepSettingsHeaderDrawer("Dynamic Occlusion"))
-                .Entry(_enableDynamicOcclusionCulling, "Dynamic Occlusion")
-                .Entry(_dynamicOcclusionDepthResolution, "Depth Buffer")
-                .Entry(_dynamicOcclusionQueriesPerCamera, "Meshes per Update")
-                .Entry(_dynamicOcclusionQueryIntervalFrames, "Update Frequency")
-                .Entry(_dynamicOcclusionMinimumDistance, "Min Distance");
+                .Entry(_staticMeshCombineMinRenderers, "Min Blocks");
 
             builder.Tab("Online")
                 .Drawer(new ZeepSettingsHeaderDrawer("Level Transfer"))
@@ -402,11 +379,6 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.StaticMeshCombineChunkSize = _staticMeshCombineChunkSize.Value;
         Options.StaticMeshCombineBuildBudgetMs = PerformanceOptions.InternalMeshBuildBudgetMs;
         Options.StaticMeshCombineMinRenderers = _staticMeshCombineMinRenderers.Value;
-        Options.EnableDynamicOcclusionCulling = _enableDynamicOcclusionCulling.Value;
-        Options.DynamicOcclusionDepthResolution = _dynamicOcclusionDepthResolution.Value;
-        Options.DynamicOcclusionQueriesPerCamera = _dynamicOcclusionQueriesPerCamera.Value;
-        Options.DynamicOcclusionQueryIntervalFrames = _dynamicOcclusionQueryIntervalFrames.Value;
-        Options.DynamicOcclusionMinimumDistance = _dynamicOcclusionMinimumDistance.Value;
         Options.EnableLightLodScheduler = _enableLightLodScheduler.Value;
         Options.LightLodIntervalFrames = _lightLodIntervalFrames.Value;
 

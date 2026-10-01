@@ -259,7 +259,6 @@ internal static class StaticMeshCombineRuntime
             PerformanceRuntime.Logger.LogInfo(
                 $"Static mesh combining completed: {session.CombinedSourceCount} source renderers -> " +
                 $"{session.OutputCount} chunk renderers ({session.CombinedVertexCount:N0} vertices).");
-            DynamicOcclusionRuntime.InvalidateCandidates();
             FinishAndResume(setup, session, generation);
             finalized = true;
         }
@@ -296,7 +295,6 @@ internal static class StaticMeshCombineRuntime
         _waitingSetup = null;
         _session?.Restore();
         _session = null;
-        DynamicOcclusionRuntime.InvalidateCandidates();
         if (resumeStart && wasBuilding && setup != null)
             InvokeEndStart(setup);
     }
