@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _enableFanScratch;
 
     private readonly ConfigEntry<bool> _enableFastGameLoad;
     private readonly ConfigEntry<bool> _skipIntro;
@@ -152,6 +153,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _logStartupSummary = Bind(config, "Diagnostics", "Startup Summary", false,
                 "Log enabled modules and normalized budgets at startup.");
 
+            _enableFanScratch = Bind(config, "Physics", "Reuse Fan Scratch", true,
+                "Reuse fan collider bookkeeping without changing forces.");
+
             RefreshOptions();
         }
         finally
@@ -170,6 +174,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_enableFanScratch, "Reuse Fan Scratch")
                 .Drawer(new ZeepSettingsHeaderDrawer("Game Launch"))
                 .Entry(_enableFastGameLoad, "Fast Game Load")
                 .Entry(_skipIntro, "Skip Intro")
@@ -287,6 +292,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableFanScratch = _enableFanScratch.Value;
 
         Options.EnableFastGameLoad = _enableFastGameLoad.Value;
         Options.SkipIntro = _skipIntro.Value;

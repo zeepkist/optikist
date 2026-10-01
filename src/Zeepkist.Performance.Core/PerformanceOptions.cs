@@ -8,6 +8,7 @@ public sealed class PerformanceOptions
     public const int InternalLevelLoadBudgetMs = 50;
     public const int InternalMeshBuildBudgetMs = 50;
     public bool Enabled = true;
+    public bool EnableFanScratch = true;
 
     public bool EnableFastGameLoad = true;
     public bool SkipIntro = true;

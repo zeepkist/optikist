@@ -15,6 +15,9 @@ internal static class PatchCoordinator
 {
     public static void Apply(Harmony harmony, ManualLogSource logger)
     {
+        PatchModuleInstaller.Install(harmony, logger, "fan scratch",
+            new PatchSpec(typeof(Fan), "FixedUpdate", typeof(FanPatches),
+                prefix: nameof(FanPatches.Prefix), transpiler: nameof(FanPatches.Transpiler), finalizer: nameof(FanPatches.Finalizer)));
         PatchFastGameLoadModule(harmony, logger);
 
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);

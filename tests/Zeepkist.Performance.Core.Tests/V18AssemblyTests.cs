@@ -67,6 +67,19 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void FanScratchAnchorIsUniqueAndTheModClearsScratchInItsFinalizer()
+    {
+        using ModuleDefinition game = Game();
+        MethodDefinition update = Method(game, "Fan", "FixedUpdate");
+        Assert.Single(update.Body.Instructions, instruction => instruction.OpCode.Code == Code.Newobj &&
+            instruction.Operand is MethodReference method && method.DeclaringType.FullName ==
+                "System.Collections.Generic.List`1<UnityEngine.Collider>" && method.Parameters.Count == 0);
+        using ModuleDefinition mod = Mod();
+        Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.FanPatches", "Finalizer"),
+            "ZeepCentraal.Optikist.ReusableScratch`1<UnityEngine.Collider>", "Return"));
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();
