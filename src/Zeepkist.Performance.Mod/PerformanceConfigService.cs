@@ -77,124 +77,124 @@ internal sealed class PerformanceConfigService : IDisposable
         try
         {
             _enabled = Bind(config, "General", "Enable Mod", true,
-                "Enable all optimisations.");
+                "Turn on Optikist's improvements.");
 
             _enableFastGameLoad = Bind(config, "Game Launch", "Fast Game Load", true,
-                "Speed up game launch time.\nChanges apply next launch.");
+                "Load the game faster. Takes effect next launch.");
             _enableLevelLoadBatching = Bind(config, "Levels", "Fast Level Load", true,
-                "Speed up level load time.");
+                "Load levels faster.");
             _skipIntro = Bind(config, "Game Launch", "Skip Intro", true,
-                "Go straight to Main Menu once loaded.\nRequires Fast Game Load; applies next launch.");
+                "Go straight to the main menu. Requires Fast Game Load. Takes effect next launch.");
 
             _enableFadeMaterialCaching = Bind(config, "Remote Player Soapboxes", "Cache Materials", true,
-                "Cache soapbox materials for close players.");
+                "Use less memory for other players' soapboxes.");
             _enableDisabledParticleSuspension = Bind(config, "Remote Player Soapboxes", "Suspend Particles", true,
-                "Optimise online particles when particles\nare disabled in vanilla settings.");
+                "Skip work for online particle effects when they are off in game settings.");
             _enableDisabledRagdollSuspension = Bind(config, "Remote Player Soapboxes", "Kinematic Ragdolls", true,
-                "Also disable ragdoll physics calculations\nwhen vanilla online physics is disabled.");
+                "Stop ragdoll physics when online physics is off in game settings.");
 
             _enableVolumetricStateSync = Bind(config, "Light Updates", "Sync Settings", true,
-                "Apply graphics settings consistently\nto all light types.");
+                "Apply your graphics settings to all lights.");
             _enableInactiveVolumetricLightSuspension = Bind(config, "Light Updates", "Remove Inactive Lights", true,
-                "Exclude inactive lights from\nvolumetric rendering.");
+                "Skip fog lighting from lights that are turned off.");
             _enableIdleLampWatcherSuspension = Bind(config, "Light Updates", "Skip Idle Checks", true,
-                "Skip scale checks on lamps\nthat do not change size.");
+                "Reduce work for lamps that stay the same size.");
             _enableLogicLightChangeDetection = Bind(config, "Light Updates", "Light Logic", true,
-                "Skip writing unchanged logic light values.");
+                "Skip extra updates for lights that have not changed.");
             _enableCustomLightBudget = Bind(config, "Custom Light Limits", "Limit Lights", true,
-                "Limit custom point and spot light rendering.\nBypassed in Photo Mode.");
+                "Limit custom lights to improve performance. No limit in Photo Mode.");
             _maxCustomDirectLights = Bind(config, "Custom Light Limits", "Max Direct Lights", 48,
-                Range("Max custom lights rendered.", 0, 256));
+                Range("Maximum custom lights shown at once.", 0, 256));
             _maxCustomVolumetricLights = Bind(config, "Custom Light Limits", "Max Volumetric Lights", 12,
-                Range("Max custom lights with volumetric rendering.", 0, 128));
+                Range("Maximum custom lights that light up fog.", 0, 128));
             _customLightShadowFaceBudget = Bind(config, "Custom Light Limits", "Max Shadow Faces", 12,
-                Range("Spot lights cost 1 face; point lights cost 6.", 0, 384));
+                Range("Controls how many lights cast shadows. Spot lights cost 1; point lights cost 6.", 0, 384));
 
             _enableReflectionStateGuards = Bind(config, "Reflections", "Skip Re-render", true,
-                "Skip duplicate updates and render requests\nwhile the previous capture is unfinished.");
+                "Skip extra reflection updates while an update is still in progress.");
             _enableOwnedCubemapCleanup = Bind(config, "Reflections", "Cleanup Cubemaps", true,
-                "Destroy owned sky cubemaps after unloading.");
+                "Free unused sky reflection images to save memory.");
             _reflectedSkyCubemapResolution = Bind(config, "Reflections", "Sky Quality", 2048,
                 new ConfigDescription(
-                    "Cubemap resolution. 2048 preserves vanilla quality.",
+                    "Sky reflection detail. Higher values use more memory. 2048 matches the game.",
                     new AcceptableValueList<int>(256, 512, 1024, 2048)));
 
             _enableDistantWheelPhysicsLod = Bind(config, "Distant Wheel Suspension", "Enable", false,
-                "Throttle suspension raycasts for distant\nremote player wheels.");
+                "Update distant players' wheel suspension less often.");
             _wheelPhysicsLodStartDistance = Bind(config, "Distant Wheel Suspension", "Enabled Distance", 32f,
-                Range("Distance where wheel suspension updates\nare throttled (metres).", 5f, 500f));
+                Range("Distance in metres before distant wheels update less often.", 5f, 500f));
             _distantWheelRaycastInterval = Bind(config, "Distant Wheel Suspension", "Update Frequency", 4,
-                Range("Frames between suspension raycasts.", 2, 30));
+                Range("Frames between distant wheel updates. Higher values save work but look less smooth.", 2, 30));
             _enableRealtimeProbeThrottling = Bind(config, "Reflection Updates", "Throttle Reflections", true,
-                "Switch realtime probe to script-driven updates.");
+                "Limit how often reflections update.");
             _realtimeProbeUpdatesPerSecond = Bind(config, "Reflection Updates", "Updates per Second", 60,
-                Range("Maximum scripted realtime reflection updates per second.", 1, 60));
+                Range("Maximum reflection updates per second.", 1, 60));
             _realtimeProbeMovementThreshold = Bind(config, "Reflection Updates", "Movement Threshold", 1f,
-                Range("Movement that requests an immediate probe render.", 0.05f, 100f));
+                Range("Movement in metres that triggers a new reflection update.", 0.05f, 100f));
             _enableScriptedProbeTimeSlicing = Bind(config, "Reflection Updates", "Spread Probe Updates", true,
-                "Render one cubemap face per frame for scripted probes.");
+                "Spread reflection updates across frames to reduce sudden slowdowns.");
             _enableCameraOriginRacerReflections = Bind(config, "Reflections", "True Reflections", true,
-                "Use camera position for reflection probe origin.\nIncludes the active racer; no split-screen.");
+                "Show your racer in reflections and follow your camera. Not available in split-screen.");
             _enableStaticLevelMeshCombining = Bind(config, "Levels", "Merge Meshes", false,
-                "[EXPERIMENTAL - May cause game crashes]\nCombine compatible static block meshes\nwith matching materials. Applies next level.");
+                "[EXPERIMENTAL - May cause game crashes]\n\nGroup level blocks that do not move to improve performance. Takes effect next level.");
             _staticMeshCombineChunkSize = Bind(config, "Levels", "Chunk Size", 64,
                 new ConfigDescription(
-                    "Max horizontal size of merged mesh chunks (metres).",
+                    "Maximum width of grouped blocks in metres.",
                     new AcceptableValueList<int>(32, 64, 128, 256)));
             _staticMeshCombineMinRenderers = Bind(config, "Levels", "Min Blocks", 4,
-                Range("Minimum compatible block meshes to merge.", 2, 64));
+                Range("Minimum number of matching blocks to group.", 2, 64));
             _enableDynamicOcclusionCulling = Bind(config, "Dynamic Occlusion", "Dynamic Occlusion", false,
-                "[EXPERIMENTAL - May cause game crashes]\nCull opaque meshes hidden from every player camera.");
+                "[EXPERIMENTAL - May cause game crashes]\n\nStop drawing solid blocks hidden from every player camera.");
             _dynamicOcclusionDepthResolution = Bind(config, "Dynamic Occlusion", "Depth Buffer", 512,
                 new ConfigDescription(
-                    "Hi-Z depth-buffer resolution. Higher values improve\nprecision with increased GPU load.",
+                    "Accuracy of hidden-block checks. Higher values use more graphics power.",
                     new AcceptableValueList<int>(256, 512, 1024)));
             _dynamicOcclusionQueriesPerCamera = Bind(config, "Dynamic Occlusion", "Meshes per Update", 2048,
-                Range("Max meshes checked per camera update.\nHigher values cost more GPU time.", 128, 8192));
+                Range("Maximum blocks checked per camera update. Higher values use more graphics power.", 128, 8192));
             _dynamicOcclusionQueryIntervalFrames = Bind(config, "Dynamic Occlusion", "Update Frequency", 2,
-                Range("Frames between GPU occlusion queries.", 1, 8));
+                Range("Frames between hidden-block checks. Higher values save work but react more slowly.", 1, 8));
             _dynamicOcclusionMinimumDistance = Bind(config, "Dynamic Occlusion", "Min Distance", 15f,
-                Range("Blocks closer than this distance are never\nocclusion-suppressed (metres).", 0f, 100f));
+                Range("Keep nearby blocks visible within this distance in metres.", 0f, 100f));
             _enableLightLodScheduler = Bind(config, "Distant Light Updates", "Deterministic Lights", true,
-                "Replace random far-light polling with fixed phases.");
+                "Spread distant light checks evenly across frames.");
             _lightLodIntervalFrames = Bind(config, "Distant Light Updates", "Update Frequency", 4,
-                Range("Frames between far-light distance checks.", 2, 16));
+                Range("Frames between distant light checks.", 2, 16));
 
             _logStartupSummary = Bind(config, "Diagnostics", "Startup Summary", false,
-                "Log enabled modules and normalized budgets at startup.");
+                "Write active settings to the game log at startup.");
 
             _enableFanScratch = Bind(config, "Physics", "Reuse Fan Scratch", true,
-                "Reuse fan collider bookkeeping without changing forces.");
+                "Reduce extra work from fans without changing their force.");
 
             _enableReceivedLevelBuilder = Bind(config, "Online Loading", "Efficient Packet Assembly", true,
-                "Avoid repeated copying while assembling received level data.");
+                "Reduce work when receiving online levels.");
 
             _enableMaterialLifetime = Bind(config, "Materials", "Manage Material Lifetimes", true,
-                "Reuse particle materials and clean up owned particle and checkpoint clones.");
+                "Save memory used by particle effects and checkpoint glows.");
 
             _enableMeshLodOptimization = Bind(config, "Mesh LOD", "Optimize Mesh LOD", true,
-                "Spread steady-state mesh LOD work and reuse unchanged shadow decisions.");
+                "Spread checks for block detail and shadows across frames.");
 
             _enableLightSelectionOptimization = Bind(config, "Custom Light Limits", "Efficient Light Selection", true,
-                "Reduce light selection work while preserving budgets and ranking.");
+                "Reduce work when choosing which custom lights to show.");
 
             _enableParticlePoolOptimization = Bind(config, "Particles", "Optimize Particle Pools", true,
-                "Use FIFO free lists and a shared pool warmup budget.");
+                "Prepare particle effects gradually and reuse them to reduce slowdowns.");
 
             _enableThumbnailOptimization = Bind(config, "Thumbnails", "Optimize Thumbnail Browsing", true,
-                "Reuse the native thumbnail cache and load browser thumbnails asynchronously.");
+                "Reuse level previews and load them in the background for smoother browsing.");
 
             _enableSelectedLevelPreparation = Bind(config, "Levels", "Prepare Levels Asynchronously", true,
-                "Prepare selected level files and JSON on bounded workers.");
+                "Prepare selected levels in the background to keep the game responsive.");
 
             _remoteWheelJobs = Bind(config, "Ghosts", "Batch Remote Wheel Raycasts", true,
-                "Batch remote-wheel physics queries with Unity jobs; retain synchronous queries below 32 due rays.");
+                "Use extra CPU cores for other players' wheel updates.");
 
             _numericalJobs = Bind(config, "General", "Parallel LOD Light And Occlusion", true,
-                "Evaluate numerical LOD, light influence and occlusion relevance using Unity jobs at 128 candidates; snapshots and engine changes stay on the main thread.");
+                "Use extra CPU cores for block detail, lighting and hidden-block checks.");
 
             _threadedMeshPreparation = Bind(config, "Mesh Combining", "Prepare Mesh Combines On Workers", true,
-                "Prepare deterministic static-mesh groups, partitions and transforms on bounded workers when static mesh combining is enabled.");
+                "Prepare block groups in the background. Requires Merge Meshes.");
 
             RefreshOptions();
         }

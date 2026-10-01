@@ -132,8 +132,10 @@ Five tabs group related settings into categories:
 - **Reflections:** Sky Reflections; Reflection Updates.
 
 Displayed option titles and category headers fit within 22 characters.
-Tooltips wrap at word boundaries within 40 characters per line using explicit `\n` breaks;
-existing paragraph breaks and warnings remain intact.
+Tooltips use plain player-facing descriptions and fit within 40 characters per line.
+Single line breaks are reflowed; blank lines preserve separate paragraphs and warnings.
+Wrapping fills each line and avoids lone final words when moving a word does not add lines
+or leave a lone word on the preceding line.
 Display labels and tab placement do not change saved config keys, values, defaults or ranges.
 Reflection updates now share the Reflections tab; Diagnostics moves to General.
 Mesh combining and dynamic occlusion remain disabled by default.
@@ -274,7 +276,7 @@ Dispatch to a bounded worker took 0.0020 ms on the calling thread; total complet
 Worker preparation moves this work off the main thread; it does not reduce its total elapsed cost.
 Snapshot acquisition, waiting during cancellation, and native mesh creation are excluded.
 
-Final managed validation: 323 tests pass in both Debug and Release, including opt-in Cecil audits
+Final managed validation: 326 tests pass in both Debug and Release, including opt-in Cecil audits
 against the supplied V18 assemblies; both Performance solution builds have zero warnings/errors.
 No playable Zeepkist session was available. Live launch/Skip Intro, browsing, local/Adventure/Workshop
 and received online loading, ghosts, lighting/reflections, mesh combining, occlusion, and disable/unload
