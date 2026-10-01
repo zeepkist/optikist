@@ -92,6 +92,18 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void ParticleAndCheckpointMaterialAnchorsMatchV18()
+    {
+        using ModuleDefinition game = Game();
+        Assert.Equal(3, Calls(Method(game, "ParticleBase", "DoTrail"), "UnityEngine.Renderer", "get_material"));
+        foreach (var expected in new[] { ("Start", 2), ("GiveNewMaterial", 1), ("Update", 1) })
+            Assert.Equal(expected.Item2, Method(game, "CheckpointGlowController", expected.Item1).Body.Instructions.Count(
+                instruction => instruction.OpCode.Code == Code.Newobj && instruction.Operand is MethodReference target &&
+                    target.DeclaringType.FullName == "UnityEngine.Material" && target.Parameters.Count == 1 &&
+                    target.Parameters[0].ParameterType.FullName == "UnityEngine.Material"));
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();

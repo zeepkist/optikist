@@ -12,6 +12,11 @@ internal static class PatchContracts
 
     public static readonly PatchMethodContract[] Methods =
     {
+        new PatchMethodContract("ParticleBase", "OnDestroy", "System.Void", false),
+        new PatchMethodContract("ParticleBase", "DoTrail", "System.Void", false),
+        new PatchMethodContract("CheckpointGlowController", "Start", "System.Void", false),
+        new PatchMethodContract("CheckpointGlowController", "GiveNewMaterial", "System.Void", false, "UnityEngine.Material", "UnityEngine.Material"),
+        new PatchMethodContract("CheckpointGlowController", "Update", "System.Void", false),
         new PatchMethodContract("SetupGame", "OnLevelDataReceived", "System.Void", false, "System.String", "System.String[]", "System.String"),
         new PatchMethodContract("Fan", "FixedUpdate", "System.Void", false),
         new PatchMethodContract("BackupPruner", "FormatBytesShort", "System.String", true, "System.Int64"),
@@ -66,6 +71,10 @@ internal static class PatchContracts
 
     public static readonly PatchFieldContract[] Fields =
     {
+        new PatchFieldContract("CheckpointGlowController", "baseMaterial", "UnityEngine.Material"),
+        new PatchFieldContract("CheckpointGlowController", "alteredMaterial", "UnityEngine.Material"),
+        new PatchFieldContract("ParticleBase", "rend", "UnityEngine.MeshRenderer"),
+        new PatchFieldContract("ParticleBase", "trail", "UnityEngine.TrailRenderer"),
         new PatchFieldContract("CosmeticWardrobe", "display_colors_index", "System.Collections.Generic.Dictionary`2<System.Int32,System.Int32>"),
         new PatchFieldContract("CosmeticWardrobe", "display_glasses_index", "System.Collections.Generic.Dictionary`2<System.Int32,System.Int32>"),
         new PatchFieldContract("CosmeticWardrobe", "display_hats_index", "System.Collections.Generic.Dictionary`2<System.Int32,System.Int32>"),

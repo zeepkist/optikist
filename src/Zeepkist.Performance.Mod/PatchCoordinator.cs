@@ -21,6 +21,17 @@ internal static class PatchCoordinator
         PatchModuleInstaller.Install(harmony, logger, "received level assembly",
             new PatchSpec(typeof(SetupGame), "OnLevelDataReceived", typeof(ReceivedLevelPatches),
                 transpiler: nameof(ReceivedLevelPatches.Transpiler)));
+        PatchModuleInstaller.Install(harmony, logger, "particle and checkpoint materials",
+            new PatchSpec(typeof(ParticleBase), "DoTrail", typeof(MaterialLifetimePatches),
+                transpiler: nameof(MaterialLifetimePatches.ParticleTranspiler)),
+            new PatchSpec(typeof(ParticleBase), "OnDestroy", typeof(MaterialLifetimePatches),
+                prefix: nameof(MaterialLifetimePatches.ParticleDestroyPrefix)),
+            new PatchSpec(typeof(CheckpointGlowController), "Start", typeof(MaterialLifetimePatches),
+                transpiler: nameof(MaterialLifetimePatches.CheckpointTranspiler)),
+            new PatchSpec(typeof(CheckpointGlowController), "GiveNewMaterial", typeof(MaterialLifetimePatches),
+                transpiler: nameof(MaterialLifetimePatches.CheckpointTranspiler)),
+            new PatchSpec(typeof(CheckpointGlowController), "Update", typeof(MaterialLifetimePatches),
+                transpiler: nameof(MaterialLifetimePatches.CheckpointTranspiler)));
         PatchFastGameLoadModule(harmony, logger);
 
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);

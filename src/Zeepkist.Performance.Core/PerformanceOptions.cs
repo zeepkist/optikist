@@ -8,6 +8,7 @@ public sealed class PerformanceOptions
     public const int InternalLevelLoadBudgetMs = 50;
     public const int InternalMeshBuildBudgetMs = 50;
     public bool Enabled = true;
+    public bool EnableMaterialLifetime = true;
     public bool EnableReceivedLevelBuilder = true;
     public bool EnableFanScratch = true;
 

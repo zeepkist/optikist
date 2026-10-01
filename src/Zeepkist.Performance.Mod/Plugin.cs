@@ -87,6 +87,7 @@ internal static class PerformanceRuntime
         _logger = logger;
         Options = options;
         Options.Normalize();
+        MaterialLifetimePatches.OnOptionsChanged();
         LoadingRuntime.Initialize();
         ReflectionRuntime.Initialize();
         DynamicOcclusionRuntime.Initialize(logger);
@@ -126,12 +127,14 @@ internal static class PerformanceRuntime
         DynamicOcclusionRuntime.SceneUnloaded(scene);
         ReflectionRuntime.SceneUnloaded();
         CustomLightBudgetRuntime.SceneUnloaded();
+        MaterialLifetimePatches.OnOptionsChanged();
         GhostRuntime.PruneDestroyed();
         LightingRuntime.PruneDestroyed();
     }
 
     public static void Shutdown()
     {
+        MaterialLifetimePatches.Shutdown();
         StaticMeshCombineRuntime.Shutdown();
         DynamicOcclusionRuntime.Shutdown();
         CustomLightBudgetRuntime.Shutdown();

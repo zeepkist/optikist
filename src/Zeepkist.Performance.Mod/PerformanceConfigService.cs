@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _enableMaterialLifetime;
     private readonly ConfigEntry<bool> _enableReceivedLevelBuilder;
     private readonly ConfigEntry<bool> _enableFanScratch;
 
@@ -160,6 +161,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableReceivedLevelBuilder = Bind(config, "Online Loading", "Efficient Packet Assembly", true,
                 "Avoid repeated copying while assembling received level data.");
 
+            _enableMaterialLifetime = Bind(config, "Materials", "Manage Material Lifetimes", true,
+                "Reuse particle materials and clean up owned particle and checkpoint clones.");
+
             RefreshOptions();
         }
         finally
@@ -178,6 +182,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_enableMaterialLifetime, "Manage Material Lifetimes")
                 .Entry(_enableReceivedLevelBuilder, "Efficient Packet Assembly")
                 .Entry(_enableFanScratch, "Reuse Fan Scratch")
                 .Drawer(new ZeepSettingsHeaderDrawer("Game Launch"))
@@ -297,6 +302,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableMaterialLifetime = _enableMaterialLifetime.Value;
         Options.EnableReceivedLevelBuilder = _enableReceivedLevelBuilder.Value;
         Options.EnableFanScratch = _enableFanScratch.Value;
 
