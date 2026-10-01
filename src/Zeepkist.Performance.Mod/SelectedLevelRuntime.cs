@@ -50,6 +50,7 @@ internal static class SelectedLevelRuntime
     private static readonly Dictionary<SetupGame, SelectedLevelHandoff> Handoffs = new Dictionary<SetupGame, SelectedLevelHandoff>();
     private static readonly Dictionary<SetupGame, v15LevelJSON> Ready = new Dictionary<SetupGame, v15LevelJSON>();
     private static readonly List<Entry> Pending = new List<Entry>();
+    private static readonly FieldInfo AdventureUidsField = AccessTools.Field(typeof(LevelManager), "adventureLevelUIDs");
     private static readonly FieldInfo JsonField = AccessTools.Field(typeof(SetupGame), "v15JSON");
     private static readonly FieldInfo DataField = AccessTools.Field(typeof(SetupGame), "v15data");
     private static readonly FieldInfo LinesField = AccessTools.Field(typeof(SetupGame), "lines");
@@ -63,6 +64,11 @@ internal static class SelectedLevelRuntime
     private static bool _validated, _native;
     private static bool Enabled => _validated && PerformanceRuntime.Active && PerformanceRuntime.Options.EnableSelectedLevelPreparation && JsonConvert.DefaultSettings == null;
     public static void Configure(bool validated) => _validated = validated;
+
+    // GameLibs publicizes this field, but V18's runtime field remains private.
+    // Keep its access out of normal Mod IL so Mono can JIT Tick before any work is queued.
+    private static bool RegisteredAdventure(string uid)
+        => ((HashSet<string>)AdventureUidsField.GetValue(LevelManager.Instance)).Contains(uid);
 
     private static bool CachedAdventure(string uid, out v15LevelJSON value)
     {
@@ -92,7 +98,7 @@ internal static class SelectedLevelRuntime
             string text = asset.text;
             if (selectedAdventure)
             {
-                bool registered = LevelManager.Instance.adventureLevelUIDs.Contains(source.UID) && source.useLevelV15Data;
+                bool registered = RegisteredAdventure(source.UID) && source.useLevelV15Data;
                 bool format = source.LevelData == null ? true :
                     !string.IsNullOrEmpty(source.LevelDataV15) ? SelectedLevelData.IsJsonText(source.LevelDataV15) :
                     snapshot.Lines.Length != 0 ? SelectedLevelData.IsJsonText(snapshot.Lines[0]) : snapshot.IsJson;
@@ -125,7 +131,7 @@ internal static class SelectedLevelRuntime
             CopySource = copySource, Override = ready,
             GlobalIdentity = setup.GlobalLevel, GlobalUid = setup.GlobalLevel.UID, IoPath = snapshot.IoPath,
             ResolveAdventure = ready == null && !(source.resourcePathLevel && source.useLevelV15Data &&
-                LevelManager.Instance.adventureLevelUIDs.Contains(source.UID)) ,
+                RegisteredAdventure(source.UID)) ,
         };
         CancellationToken token = entry.Cancellation.Token;
         // The closure contains only an immutable data snapshot and cancellation token.
@@ -268,7 +274,7 @@ internal static class SelectedLevelRuntime
                 {
                     entry.ResolveAdventure = false;
                     if (CachedAdventure(uid, out v15LevelJSON cached)) entry.Override = cached;
-                    else if (LevelManager.Instance.adventureLevelUIDs.Contains(uid) && LevelManager.Instance.TryGetLevel(uid, out LevelScriptableObject adventure) &&
+                    else if (RegisteredAdventure(uid) && LevelManager.Instance.TryGetLevel(uid, out LevelScriptableObject adventure) &&
                         adventure != null && adventure.useLevelV15Data)
                     {
                         string text = adventure.GetV15LevelData();
@@ -303,7 +309,7 @@ internal static class SelectedLevelRuntime
                 if (json != null)
                 {
                     Ready[setup] = json;
-                    if (!string.IsNullOrEmpty(uid) && LevelManager.Instance.adventureLevelUIDs.Contains(uid))
+                    if (!string.IsNullOrEmpty(uid) && RegisteredAdventure(uid))
                         LevelManager.Instance.dictionaryOfAdventureJSONS[uid] = json;
                 }
                 if (entry.Handoff.TryConsume(entry.Generation))

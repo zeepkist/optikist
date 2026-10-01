@@ -264,7 +264,7 @@ Dispatch to a bounded worker took 0.0020 ms on the calling thread; total complet
 Worker preparation moves this work off the main thread; it does not reduce its total elapsed cost.
 Snapshot acquisition, waiting during cancellation, and native mesh creation are excluded.
 
-Final managed validation: 313 tests pass in both Debug and Release, including opt-in Cecil audits
+Final managed validation: 314 tests pass in both Debug and Release, including opt-in Cecil audits
 against the supplied V18 assemblies; both Performance solution builds have zero warnings/errors.
 No playable Zeepkist session was available. Live launch/Skip Intro, browsing, local/Adventure/Workshop
 and received online loading, ghosts, lighting/reflections, mesh combining, occlusion, and disable/unload
@@ -409,6 +409,10 @@ visual correctness, GPU cost, VRAM, and repeated-scene cleanup require live-game
 success does not establish FPS improvement.
 
 ## Compatibility and diagnostics
+
+GameLibs exposes some private game members publicly for compilation. Runtime access to those members
+uses cached reflection or delegates. The opt-in V18 IL audit rejects direct access to non-public game
+fields and methods, including Adventure UID registration and thumbnail menu redraw.
 
 Harmony targets are resolved independently. Fast game load validates its complete launch contract
 and rejects foreign prefixes/transpilers on launch targets before taking ownership; mismatch restores

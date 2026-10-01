@@ -43,6 +43,7 @@ internal static class ThumbnailRuntime
     private static readonly SemaphoreSlim FingerprintSlots = new SemaphoreSlim(2, 2);
     private static readonly Action<SelectNextLevelMenu> ReloadNative = (Action<SelectNextLevelMenu>)
         AccessTools.Method(typeof(SelectNextLevelMenu), "ReloadImages").CreateDelegate(typeof(Action<SelectNextLevelMenu>));
+    private static Action<SelectNextLevelMenu>? _redrawNative;
     private static bool _reentry, _validated;
     private static int _pinFrame = -1;
     private static bool Enabled => _validated && PerformanceRuntime.Active && PerformanceRuntime.Options.EnableThumbnailOptimization;
@@ -52,6 +53,10 @@ internal static class ThumbnailRuntime
     public static void Configure(bool validated) => _validated = validated;
     public static void Prepare()
     {
+        MethodInfo redraw = PatchContractRuntime.Method(typeof(SelectNextLevelMenu), "RedrawLevelSelectMenu", Type.EmptyTypes)
+            ?? throw new MissingMethodException(PatchContractRuntime.LastError);
+        // Private in the game, even though the reference package exposes it publicly.
+        _redrawNative = (Action<SelectNextLevelMenu>)redraw.CreateDelegate(typeof(Action<SelectNextLevelMenu>));
         _texture = Getter<Texture2D>(Texture);
         _entryBytes = Getter<int>(EntryBytes);
         _lastUsed = Getter<long>(LastUsed);
@@ -219,7 +224,7 @@ internal static class ThumbnailRuntime
         if (state.Coroutine != null) __instance.StopCoroutine(state.Coroutine);
         state.PinnedUids.Clear();
         for (int index = 0; index < __instance.textureList.Count; index++) __instance.textureList[index] = null!;
-        __instance.RedrawLevelSelectMenu();
+        _redrawNative!(__instance);
         state.Coroutine = __instance.StartCoroutine(LoadPage(__instance, 0, state, state.Generation));
         return false;
     }
@@ -268,7 +273,7 @@ internal static class ThumbnailRuntime
                 if (index < menu.textureList.Count) menu.textureList[index] = texture!;
                 changed = true;
             }
-            if (changed) menu.RedrawLevelSelectMenu();
+            if (changed) _redrawNative!(menu);
             if (!pending) break;
             yield return null;
         }

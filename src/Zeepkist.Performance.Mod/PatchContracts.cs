@@ -34,6 +34,7 @@ internal static class PatchContracts
         new PatchMethodContract("ThumbnailManager", "GetLevelThumbnailAsync", "System.Threading.Tasks.Task`1<UnityEngine.Texture2D>", false, "System.String"),
         new PatchMethodContract("ThumbnailManager", "GetWorkshopTextureAsync", "System.Threading.Tasks.Task`1<UnityEngine.Texture2D>", false, "System.UInt64"),
         new PatchMethodContract("ThumbnailManager", "EvictLeastRecentlyUsedThumbnail", "System.Boolean", false) { RuntimeOnly = true },
+        new PatchMethodContract("SelectNextLevelMenu", "RedrawLevelSelectMenu", "System.Void", false),
         new PatchMethodContract("SelectNextLevelMenu", "Begin", "System.Void", false),
         new PatchMethodContract("SelectNextLevelMenu", "ReloadImages", "System.Void", false),
         new PatchMethodContract("SelectNextLevelMenu", "LoadImageAsync", "System.Collections.IEnumerator", false, "System.Int32"),

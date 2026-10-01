@@ -258,6 +258,37 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void ModDoesNotDirectlyAccessNonPublicGameMembersExposedByReferencePackages()
+    {
+        using ModuleDefinition game = Game();
+        using ModuleDefinition mod = Mod();
+        var gameTypes = AllTypes(game.Types).ToDictionary(type => type.FullName);
+        var inaccessible = new System.Collections.Generic.List<string>();
+        foreach (MethodDefinition caller in AllTypes(mod.Types).SelectMany(type => type.Methods).Where(method => method.HasBody))
+        {
+            foreach (Instruction instruction in caller.Body.Instructions)
+            {
+                if (instruction.Operand is not MemberReference member || member.DeclaringType == null ||
+                    !gameTypes.TryGetValue(member.DeclaringType.GetElementType().FullName, out TypeDefinition? owner)) continue;
+                if (member is FieldReference field)
+                {
+                    FieldDefinition? target = owner.Fields.SingleOrDefault(value => value.Name == field.Name);
+                    if (target != null && !target.IsPublic) inaccessible.Add(caller.FullName + " accesses " + target.FullName);
+                }
+                else if (member is MethodReference call)
+                {
+                    MethodDefinition? target = owner.Methods.SingleOrDefault(value => value.Name == call.Name &&
+                        value.GenericParameters.Count == call.GetElementMethod().GenericParameters.Count &&
+                        value.Parameters.Select(parameter => Name(parameter.ParameterType)).SequenceEqual(
+                            call.Parameters.Select(parameter => Name(parameter.ParameterType))));
+                    if (target != null && !target.IsPublic) inaccessible.Add(caller.FullName + " calls " + target.FullName);
+                }
+            }
+        }
+        Assert.True(inaccessible.Count == 0, string.Join(Environment.NewLine, inaccessible.Distinct()));
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();
