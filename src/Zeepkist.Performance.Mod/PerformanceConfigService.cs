@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _enableLightSelectionOptimization;
     private readonly ConfigEntry<bool> _enableMeshLodOptimization;
     private readonly ConfigEntry<bool> _enableMaterialLifetime;
     private readonly ConfigEntry<bool> _enableReceivedLevelBuilder;
@@ -168,6 +169,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableMeshLodOptimization = Bind(config, "Mesh LOD", "Optimize Mesh LOD", true,
                 "Spread steady-state mesh LOD work and reuse unchanged shadow decisions.");
 
+            _enableLightSelectionOptimization = Bind(config, "Custom Light Limits", "Efficient Light Selection", true,
+                "Reduce light selection work while preserving budgets and ranking.");
+
             RefreshOptions();
         }
         finally
@@ -186,6 +190,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_enableLightSelectionOptimization, "Efficient Light Selection")
                 .Entry(_enableMeshLodOptimization, "Optimize Mesh LOD")
                 .Entry(_enableMaterialLifetime, "Manage Material Lifetimes")
                 .Entry(_enableReceivedLevelBuilder, "Efficient Packet Assembly")
@@ -307,6 +312,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableLightSelectionOptimization = _enableLightSelectionOptimization.Value;
         Options.EnableMeshLodOptimization = _enableMeshLodOptimization.Value;
         Options.EnableMaterialLifetime = _enableMaterialLifetime.Value;
         Options.EnableReceivedLevelBuilder = _enableReceivedLevelBuilder.Value;

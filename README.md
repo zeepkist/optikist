@@ -40,6 +40,7 @@ construction. Settings-panel failures are logged without blocking runtime patche
 - Received level packets use linear string assembly; **Efficient Packet Assembly** is enabled by default.
 - **Manage Material Lifetimes** reuses particle clones and owns checkpoint clones. Supplied materials remain untouched; active checkpoint clones retain cleanup ownership across plugin unload.
 - **Optimize Mesh LOD** preserves the initial pass and distance thresholds, then limits steady-state work to 201 entries / 2 ms per frame. Shadow state is verified on revisits at least every four frames.
+- **Efficient Light Selection** uses bounded ranking with reusable workspace, preserving deterministic selections and the existing selector API.
 - v14/v15 block loading batched to an internal 50 ms main-thread budget.
 - Reusable per-fan collider scratch storage, controlled by **Reuse Fan Scratch** (enabled by default).
 - Allocation-reduced legacy CSV parsing with vanilla fallback for unsupported or malformed rows.

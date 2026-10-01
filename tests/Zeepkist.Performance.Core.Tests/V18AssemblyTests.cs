@@ -116,6 +116,17 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void RuntimeLightSelectionUsesReusableWorkspaceAndIndependentSwitch()
+    {
+        using ModuleDefinition mod = Mod();
+        MethodDefinition method = Method(mod, "ZeepCentraal.Optikist.CustomLightBudgetRuntime", "RebuildSelection");
+        Assert.Contains(method.Body.Instructions, instruction => instruction.Operand is FieldReference field &&
+            field.Name == "EnableLightSelectionOptimization");
+        Assert.Contains(method.Body.Instructions, instruction => instruction.Operand is MethodReference target &&
+            target.Name == "Select" && target.Parameters.Count == 9);
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();

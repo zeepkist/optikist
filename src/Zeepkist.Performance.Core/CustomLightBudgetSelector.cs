@@ -45,6 +45,13 @@ public readonly struct CustomLightBudgetCandidate
     }
 }
 
+public sealed class CustomLightBudgetWorkspace
+{
+    internal readonly List<CustomLightBudgetCandidate> Heap = new List<CustomLightBudgetCandidate>();
+    internal readonly List<CustomLightBudgetCandidate> Admitted = new List<CustomLightBudgetCandidate>();
+    internal readonly HashSet<int> Seen = new HashSet<int>();
+}
+
 public static class CustomLightBudgetSelector
 {
     public const float RetentionMultiplier = 1.15f;
@@ -56,7 +63,118 @@ public static class CustomLightBudgetSelector
     private static readonly IComparer<CustomLightBudgetCandidate> ShadowComparer =
         new CandidateComparer(candidate => candidate.RetainShadow);
 
-    public static void Select(
+    private static readonly Comparison<CustomLightBudgetCandidate> ShadowComparison = ShadowComparer.Compare;
+    private static readonly Comparison<CustomLightBudgetCandidate> VolumetricComparison = VolumetricComparer.Compare;
+
+    [ThreadStatic] private static CustomLightBudgetWorkspace? _workspace;
+
+    public static void Select(List<CustomLightBudgetCandidate> candidates, int maxDirectLights,
+        int maxVolumetricLights, int maxShadowFaces, HashSet<int> directSelection,
+        HashSet<int> volumetricSelection, HashSet<int> shadowSelection)
+        => Select(candidates, maxDirectLights, maxVolumetricLights, maxShadowFaces,
+            directSelection, volumetricSelection, shadowSelection,
+            _workspace ?? (_workspace = new CustomLightBudgetWorkspace()));
+
+    public static void Select(List<CustomLightBudgetCandidate> candidates, int maxDirectLights,
+        int maxVolumetricLights, int maxShadowFaces, HashSet<int> directSelection,
+        HashSet<int> volumetricSelection, HashSet<int> shadowSelection,
+        CustomLightBudgetWorkspace workspace, bool optimized = true)
+    {
+        if (candidates == null) throw new ArgumentNullException(nameof(candidates));
+        if (directSelection == null) throw new ArgumentNullException(nameof(directSelection));
+        if (volumetricSelection == null) throw new ArgumentNullException(nameof(volumetricSelection));
+        if (shadowSelection == null) throw new ArgumentNullException(nameof(shadowSelection));
+        if (workspace == null) throw new ArgumentNullException(nameof(workspace));
+        workspace.Heap.Clear();
+        workspace.Admitted.Clear();
+        workspace.Seen.Clear();
+        bool unique = true;
+        if (optimized)
+            foreach (CustomLightBudgetCandidate candidate in candidates)
+                if (!workspace.Seen.Add(candidate.Id)) { unique = false; break; }
+        if (!optimized || !unique || ReferenceEquals(directSelection, volumetricSelection) ||
+            ReferenceEquals(directSelection, shadowSelection) || ReferenceEquals(volumetricSelection, shadowSelection))
+        {
+            // List.Sort is unstable for equal keys. Retain the complete original sequence of
+            // sorts for duplicate IDs, including its repeated shadow-face consumption.
+            SelectLegacy(candidates, maxDirectLights, maxVolumetricLights, maxShadowFaces,
+                directSelection, volumetricSelection, shadowSelection);
+            return;
+        }
+        directSelection.Clear();
+        volumetricSelection.Clear();
+        shadowSelection.Clear();
+        int directLimit = Math.Max(0, maxDirectLights);
+        int volumeLimit = Math.Max(0, maxVolumetricLights);
+        int faces = Math.Max(0, maxShadowFaces);
+        List<CustomLightBudgetCandidate> heap = workspace.Heap;
+        if (directLimit > 0)
+        {
+            foreach (CustomLightBudgetCandidate candidate in candidates)
+            {
+                if (!candidate.DirectEligible) continue;
+                if (heap.Count < directLimit)
+                {
+                    heap.Add(candidate);
+                    int child = heap.Count - 1;
+                    while (child > 0)
+                    {
+                        int parent = (child - 1) / 2;
+                        if (DirectComparer.Compare(heap[parent], heap[child]) >= 0) break;
+                        Swap(heap, parent, child);
+                        child = parent;
+                    }
+                }
+                else if (DirectComparer.Compare(candidate, heap[0]) < 0)
+                {
+                    heap[0] = candidate;
+                    SiftDown(heap);
+                }
+            }
+        }
+        foreach (CustomLightBudgetCandidate candidate in heap) directSelection.Add(candidate.Id);
+        // Existing callers can observe the final shadow-sorted input list.
+        candidates.Sort(ShadowComparison);
+        foreach (CustomLightBudgetCandidate candidate in candidates)
+            if (directSelection.Contains(candidate.Id)) workspace.Admitted.Add(candidate);
+        // Already in shadow order, so budgeting needs no further sort.
+        foreach (CustomLightBudgetCandidate candidate in workspace.Admitted)
+        {
+            if (faces <= 0) break;
+            if (!candidate.ShadowEligible || candidate.ShadowFaceCost > faces) continue;
+            shadowSelection.Add(candidate.Id);
+            faces -= candidate.ShadowFaceCost;
+        }
+        workspace.Admitted.Sort(VolumetricComparison);
+        foreach (CustomLightBudgetCandidate candidate in workspace.Admitted)
+        {
+            if (volumetricSelection.Count >= volumeLimit) break;
+            if (candidate.VolumetricEligible) volumetricSelection.Add(candidate.Id);
+        }
+        workspace.Seen.Clear();
+    }
+
+    private static void Swap(List<CustomLightBudgetCandidate> heap, int left, int right)
+    {
+        CustomLightBudgetCandidate value = heap[left];
+        heap[left] = heap[right];
+        heap[right] = value;
+    }
+
+    private static void SiftDown(List<CustomLightBudgetCandidate> heap)
+    {
+        int parent = 0;
+        while (parent * 2 + 1 < heap.Count)
+        {
+            int child = parent * 2 + 1;
+            if (child + 1 < heap.Count && DirectComparer.Compare(heap[child + 1], heap[child]) > 0) child++;
+            if (DirectComparer.Compare(heap[parent], heap[child]) >= 0) return;
+            Swap(heap, parent, child);
+            parent = child;
+        }
+    }
+
+    private static void SelectLegacy(
         List<CustomLightBudgetCandidate> candidates,
         int maxDirectLights,
         int maxVolumetricLights,

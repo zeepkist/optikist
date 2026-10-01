@@ -38,6 +38,7 @@ internal static class CustomLightBudgetRuntime
     private static readonly List<CustomLightState> Lights = new List<CustomLightState>();
     private static readonly Dictionary<int, CustomLightState> LightsById = new Dictionary<int, CustomLightState>();
     private static readonly List<CustomLightBudgetCandidate> Candidates = new List<CustomLightBudgetCandidate>();
+    private static readonly CustomLightBudgetWorkspace SelectorWorkspace = new CustomLightBudgetWorkspace();
     private static readonly HashSet<int> DirectSelection = new HashSet<int>();
     private static readonly HashSet<int> VolumetricSelection = new HashSet<int>();
     private static readonly HashSet<int> ShadowSelection = new HashSet<int>();
@@ -276,7 +277,7 @@ internal static class CustomLightBudgetRuntime
             options.CustomLightShadowFaceBudget,
             DirectSelection,
             VolumetricSelection,
-            ShadowSelection);
+            ShadowSelection, SelectorWorkspace, options.EnableLightSelectionOptimization);
 
         for (int index = 0; index < Lights.Count; index++)
         {
