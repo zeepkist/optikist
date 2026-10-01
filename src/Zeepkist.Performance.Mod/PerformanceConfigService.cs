@@ -116,7 +116,7 @@ internal sealed class PerformanceConfigService : IDisposable
                 "Free unused sky reflection images to save memory.");
             _reflectedSkyCubemapResolution = Bind(config, "Reflections", "Sky Quality", 2048,
                 new ConfigDescription(
-                    "Sky reflection detail. Higher values use more memory. 2048 matches the game.",
+                    "Sky reflection detail. Higher values use more memory. 2048 matches vanilla Zeepkist.",
                     new AcceptableValueList<int>(256, 512, 1024, 2048)));
 
             _enableDistantWheelPhysicsLod = Bind(config, "Distant Wheel Suspension", "Enable", false,
@@ -147,10 +147,10 @@ internal sealed class PerformanceConfigService : IDisposable
                 "[EXPERIMENTAL - May cause game crashes]\n\nStop drawing solid blocks hidden from every player camera.");
             _dynamicOcclusionDepthResolution = Bind(config, "Dynamic Occlusion", "Depth Buffer", 512,
                 new ConfigDescription(
-                    "Accuracy of hidden-block checks. Higher values use more graphics power.",
+                    "Accuracy of hidden-block checks. Higher values use more GPU resources.",
                     new AcceptableValueList<int>(256, 512, 1024)));
             _dynamicOcclusionQueriesPerCamera = Bind(config, "Dynamic Occlusion", "Meshes per Update", 2048,
-                Range("Maximum blocks checked per camera update. Higher values use more graphics power.", 128, 8192));
+                Range("Maximum blocks checked per camera update. Higher values use more GPU resources.", 128, 8192));
             _dynamicOcclusionQueryIntervalFrames = Bind(config, "Dynamic Occlusion", "Update Frequency", 2,
                 Range("Frames between hidden-block checks. Higher values save work but react more slowly.", 1, 8));
             _dynamicOcclusionMinimumDistance = Bind(config, "Dynamic Occlusion", "Min Distance", 15f,
