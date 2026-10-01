@@ -44,6 +44,7 @@ construction. Settings-panel failures are logged without blocking runtime patche
 - **Optimize Particle Pools** preserves FIFO recycling and coordinates pool warmup across emitters within 2 ms per frame, with at most ten creations per emitter.
 - **Optimize Thumbnail Browsing** uses V18’s native asynchronous importer and 256 MiB cache, deduplicates requests, invalidates changed files, and protects displayed images. The next-level browser rejects stale page results and avoids repeated global asset cleanup.
 - Thumbnail cache internals are runtime-only V18 contracts: the supplied game exposes newer cache bookkeeping than the NuGet reference assembly. A mismatch disables the complete thumbnail module.
+- **Prepare Levels Asynchronously** reads selected files and prepares JSON using at most two workers, including online, Adventure and test levels. Unity resources, warnings and gameplay handoff remain on the main thread; stale requests are discarded and started work drains before fallback. Custom global JSON serializers retain vanilla loading.
 - v14/v15 block loading batched to an internal 50 ms main-thread budget.
 - Reusable per-fan collider scratch storage, controlled by **Reuse Fan Scratch** (enabled by default).
 - Allocation-reduced legacy CSV parsing with vanilla fallback for unsupported or malformed rows.

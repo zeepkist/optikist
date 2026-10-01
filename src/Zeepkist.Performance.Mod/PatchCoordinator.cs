@@ -55,6 +55,13 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(SelectNextLevelMenu), "ReloadImages", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.ReloadPrefix)),
             new PatchSpec(typeof(SelectNextLevelMenu), "LoadImageAsync", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.ImagePrefix)),
             new PatchSpec(typeof(SelectNextLevelMenu), "Begin", typeof(ThumbnailPatches), transpiler: nameof(ThumbnailPatches.BeginTranspiler))));
+        SelectedLevelRuntime.Configure(PatchModuleInstaller.Install(harmony, logger, "selected level preparation",
+            new PatchSpec(typeof(SetupGame), "LoadOfflineLevel", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.OfflinePrefix), fieldTypes: new[] { typeof(LevelManager) }),
+            new PatchSpec(typeof(SetupGame), "TryToPrimeOnlineLevel", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.OnlinePrefix)),
+            new PatchSpec(typeof(SetupGame), "OnLevelDataReceived", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.ReceivedPrefix)),
+            new PatchSpec(typeof(SetupGame), "FinishLoading", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.FinishPrefix), transpiler: nameof(SelectedLevelRuntime.FinishTranspiler)),
+            new PatchSpec(typeof(SetupGame), "OnDisable", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.CancelPrefix)),
+            new PatchSpec(typeof(SetupGame), "OnDestroy", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.CancelPrefix))));
         PatchFastGameLoadModule(harmony, logger);
 
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);

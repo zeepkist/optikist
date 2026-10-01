@@ -164,6 +164,45 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void SelectedLevelHandoffInjectsBothV15PrimeCallsIncludingTestLevels()
+    {
+        using ModuleDefinition game = Game();
+        Assert.Equal(2, Calls(Method(game, "SetupGame", "FinishLoading"), "GeneralLevelLoader", "PrimeForGameplay_v15"));
+        using ModuleDefinition mod = Mod();
+        MethodDefinition worker = Method(mod, "ZeepCentraal.Optikist.SelectedLevelRuntime", "Prepare");
+        Assert.DoesNotContain(worker.Body.Instructions, instruction => instruction.Operand is MethodReference target &&
+            target.DeclaringType.FullName.StartsWith("UnityEngine.", StringComparison.Ordinal));
+        MethodDefinition snapshot = Method(mod, "ZeepCentraal.Optikist.SelectedLevelRuntime", "Capture");
+        Assert.Equal(1, Calls(snapshot, "UnityEngine.Resources", "Load"));
+        Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.SelectedLevelRuntime", "PrimePrepared"),
+            "GeneralLevelLoader", "PrimeForGameplay_v15"));
+    }
+
+    [V18Fact]
+    public void JsonDtoConstructorGraphContainsNoUnityCallsOrCustomConverters()
+    {
+        using ModuleDefinition game = Game();
+        var visited = new System.Collections.Generic.HashSet<string>();
+        void Visit(TypeReference reference)
+        {
+            if (reference is GenericInstanceType generic)
+                foreach (TypeReference argument in generic.GenericArguments) Visit(argument);
+            TypeDefinition? type = AllTypes(game.Types).FirstOrDefault(type => type.FullName == reference.FullName);
+            if (type == null || !visited.Add(type.FullName)) return;
+            Assert.DoesNotContain(type.CustomAttributes, attribute => attribute.AttributeType.Name == "JsonConverterAttribute");
+            foreach (FieldDefinition field in type.Fields.Where(field => !field.IsStatic)) Visit(field.FieldType);
+            foreach (MethodDefinition constructor in type.Methods.Where(method => method.Name == ".ctor" && method.HasBody))
+                Assert.DoesNotContain(constructor.Body.Instructions, instruction => instruction.Operand is MethodReference target &&
+                    target.DeclaringType.FullName.StartsWith("UnityEngine.", StringComparison.Ordinal));
+        }
+        Visit(Type(game, "v15LevelJSON"));
+        Assert.Contains("CV3", visited);
+        Assert.Contains("BlockPropertyJSON", visited);
+        Assert.Contains("SkyboxCreator_DataObject", visited);
+        Assert.Contains("PropertyDictionariesJSON", visited);
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();

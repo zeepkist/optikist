@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _enableSelectedLevelPreparation;
     private readonly ConfigEntry<bool> _enableThumbnailOptimization;
     private readonly ConfigEntry<bool> _enableParticlePoolOptimization;
     private readonly ConfigEntry<bool> _enableLightSelectionOptimization;
@@ -180,6 +181,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableThumbnailOptimization = Bind(config, "Thumbnails", "Optimize Thumbnail Browsing", true,
                 "Reuse the native thumbnail cache and load browser thumbnails asynchronously.");
 
+            _enableSelectedLevelPreparation = Bind(config, "Levels", "Prepare Levels Asynchronously", true,
+                "Prepare selected level files and JSON on bounded workers.");
+
             RefreshOptions();
         }
         finally
@@ -198,6 +202,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_enableSelectedLevelPreparation, "Prepare Levels Asynchronously")
                 .Entry(_enableThumbnailOptimization, "Optimize Thumbnail Browsing")
                 .Entry(_enableParticlePoolOptimization, "Optimize Particle Pools")
                 .Entry(_enableLightSelectionOptimization, "Efficient Light Selection")
@@ -322,6 +327,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableSelectedLevelPreparation = _enableSelectedLevelPreparation.Value;
         Options.EnableThumbnailOptimization = _enableThumbnailOptimization.Value;
         Options.EnableParticlePoolOptimization = _enableParticlePoolOptimization.Value;
         Options.EnableLightSelectionOptimization = _enableLightSelectionOptimization.Value;

@@ -8,6 +8,7 @@ public sealed class PerformanceOptions
     public const int InternalLevelLoadBudgetMs = 50;
     public const int InternalMeshBuildBudgetMs = 50;
     public bool Enabled = true;
+    public bool EnableSelectedLevelPreparation = true;
     public bool EnableThumbnailOptimization = true;
     public bool EnableParticlePoolOptimization = true;
     public bool EnableLightSelectionOptimization = true;

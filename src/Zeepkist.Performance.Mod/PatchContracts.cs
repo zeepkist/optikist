@@ -12,6 +12,12 @@ internal static class PatchContracts
 
     public static readonly PatchMethodContract[] Methods =
     {
+        new PatchMethodContract("SetupGame", "LoadOfflineLevel", "System.Void", false),
+        new PatchMethodContract("SetupGame", "TryToPrimeOnlineLevel", "System.Boolean", false),
+        new PatchMethodContract("SetupGame", "FinishLoading", "System.Void", false, "System.String"),
+        new PatchMethodContract("SetupGame", "OnDisable", "System.Void", false),
+        new PatchMethodContract("SetupGame", "OnDestroy", "System.Void", false),
+        new PatchMethodContract("GeneralLevelLoader", "PrimeForGameplay_v15", "System.Void", false, "GameMaster", "System.String", "SkyboxManager", "v15LevelJSON"),
         new PatchMethodContract("ThumbnailManager", "TryGetLevelThumbnail", "System.Boolean", false, "System.String", "UnityEngine.Texture2D&"),
         new PatchMethodContract("ThumbnailManager", "GetLevelThumbnailAsync", "System.Threading.Tasks.Task`1<UnityEngine.Texture2D>", false, "System.String"),
         new PatchMethodContract("ThumbnailManager", "GetWorkshopTextureAsync", "System.Threading.Tasks.Task`1<UnityEngine.Texture2D>", false, "System.UInt64"),
@@ -90,6 +96,13 @@ internal static class PatchContracts
 
     public static readonly PatchFieldContract[] Fields =
     {
+        new PatchFieldContract("SetupGame", "v15JSON", "v15LevelJSON"),
+        new PatchFieldContract("SetupGame", "v15data", "System.String"),
+        new PatchFieldContract("SetupGame", "lines", "System.String[]"),
+        new PatchFieldContract("SetupGame", "useV15Data", "System.Boolean"),
+        new PatchFieldContract("SetupGame", "isDisabled", "System.Boolean"),
+        new PatchFieldContract("LevelManager", "dictionaryOfAdventureJSONS", "System.Collections.Generic.Dictionary`2<System.String,v15LevelJSON>"),
+        new PatchFieldContract("LevelManager", "adventureLevelUIDs", "System.Collections.Generic.HashSet`1<System.String>"),
         new PatchFieldContract("ThumbnailManager", "LevelThumbnailCache", "System.Collections.Generic.Dictionary`2<System.String,ThumbnailManager+CachedThumbnail>") { RuntimeOnly = true },
         new PatchFieldContract("ThumbnailManager", "WorkshopThumbnailCache", "System.Collections.Generic.Dictionary`2<System.UInt64,ThumbnailManager+CachedThumbnail>") { RuntimeOnly = true },
         new PatchFieldContract("ThumbnailManager", "thumbnailBytesInUse", "System.Int64") { RuntimeOnly = true },

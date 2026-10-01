@@ -87,12 +87,22 @@ public sealed class FastLoadJsonResult<T> where T : class, new()
     private FastLoadJsonResult(T value, List<string> errors, bool failed)
     { Value = value; Errors = errors; Failed = failed; }
 
-    public static FastLoadJsonResult<T> Parse(string text)
+    public static FastLoadJsonResult<T> Parse(string text) => ParseInternal(text, true);
+    public static FastLoadJsonResult<T> ParsePure(string text) => ParseInternal(text, false);
+
+    private static FastLoadJsonResult<T> ParseInternal(string text, bool globalDefaults)
     {
         var errors = new List<string>();
         var settings = new JsonSerializerSettings { MissingMemberHandling = MissingMemberHandling.Error };
         settings.Error = (_, args) => { errors.Add(args.ErrorContext.Error.Message); args.ErrorContext.Handled = true; };
-        T? parsed = JsonConvert.DeserializeObject<T>(text, settings);
+        T? parsed;
+        if (globalDefaults) parsed = JsonConvert.DeserializeObject<T>(text, settings);
+        else
+        {
+            settings.CheckAdditionalContent = true;
+            using (var reader = new Newtonsoft.Json.JsonTextReader(new System.IO.StringReader(text)))
+                parsed = JsonSerializer.Create(settings).Deserialize<T>(reader);
+        }
         return new FastLoadJsonResult<T>(parsed ?? new T(), errors, parsed == null);
     }
 }
