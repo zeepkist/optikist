@@ -32,6 +32,14 @@ internal static class PatchCoordinator
                 transpiler: nameof(MaterialLifetimePatches.CheckpointTranspiler)),
             new PatchSpec(typeof(CheckpointGlowController), "Update", typeof(MaterialLifetimePatches),
                 transpiler: nameof(MaterialLifetimePatches.CheckpointTranspiler)));
+        PatchModuleInstaller.Install(harmony, logger, "mesh LOD scheduling",
+            new PatchSpec(typeof(LODManager), "GetTriangleIndexCount", typeof(MeshLodPatches), prefix: nameof(MeshLodPatches.IndexCountPrefix)),
+            new PatchSpec(typeof(LODManager), "Update", typeof(MeshLodPatches), prefix: nameof(MeshLodPatches.UpdatePrefix)),
+            new PatchSpec(typeof(CustomLOD), "DoLODShadows", typeof(MeshLodPatches),
+                prefix: nameof(MeshLodPatches.ShadowPrefix), postfix: nameof(MeshLodPatches.ShadowPostfix)),
+            new PatchSpec(typeof(LODManager), "Register", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)),
+            new PatchSpec(typeof(LODManager), "Deregister", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)),
+            new PatchSpec(typeof(LODManager), "Clear", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)));
         PatchFastGameLoadModule(harmony, logger);
 
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);

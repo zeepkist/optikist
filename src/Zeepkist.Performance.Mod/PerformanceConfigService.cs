@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _enableMeshLodOptimization;
     private readonly ConfigEntry<bool> _enableMaterialLifetime;
     private readonly ConfigEntry<bool> _enableReceivedLevelBuilder;
     private readonly ConfigEntry<bool> _enableFanScratch;
@@ -164,6 +165,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableMaterialLifetime = Bind(config, "Materials", "Manage Material Lifetimes", true,
                 "Reuse particle materials and clean up owned particle and checkpoint clones.");
 
+            _enableMeshLodOptimization = Bind(config, "Mesh LOD", "Optimize Mesh LOD", true,
+                "Spread steady-state mesh LOD work and reuse unchanged shadow decisions.");
+
             RefreshOptions();
         }
         finally
@@ -182,6 +186,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_enableMeshLodOptimization, "Optimize Mesh LOD")
                 .Entry(_enableMaterialLifetime, "Manage Material Lifetimes")
                 .Entry(_enableReceivedLevelBuilder, "Efficient Packet Assembly")
                 .Entry(_enableFanScratch, "Reuse Fan Scratch")
@@ -302,6 +307,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableMeshLodOptimization = _enableMeshLodOptimization.Value;
         Options.EnableMaterialLifetime = _enableMaterialLifetime.Value;
         Options.EnableReceivedLevelBuilder = _enableReceivedLevelBuilder.Value;
         Options.EnableFanScratch = _enableFanScratch.Value;

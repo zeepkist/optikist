@@ -12,6 +12,13 @@ internal static class PatchContracts
 
     public static readonly PatchMethodContract[] Methods =
     {
+        new PatchMethodContract("LODManager", "GetTriangleIndexCount", "System.Int32", false, "UnityEngine.Mesh"),
+        new PatchMethodContract("LODManager", "Update", "System.Void", false),
+        new PatchMethodContract("LODManager", "CollectViewerPositions", "System.Void", false),
+        new PatchMethodContract("LODManager", "Register", "System.Void", false, "CustomLOD"),
+        new PatchMethodContract("LODManager", "Deregister", "System.Void", false, "CustomLOD"),
+        new PatchMethodContract("LODManager", "Clear", "System.Void", false),
+        new PatchMethodContract("CustomLOD", "DoLODShadows", "System.Void", false, "System.Single"),
         new PatchMethodContract("ParticleBase", "OnDestroy", "System.Void", false),
         new PatchMethodContract("ParticleBase", "DoTrail", "System.Void", false),
         new PatchMethodContract("CheckpointGlowController", "Start", "System.Void", false),
@@ -71,6 +78,11 @@ internal static class PatchContracts
 
     public static readonly PatchFieldContract[] Fields =
     {
+        new PatchFieldContract("LODManager", "CurrentLOD", "System.Int32"),
+        new PatchFieldContract("LODManager", "iterations", "System.Int32"),
+        new PatchFieldContract("LODManager", "firstTime", "System.Boolean"),
+        new PatchFieldContract("LODManager", "triangleIndexCounts", "System.Collections.Generic.Dictionary`2<UnityEngine.Mesh,System.Int32>"),
+        new PatchFieldContract("LODManager", "viewerPositions", "System.Collections.Generic.List`1<UnityEngine.Vector3>"),
         new PatchFieldContract("CheckpointGlowController", "baseMaterial", "UnityEngine.Material"),
         new PatchFieldContract("CheckpointGlowController", "alteredMaterial", "UnityEngine.Material"),
         new PatchFieldContract("ParticleBase", "rend", "UnityEngine.MeshRenderer"),

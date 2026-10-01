@@ -104,6 +104,18 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void MeshLodContractsRetainVanillaDistanceAndTopologyFallback()
+    {
+        using ModuleDefinition game = Game();
+        Assert.Equal(1, Calls(Method(game, "LODManager", "GetTriangleIndexCount"), "UnityEngine.Mesh", "get_triangles"));
+        using ModuleDefinition mod = Mod();
+        MethodDefinition counts = Method(mod, "ZeepCentraal.Optikist.MeshLodPatches", "IndexCountPrefix");
+        Assert.Equal(1, Calls(counts, "UnityEngine.Mesh", "GetIndexCount"));
+        Assert.Equal(1, Calls(counts, "UnityEngine.Mesh", "GetTopology"));
+        Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.MeshLodPatches", "UpdatePrefix"), "CustomLOD", "GetLODDistance"));
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();
