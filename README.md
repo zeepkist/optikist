@@ -47,6 +47,7 @@ construction. Settings-panel failures are logged without blocking runtime patche
 - **Prepare Levels Asynchronously** reads selected files and prepares JSON using at most two workers, including online, Adventure and test levels. Unity resources, warnings and gameplay handoff remain on the main thread; stale requests are discarded and started work drains before fallback. Custom global JSON serializers retain vanilla loading.
 - Remote wheels batch 32 due physics queries at a time with V18 PhysicsScene-aware Unity jobs (one hit per ray). Jobs complete in LateUpdate before visual application; smaller batches use the original scene query. The independent switch defaults on and does not enable distant-wheel LOD. Disable, owner destruction, and scene teardown complete jobs before releasing buffers.
 - Numerical LOD distances, custom-light influence, and occlusion relevance use reusable Unity job buffers for 128 or more candidates. Bounds, cameras, frustum planes, masks, identifiers, and settings are captured on the main thread. Jobs complete before decisions; stale or uncertain occlusion snapshots remain visible. Existing LOD thresholds, light ranking, occlusion confirmation, and parent feature defaults are preserved.
+- Static mesh combining prepares groups, partitions, relative transforms, and lightmap offsets on bounded workers after both stability observations. Worker snapshots contain identifiers and values only. Sources are revalidated before mesh creation and atomic activation; cancellation drains preparation before vanilla handoff. The independent preparation switch defaults on; static mesh combining retains its existing default.
 - v14/v15 block loading batched to an internal 50 ms main-thread budget.
 - Reusable per-fan collider scratch storage, controlled by **Reuse Fan Scratch** (enabled by default).
 - Allocation-reduced legacy CSV parsing with vanilla fallback for unsupported or malformed rows.
@@ -231,6 +232,43 @@ and require Zeepkist to be closed. Existing DLL/bundle pairs are backed up under
 Missing/incompatible occlusion bundle disables only experimental dynamic occlusion module.
 Bundle compatibility is checked before Unity's native loader is called. Failed loads remain disabled
 until settings change, preventing per-frame native error stacks and frame-rate collapse.
+
+## Core performance measurements
+
+Reproduce the focused managed-policy benchmarks without installing the plugin:
+
+```powershell
+$env:DOTNET_TieredCompilation = '0'
+dotnet run --project tests/Zeepkist.Performance.Core.Benchmarks --configuration Release
+```
+
+Measured on 2026-10-01 using .NET 8.0.31 x64, AMD Family 25 Model 33, after ten warmup iterations.
+Values are elapsed milliseconds per operation and managed bytes allocated on the calling thread.
+These measurements compare pure Core policies; Unity Mono, physics, renderer/material allocations,
+native jobs, disk/resource capture, and GPU work are excluded.
+
+| Workload | Baseline ms | Optimized ms | Baseline bytes | Optimized bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Four-reference fan removal scratch, 100,000 iterations | 0.0001 | <0.0001 | 88 | 0 |
+| 256 received lines of 80 characters, 100 iterations | 0.2334 | 0.0043 | 5,401,600 | 84,064 |
+| 2,000 unique lights, budgets 48/12/12, 1,000 iterations | 0.6864 | 0.3199 | 192 | 0 |
+| Drain 4,096 free-particle indices, 1,000 iterations | 0.3594 | 0.0175 | 0 | 0 |
+
+For 2,048 LOD candidates and two viewers, the same numerical kernel took 0.1346 ms serially
+and 0.0303 ms with managed `Parallel.For` (2,291 calling-thread bytes). This tests the pure
+kernel's parallel suitability; the Mod uses reusable Unity job buffers, whose native scheduling
+cost and allocations require a game session.
+
+Preparing 10,000 static-mesh snapshots took 1.1950 ms synchronously and allocated 1,226,584 bytes.
+Dispatch to a bounded worker took 0.0020 ms on the calling thread; total completion took 1.2500 ms.
+Worker preparation moves this work off the main thread; it does not reduce its total elapsed cost.
+Snapshot acquisition, waiting during cancellation, and native mesh creation are excluded.
+
+Final managed validation: 313 tests pass in both Debug and Release, including opt-in Cecil audits
+against the supplied V18 assemblies; both Performance solution builds have zero warnings/errors.
+No playable Zeepkist session was available. Live launch/Skip Intro, browsing, local/Adventure/Workshop
+and received online loading, ghosts, lighting/reflections, mesh combining, occlusion, and disable/unload
+restoration remain unverified. Game frame-time, CPU, memory, and GPU measurements remain unavailable.
 
 ## Experimental DXR spike
 

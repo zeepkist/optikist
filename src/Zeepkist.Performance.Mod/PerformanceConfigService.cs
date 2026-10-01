@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _threadedMeshPreparation;
     private readonly ConfigEntry<bool> _numericalJobs;
     private readonly ConfigEntry<bool> _remoteWheelJobs;
     private readonly ConfigEntry<bool> _enableSelectedLevelPreparation;
@@ -192,6 +193,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _numericalJobs = Bind(config, "General", "Parallel LOD Light And Occlusion", true,
                 "Evaluate numerical LOD, light influence and occlusion relevance using Unity jobs at 128 candidates; snapshots and engine changes stay on the main thread.");
 
+            _threadedMeshPreparation = Bind(config, "Mesh Combining", "Prepare Mesh Combines On Workers", true,
+                "Prepare deterministic static-mesh groups, partitions and transforms on bounded workers when static mesh combining is enabled.");
+
             RefreshOptions();
         }
         finally
@@ -210,6 +214,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_threadedMeshPreparation, "Prepare Mesh Combines On Workers")
                 .Entry(_numericalJobs, "Parallel LOD Light And Occlusion")
                 .Entry(_remoteWheelJobs, "Batch Remote Wheel Raycasts")
                 .Entry(_enableSelectedLevelPreparation, "Prepare Levels Asynchronously")
@@ -337,6 +342,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableThreadedMeshPreparation = _threadedMeshPreparation.Value;
         Options.EnableNumericalJobs = _numericalJobs.Value;
         Options.EnableRemoteWheelJobs = _remoteWheelJobs.Value;
         Options.EnableSelectedLevelPreparation = _enableSelectedLevelPreparation.Value;

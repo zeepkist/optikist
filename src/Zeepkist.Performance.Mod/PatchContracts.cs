@@ -19,6 +19,7 @@ internal static class PatchContracts
     };
     public static readonly PatchMethodContract[] Methods =
     {
+        new PatchMethodContract("CustomLOD", "CalculateBoundingBox", "System.Void", false),
         new PatchMethodContract("LODManager", "GetLodSize", "System.Single", false, "UnityEngine.Transform"),
         new PatchMethodContract("CustomLOD", "GetLODDistance", "System.Single", false, "System.Collections.Generic.List`1<UnityEngine.Vector3>"),
         new PatchMethodContract("CustomLOD", "GetTransform", "UnityEngine.Transform", false),
@@ -107,6 +108,9 @@ internal static class PatchContracts
 
     public static readonly PatchFieldContract[] Fields =
     {
+        new PatchFieldContract("StaticMeshCombiner", "forbiddenMaterials", "System.Collections.Generic.HashSet`1<UnityEngine.Material>"),
+        new PatchFieldContract("BlockProperties", "optionalCustomLOD", "CustomLOD"),
+        new PatchFieldContract("GameMaster", "allBlockPropertiesInThisLevel", "System.Collections.Generic.List`1<BlockProperties>"),
         new PatchFieldContract("CustomLOD", "boundingbox", "UnityEngine.Bounds"),
         new PatchFieldContract("CustomLOD", "dynamic", "System.Boolean"),
         new PatchFieldContract("CustomLOD", "onlyDoShadows", "System.Boolean"),

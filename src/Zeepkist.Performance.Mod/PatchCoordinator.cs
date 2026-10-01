@@ -275,42 +275,14 @@ internal static class PatchCoordinator
 
     private static void PatchStaticMeshCombinerModule(Harmony harmony, ManualLogSource logger)
     {
-        MethodInfo? endStart = PatchContractRuntime.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
-        MethodInfo? register = PatchContractRuntime.Method(typeof(BlockProperties), nameof(BlockProperties.RegisterYannicBatching), Type.EmptyTypes);
-        MethodInfo? combine = PatchContractRuntime.Method(
-            typeof(StaticMeshCombiner),
-            nameof(StaticMeshCombiner.CombineBlockMeshes),
-            new[] { typeof(System.Collections.Generic.List<MeshFilter>), typeof(Vector3) });
-        FieldInfo? sceneLods = AccessTools.Field(typeof(LODManager), "SceneLODs");
-        if (endStart == null || register == null || combine == null ||
-            endStart.ReturnType != typeof(void) || register.ReturnType != typeof(void) || combine.ReturnType != typeof(void) ||
-            sceneLods == null || sceneLods.FieldType != typeof(System.Collections.Generic.List<CustomLOD>))
-        {
-            StaticMeshCombineRuntime.ConfigureModule(null, false);
-            logger.LogWarning("Performance module 'static mesh combining' disabled: one or more target members are missing.");
-            return;
-        }
-
-        try
-        {
-            harmony.Patch(
-                endStart,
-                prefix: new HarmonyMethod(Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.EndStartPrefix))));
-            HarmonyMethod nativePrefix = new HarmonyMethod(
-                Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.NativeBatchingPrefix)));
-            harmony.Patch(register, prefix: nativePrefix);
-            harmony.Patch(combine, prefix: nativePrefix);
-            StaticMeshCombineRuntime.ConfigureModule(endStart, true);
-        }
-        catch (Exception exception)
-        {
-            harmony.Unpatch(endStart, Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.EndStartPrefix)));
-            harmony.Unpatch(register, Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.NativeBatchingPrefix)));
-            harmony.Unpatch(combine, Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.NativeBatchingPrefix)));
-            StaticMeshCombineRuntime.ConfigureModule(null, false);
-            logger.LogWarning(
-                $"Performance module 'static mesh combining' disabled: {exception.GetBaseException().Message}");
-        }
+        bool installed = PatchModuleInstaller.Install(harmony, logger, "static mesh combining and worker preparation",
+            new PatchSpec(typeof(SetupGame), "EndStart", typeof(StaticMeshCombinePatches), prefix: nameof(StaticMeshCombinePatches.EndStartPrefix),
+                fieldTypes: new[] { typeof(LODManager) }, preflight: StaticMeshCombineRuntime.ValidatePreparationContracts),
+            new PatchSpec(typeof(BlockProperties), "RegisterYannicBatching", typeof(StaticMeshCombinePatches), prefix: nameof(StaticMeshCombinePatches.NativeBatchingPrefix)),
+            new PatchSpec(typeof(StaticMeshCombiner), "CombineBlockMeshes", typeof(StaticMeshCombinePatches), prefix: nameof(StaticMeshCombinePatches.NativeBatchingPrefix)),
+            new PatchSpec(typeof(SetupGame), "OnDisable", typeof(StaticMeshCombineRuntime), prefix: nameof(StaticMeshCombineRuntime.SetupStoppedPrefix)),
+            new PatchSpec(typeof(SetupGame), "OnDestroy", typeof(StaticMeshCombineRuntime), prefix: nameof(StaticMeshCombineRuntime.SetupStoppedPrefix)));
+        StaticMeshCombineRuntime.ConfigureModule(installed ? PatchContractRuntime.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes) : null, installed);
     }
 
     private static void PatchFadeModule(Harmony harmony, ManualLogSource logger)

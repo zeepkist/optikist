@@ -241,6 +241,23 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void MeshPreparationWorkersContainNoEngineObjectAccessAndNativeCombineStaysOnMainThread()
+    {
+        using ModuleDefinition game = Game();
+        Assert.Equal(1, Calls(Method(game, "StaticMeshCombiner", "CombineBlockMeshes"), "UnityEngine.Mesh", "CombineMeshes"));
+        using ModuleDefinition mod = Mod();
+        TypeDefinition pure = Type(mod, "ZeepCentraal.Optikist.StaticMeshPreparation");
+        foreach (MethodDefinition method in AllTypes(new[] { pure }).SelectMany(type => type.Methods).Where(method => method.HasBody))
+            Assert.All(method.Body.Instructions.Where(instruction => instruction.Operand is MethodReference), instruction =>
+                Assert.DoesNotContain("UnityEngine", Name(((MethodReference)instruction.Operand).DeclaringType)));
+        TypeDefinition session = Type(mod, "ZeepCentraal.Optikist.StaticMeshCombineRuntime+BuildSession");
+        Assert.Equal(1, Calls(Method(mod, Name(session), "CreateOutput"), "UnityEngine.Mesh", "CombineMeshes"));
+        Assert.Equal(1, Calls(Method(mod, Name(session), "CreateOutput"), "UnityEngine.Mesh", "UploadMeshData"));
+        Assert.Equal(1, Calls(Method(mod, Name(session), "Restore"), session.FullName, "DrainPreparation"));
+        Assert.Equal(1, Calls(Method(mod, Name(session), "TryAcceptPreparation"), "ZeepCentraal.Optikist.StaticMeshCombineRuntime/SourceEntry", "MatchesCurrent"));
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();

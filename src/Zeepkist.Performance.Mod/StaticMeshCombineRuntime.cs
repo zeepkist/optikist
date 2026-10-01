@@ -3,6 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
@@ -41,7 +43,26 @@ internal static class StaticMeshCombineRuntime
     private static SetupGame? _reentrySetup;
     private static BuildSession? _session;
 
+    private static readonly FastLoadWorkers PreparationWorkers = new FastLoadWorkers(Environment.ProcessorCount);
     public static bool IsBuilding => _building;
+
+    public static void ValidatePreparationContracts()
+    {
+        if (!PatchContractRuntime.ValidateFields(typeof(LODManager), typeof(StaticMeshCombiner), typeof(BlockProperties), typeof(GameMaster)))
+            throw new InvalidOperationException(PatchContractRuntime.LastError);
+        var combine = PatchContractRuntime.Method(typeof(StaticMeshCombiner), nameof(StaticMeshCombiner.CombineBlockMeshes), new[] { typeof(List<MeshFilter>), typeof(Vector3) });
+        if (combine == null) throw new MissingMethodException(PatchContractRuntime.LastError);
+        if (PatchContractRuntime.Method(typeof(CustomLOD), "CalculateBoundingBox", Type.EmptyTypes) == null)
+            throw new MissingMethodException(PatchContractRuntime.LastError);
+        var code = PatchProcessor.GetOriginalInstructions(combine);
+        var anchor = AccessTools.Method(typeof(Mesh), nameof(Mesh.CombineMeshes), new[] { typeof(CombineInstance[]) });
+        int matches = 0; foreach (var instruction in code) if (instruction.Calls(anchor)) matches++;
+        if (matches != 1) throw new InvalidOperationException("StaticMeshCombiner.CombineBlockMeshes: expected one Mesh.CombineMeshes(CombineInstance[]) anchor.");
+    }
+    public static void SetupStoppedPrefix(SetupGame __instance)
+    {
+        if (ReferenceEquals(_waitingSetup, __instance)) AbortCurrent(false);
+    }
 
     public static void ConfigureModule(MethodInfo? endStartMethod, bool validated)
     {
@@ -91,8 +112,11 @@ internal static class StaticMeshCombineRuntime
 
     public static void OnOptionsChanged()
     {
-        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableStaticLevelMeshCombining)
+        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableStaticLevelMeshCombining ||
+            _building && _session != null && (_session.ChunkSize != PerformanceRuntime.Options.StaticMeshCombineChunkSize ||
+                _session.MinimumRenderers != PerformanceRuntime.Options.StaticMeshCombineMinRenderers))
             AbortCurrent(true);
+        else if (!PerformanceRuntime.Options.EnableThreadedMeshPreparation) _session?.CancelPreparation();
     }
 
     public static void SceneUnloaded(Scene scene)
@@ -185,7 +209,22 @@ internal static class StaticMeshCombineRuntime
                 }
             }
 
-            if (!session.TryCreateWork(out string? groupingError))
+            if (session.ThreadedPreparation)
+            {
+                if (!session.TryStartPreparation(out string? startError))
+                {
+                    FailAndResume(setup, session, generation, startError!);
+                    finalized = true; yield break;
+                }
+                while (!session.PreparationCompleted)
+                {
+                    SetLoadingStatus(setup, session.Progress("Preparing combine groups on workers"));
+                    yield return EndOfFrame;
+                    if (generation != _generation) yield break;
+                }
+            }
+            if (!(session.ThreadedPreparation ? session.TryAcceptPreparation(out string? groupingError) :
+                session.TryCreateWork(out groupingError)))
             {
                 FailAndResume(setup, session, generation, groupingError!);
                 finalized = true;
@@ -324,6 +363,44 @@ internal static class StaticMeshCombineRuntime
         return unsafeType;
     }
 
+    private static StaticMeshRenderStateKey RenderKey(BlockProperties block, MeshRenderer meshRenderer)
+    {
+            CustomLOD? lod = block.optionalCustomLOD;
+            return new StaticMeshRenderStateKey(
+                (int)meshRenderer.shadowCastingMode,
+                meshRenderer.receiveShadows,
+                lod != null && lod.onlyDoShadows,
+                lod != null && lod.dontDoubleShadow,
+                lod != null && lod.alwaysDoubleShadow,
+                (int)meshRenderer.lightProbeUsage,
+                (int)meshRenderer.reflectionProbeUsage,
+                meshRenderer.probeAnchor == null ? 0 : meshRenderer.probeAnchor.GetInstanceID(),
+                meshRenderer.lightProbeProxyVolumeOverride == null ? 0 : meshRenderer.lightProbeProxyVolumeOverride.GetInstanceID(),
+                meshRenderer.lightmapIndex,
+                meshRenderer.realtimeLightmapIndex,
+                meshRenderer.sortingLayerID,
+                meshRenderer.sortingOrder,
+                (int)meshRenderer.motionVectorGenerationMode,
+                meshRenderer.allowOcclusionWhenDynamic,
+                meshRenderer.rendererPriority,
+                meshRenderer.renderingLayerMask,
+                (int)meshRenderer.rayTracingMode,
+                meshRenderer.staticShadowCaster);
+    }
+
+    private static NumericMatrix MatrixSnapshot(Matrix4x4 value) => new NumericMatrix {
+        M00 = value.m00, M01 = value.m01, M02 = value.m02, M03 = value.m03,
+        M10 = value.m10, M11 = value.m11, M12 = value.m12, M13 = value.m13,
+        M20 = value.m20, M21 = value.m21, M22 = value.m22, M23 = value.m23,
+        M30 = value.m30, M31 = value.m31, M32 = value.m32, M33 = value.m33 };
+    private static Matrix4x4 MatrixFromSnapshot(NumericMatrix value) => new Matrix4x4 {
+        m00 = value.M00, m01 = value.M01, m02 = value.M02, m03 = value.M03,
+        m10 = value.M10, m11 = value.M11, m12 = value.M12, m13 = value.M13,
+        m20 = value.M20, m21 = value.M21, m22 = value.M22, m23 = value.M23,
+        m30 = value.M30, m31 = value.M31, m32 = value.M32, m33 = value.M33 };
+    private static NumericVector4 VectorSnapshot(Vector4 value) => new NumericVector4 { X = value.x, Y = value.y, Z = value.z, W = value.w };
+    private static Vector4 VectorFromSnapshot(NumericVector4 value) => new Vector4(value.X, value.Y, value.Z, value.W);
+
     private sealed class BuildSession
     {
         private readonly List<BlockProperties> _blocks;
@@ -339,6 +416,10 @@ internal static class StaticMeshCombineRuntime
         private readonly List<StaticMeshPartitionCandidate> _partitionCandidates =
             new List<StaticMeshPartitionCandidate>();
         private readonly List<StaticMeshPartition> _partitions = new List<StaticMeshPartition>();
+
+        private readonly List<SourceEntry> _preparationSources = new List<SourceEntry>();
+        private CancellationTokenSource? _preparationCancellation;
+        private Task<PreparedMeshGroup[]>? _preparationTask;
 
         private int _logicIndex;
         private int _blockIndex;
@@ -356,6 +437,7 @@ internal static class StaticMeshCombineRuntime
             ChunkSize = options.StaticMeshCombineChunkSize;
             BuildBudgetMs = options.StaticMeshCombineBuildBudgetMs;
             MinimumRenderers = options.StaticMeshCombineMinRenderers;
+            ThreadedPreparation = options.EnableThreadedMeshPreparation;
             Scene = setup.gameObject.scene;
             GameMaster? master = setup.GetComponent<GameMaster>();
             _blocks = master == null || master.allBlockPropertiesInThisLevel == null
@@ -368,6 +450,8 @@ internal static class StaticMeshCombineRuntime
         public int ChunkSize { get; }
         public int BuildBudgetMs { get; }
         public int MinimumRenderers { get; }
+        public bool ThreadedPreparation { get; }
+        public bool PreparationCompleted => _preparationTask == null || _preparationTask.IsCompleted;
         public Scene Scene { get; }
         public bool HasLogicTargetsToScan => _logicIndex < _blocks.Count;
         public bool HasBlocksToScan => _blockIndex < _blocks.Count;
@@ -446,6 +530,87 @@ internal static class StaticMeshCombineRuntime
             _progressDone++;
         }
 
+        public bool TryStartPreparation(out string? error)
+        {
+            error = null;
+            try
+            {
+                var snapshots = new List<StaticMeshSourceSnapshot>();
+                foreach (BlockCandidate block in _candidates)
+                {
+                    if (!block.Stable) continue;
+                    foreach (SourceEntry source in block.Sources)
+                    {
+                        if (!source.MatchesCurrent()) throw new InvalidOperationException("source changed before preparation snapshot");
+                        int index = _preparationSources.Count; _preparationSources.Add(source);
+                        snapshots.Add(new StaticMeshSourceSnapshot {
+                            SourceIndex = index, RendererId = source.Renderer.GetInstanceID(), MeshId = source.Mesh.GetInstanceID(),
+                            VertexCount = source.Mesh.vertexCount, Key = source.GroupKey,
+                            Transform = MatrixSnapshot(source.Renderer.transform.localToWorldMatrix),
+                            Lightmap = VectorSnapshot(source.Renderer.lightmapScaleOffset),
+                            RealtimeLightmap = VectorSnapshot(source.Renderer.realtimeLightmapScaleOffset) });
+                    }
+                }
+                StaticMeshSourceSnapshot[] values = snapshots.ToArray();
+                int minimum = MinimumRenderers, size = ChunkSize;
+                _preparationCancellation = new CancellationTokenSource();
+                CancellationToken token = _preparationCancellation.Token;
+                // Capture only values/settings, never this session or any Unity owner.
+                _preparationTask = PreparationWorkers.RunAsync(() => StaticMeshPreparation.Prepare(values, minimum, size, token), token);
+                return true;
+            }
+            catch (Exception exception) { error = "combine snapshot failed: " + exception.GetBaseException().Message; return false; }
+        }
+
+        public bool TryAcceptPreparation(out string? error)
+        {
+            error = null;
+            try
+            {
+                if (_preparationTask == null || !_preparationTask.IsCompleted) throw new InvalidOperationException("combine preparation is incomplete");
+                if (_preparationTask.IsCanceled || !PerformanceRuntime.Options.EnableThreadedMeshPreparation)
+                { DrainPreparation(); _preparationSources.Clear(); return TryCreateWork(out error); }
+                PreparedMeshGroup[] prepared = _preparationTask.GetAwaiter().GetResult();
+                foreach (PreparedMeshGroup item in prepared)
+                {
+                    var sources = new List<SourceEntry>(item.SourceIndices.Length);
+                    foreach (int index in item.SourceIndices)
+                    {
+                        SourceEntry source = _preparationSources[index];
+                        if (!source.MatchesCurrent()) throw new InvalidOperationException("source changed while preparation ran");
+                        sources.Add(source);
+                    }
+                    var group = new GroupEntry(item.Key, sources, item);
+                    _orderedGroups.Add(group);
+                    foreach (StaticMeshPartition partition in item.Partitions) _work.Add(new PartitionWork(group, partition));
+                }
+                _progressTotal += _work.Count;
+                DrainPreparation(); _preparationSources.Clear();
+                return true;
+            }
+            catch (Exception exception)
+            {
+                DrainPreparation(); _preparationSources.Clear();
+                // Failed preparation has not altered source state; recover with the original planner.
+                _orderedGroups.Clear(); _work.Clear();
+                PerformanceRuntime.Logger.LogWarning("Mesh preparation retained synchronous planning: " + exception.GetBaseException().Message);
+                return TryCreateWork(out error);
+            }
+        }
+
+        public void CancelPreparation() => _preparationCancellation?.Cancel();
+        private void DrainPreparation()
+        {
+            CancelPreparation();
+            if (_preparationTask != null)
+            {
+                try { _preparationTask.GetAwaiter().GetResult(); }
+                catch { if (_preparationTask.IsFaulted) _ = _preparationTask.Exception; }
+                _preparationTask = null;
+            }
+            _preparationCancellation?.Dispose(); _preparationCancellation = null;
+        }
+
         public bool TryCreateWork(out string? error)
         {
             error = null;
@@ -510,6 +675,9 @@ internal static class StaticMeshCombineRuntime
             try
             {
                 PartitionWork work = _work[_workIndex++];
+                for (int index = 0; index < work.Partition.Count; index++)
+                    if (!work.Group.Sources[work.Partition.StartIndex + index].MatchesCurrent())
+                        throw new InvalidOperationException("source renderer changed before combined mesh creation");
                 _progressDone++;
                 OwnedOutput output = CreateOutput(work, ChunkSize);
                 _outputs.Add(output);
@@ -571,6 +739,9 @@ internal static class StaticMeshCombineRuntime
                 for (int index = 0; index < _outputs.Count; index++)
                     _outputs[index].Renderer.enabled = true;
                 _committed = true;
+                // Outputs own the restoration identities; release temporary preparation storage.
+                _groups.Clear(); _orderedGroups.Clear(); _work.Clear(); _partitionCandidates.Clear(); _partitions.Clear();
+                _candidates.Clear(); _blocks.Clear(); _logicTargets.Clear();
                 return true;
             }
             catch (Exception exception)
@@ -583,6 +754,8 @@ internal static class StaticMeshCombineRuntime
 
         public void Restore()
         {
+            DrainPreparation();
+            _preparationSources.Clear();
             LODManager? manager = _lodManager;
             for (int index = 0; index < _outputs.Count; index++)
             {
@@ -728,27 +901,7 @@ internal static class StaticMeshCombineRuntime
 
             int chunkX = StaticMeshChunkPolicy.Coordinate(bounds.center.x, chunkSize);
             int chunkZ = StaticMeshChunkPolicy.Coordinate(bounds.center.z, chunkSize);
-            CustomLOD? lod = block.optionalCustomLOD;
-            var renderState = new StaticMeshRenderStateKey(
-                (int)meshRenderer.shadowCastingMode,
-                meshRenderer.receiveShadows,
-                lod != null && lod.onlyDoShadows,
-                lod != null && lod.dontDoubleShadow,
-                lod != null && lod.alwaysDoubleShadow,
-                (int)meshRenderer.lightProbeUsage,
-                (int)meshRenderer.reflectionProbeUsage,
-                meshRenderer.probeAnchor == null ? 0 : meshRenderer.probeAnchor.GetInstanceID(),
-                meshRenderer.lightProbeProxyVolumeOverride == null ? 0 : meshRenderer.lightProbeProxyVolumeOverride.GetInstanceID(),
-                meshRenderer.lightmapIndex,
-                meshRenderer.realtimeLightmapIndex,
-                meshRenderer.sortingLayerID,
-                meshRenderer.sortingOrder,
-                (int)meshRenderer.motionVectorGenerationMode,
-                meshRenderer.allowOcclusionWhenDynamic,
-                meshRenderer.rendererPriority,
-                meshRenderer.renderingLayerMask,
-                (int)meshRenderer.rayTracingMode,
-                meshRenderer.staticShadowCaster);
+            StaticMeshRenderStateKey renderState = RenderKey(block, meshRenderer);
             var key = new StaticMeshGroupKey(
                 chunkX,
                 chunkZ,
@@ -817,9 +970,11 @@ internal static class StaticMeshCombineRuntime
                     SourceEntry source = sources[partition.StartIndex + index];
                     combines[index].mesh = source.Mesh;
                     combines[index].subMeshIndex = 0;
-                    combines[index].transform = worldToLocal * source.Renderer.transform.localToWorldMatrix;
-                    combines[index].lightmapScaleOffset = source.Renderer.lightmapScaleOffset;
-                    combines[index].realtimeLightmapScaleOffset = source.Renderer.realtimeLightmapScaleOffset;
+                    PreparedMeshGroup? prepared = work.Group.Prepared;
+                    int preparedIndex = partition.StartIndex + index;
+                    combines[index].transform = prepared == null ? worldToLocal * source.Renderer.transform.localToWorldMatrix : MatrixFromSnapshot(prepared.Transforms[preparedIndex]);
+                    combines[index].lightmapScaleOffset = prepared == null ? source.Renderer.lightmapScaleOffset : VectorFromSnapshot(prepared.Lightmaps[preparedIndex]);
+                    combines[index].realtimeLightmapScaleOffset = prepared == null ? source.Renderer.realtimeLightmapScaleOffset : VectorFromSnapshot(prepared.RealtimeLightmaps[preparedIndex]);
                     outputSources.Add(source);
                 }
 
@@ -954,6 +1109,7 @@ internal static class StaticMeshCombineRuntime
     private sealed class SourceEntry
     {
         private readonly Matrix4x4 _matrix;
+        private readonly int _vertexCount;
         private readonly bool _active;
         private readonly bool _enabled;
         private readonly bool _forceRenderingOff;
@@ -979,6 +1135,7 @@ internal static class StaticMeshCombineRuntime
             Material = material;
             PhysicsMaterial = physicsMaterial;
             GroupKey = groupKey;
+            _vertexCount = mesh.vertexCount;
             _matrix = renderer.transform.localToWorldMatrix;
             _active = renderer.gameObject.activeInHierarchy;
             _enabled = renderer.enabled;
@@ -999,7 +1156,11 @@ internal static class StaticMeshCombineRuntime
 
         public bool MatchesCurrent()
         {
-            if (Renderer == null || Filter == null || Block == null ||
+            if (Renderer == null || Filter == null || Block == null || Mesh == null || Material == null ||
+                Mesh.vertexCount != _vertexCount || !Mesh.isReadable || Mesh.subMeshCount != 1 ||
+                Block.placeDynamic || Block.isEditor || Block.isStart || Block.isFinish || Block.isCheckpoint || Block.isPodium || Block.isFan ||
+                Renderer.gameObject.layer != GroupKey.Layer || Renderer.gameObject.tag != GroupKey.Tag ||
+                !RenderKey(Block, Renderer).Equals(GroupKey.RenderState) ||
                 Renderer.gameObject.activeInHierarchy != _active || Renderer.enabled != _enabled ||
                 Renderer.forceRenderingOff != _forceRenderingOff || Filter.sharedMesh != Mesh ||
                 Renderer.sharedMaterials.Length != 1 || Renderer.sharedMaterial != Material ||
@@ -1021,14 +1182,16 @@ internal static class StaticMeshCombineRuntime
 
     private sealed class GroupEntry
     {
-        public GroupEntry(StaticMeshGroupKey key, List<SourceEntry> sources)
+        public GroupEntry(StaticMeshGroupKey key, List<SourceEntry> sources, PreparedMeshGroup? prepared = null)
         {
             Key = key;
             Sources = sources;
+            Prepared = prepared;
         }
 
         public StaticMeshGroupKey Key { get; }
         public List<SourceEntry> Sources { get; }
+        public PreparedMeshGroup? Prepared { get; }
     }
 
     private readonly struct PartitionWork
