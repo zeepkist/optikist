@@ -3,7 +3,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>ZeepCentraal.Optikist</AssemblyName>
     <RootNamespace>ZeepCentraal.Optikist</RootNamespace>
-    <Version>1.5.2</Version>
+    <Version>1.6.0</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
@@ -17,4 +17,17 @@
     <PackageReference Include="Zeepkist.GameLibs" Version="18.10.2087" PrivateAssets="all" />
     <PackageReference Include="ZeepSDK" Version="2.7.5" PrivateAssets="all" />
   </ItemGroup>
+  <!-- BepInPlugin requires a compile-time constant. Generate it from the release version. -->
+  <Target Name="GeneratePluginVersion" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PluginVersionSource>$(IntermediateOutputPath)PluginBuildInfo.g.cs</PluginVersionSource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(PluginVersionSource)"
+                      Lines="// &lt;auto-generated /&gt;&#xA;namespace ZeepCentraal.Optikist { internal static class PluginBuildInfo { internal const string Version = &quot;$(Version)&quot;%3B } }"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+    <ItemGroup>
+      <Compile Include="$(PluginVersionSource)" />
+      <FileWrites Include="$(PluginVersionSource)" />
+    </ItemGroup>
+  </Target>
 </Project>

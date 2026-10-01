@@ -14,10 +14,12 @@ ZeepSDK is a hard runtime dependency. Settings use BepInEx `ConfigEntry<T>` valu
 persistence source and ZeepSDK's in-game mod-settings tabs for display, matching GTR. No secondary
 JSON settings store or fallback exists.
 
-Version 1.5.2 targets GameLibs 18.10.2087 and ZeepSDK 2.7.5. V18's native struct/ring-buffer
+Version 1.6.0 targets GameLibs 18.10.2087 and ZeepSDK 2.7.5. V18's native struct/ring-buffer
 interpolation replaces the old pooling patches; saved Pool Transforms keys are ignored.
 Settings tabs register during plugin `Start`, after BepInEx completes plugin
 construction. Settings-panel failures are logged without blocking runtime patches or cleanup.
+The Mod project's `<Version>` generates `PluginVersion` during build, keeping BepInEx metadata
+and startup logging aligned with the assembly release version.
 
 ## Default optimizations
 
