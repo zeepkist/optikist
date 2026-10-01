@@ -80,6 +80,18 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void ReceivedLevelAssemblyHasTheVerifiedV18Preamble()
+    {
+        using ModuleDefinition game = Game();
+        MethodDefinition method = Method(game, "SetupGame", "OnLevelDataReceived");
+        Assert.Equal(Code.Ldstr, method.Body.Instructions[0].OpCode.Code);
+        Assert.Equal(string.Empty, method.Body.Instructions[0].Operand);
+        Assert.Equal("System.Environment", ((MethodReference)method.Body.Instructions[9].Operand).DeclaringType.FullName);
+        Assert.Equal("Concat", ((MethodReference)method.Body.Instructions[10].Operand).Name);
+        Assert.Equal("IsThisLevelDataStringV15", ((MethodReference)method.Body.Instructions[22].Operand).Name);
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();

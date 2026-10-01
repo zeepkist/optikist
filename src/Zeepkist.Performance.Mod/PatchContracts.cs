@@ -12,6 +12,7 @@ internal static class PatchContracts
 
     public static readonly PatchMethodContract[] Methods =
     {
+        new PatchMethodContract("SetupGame", "OnLevelDataReceived", "System.Void", false, "System.String", "System.String[]", "System.String"),
         new PatchMethodContract("Fan", "FixedUpdate", "System.Void", false),
         new PatchMethodContract("BackupPruner", "FormatBytesShort", "System.String", true, "System.Int64"),
         new PatchMethodContract("BackupPruner", "RunBackupPrune", "System.Threading.Tasks.Task", true, "System.Action`1<System.Int64>"),

@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _enableReceivedLevelBuilder;
     private readonly ConfigEntry<bool> _enableFanScratch;
 
     private readonly ConfigEntry<bool> _enableFastGameLoad;
@@ -156,6 +157,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableFanScratch = Bind(config, "Physics", "Reuse Fan Scratch", true,
                 "Reuse fan collider bookkeeping without changing forces.");
 
+            _enableReceivedLevelBuilder = Bind(config, "Online Loading", "Efficient Packet Assembly", true,
+                "Avoid repeated copying while assembling received level data.");
+
             RefreshOptions();
         }
         finally
@@ -174,6 +178,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_enableReceivedLevelBuilder, "Efficient Packet Assembly")
                 .Entry(_enableFanScratch, "Reuse Fan Scratch")
                 .Drawer(new ZeepSettingsHeaderDrawer("Game Launch"))
                 .Entry(_enableFastGameLoad, "Fast Game Load")
@@ -292,6 +297,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableReceivedLevelBuilder = _enableReceivedLevelBuilder.Value;
         Options.EnableFanScratch = _enableFanScratch.Value;
 
         Options.EnableFastGameLoad = _enableFastGameLoad.Value;
