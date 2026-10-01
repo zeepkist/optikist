@@ -203,6 +203,28 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void WheelJobsUseThePhysicsSceneConstructorAndCompleteBeforeVisualApplication()
+    {
+        using ModuleDefinition game = Game();
+        Assert.Equal(1, Calls(Method(game, "Ghost_AnimateWheel_v16", "Start"), "UnityEngine.PhysicsSceneExtensions", "GetPhysicsScene"));
+        Assert.Equal(1, Calls(Method(game, "Ghost_AnimateWheel_v16", "Update"), "UnityEngine.PhysicsScene", "Raycast"));
+        using ModuleDefinition engine = ModuleDefinition.ReadModule(Path.Combine(Environment.GetEnvironmentVariable("ZEEPKIST_V18_ASSEMBLIES")!, "UnityEngine.PhysicsModule.dll"));
+        foreach (PatchMethodContract contract in PatchContracts.WheelEngineMethods)
+        {
+            MethodDefinition engineMethod = Assert.Single(Type(engine, contract.TypeName).Methods, method => method.Name == contract.Name &&
+                method.Parameters.Select(parameter => Name(parameter.ParameterType)).SequenceEqual(contract.Arguments));
+            Assert.Equal(contract.ReturnType, Name(engineMethod.ReturnType));
+            Assert.Equal(contract.IsStatic, engineMethod.IsStatic);
+        }
+        using ModuleDefinition mod = Mod();
+        MethodDefinition flush = Method(mod, "ZeepCentraal.Optikist.RemoteWheelJobs", "Flush");
+        int complete = flush.Body.Instructions.ToList().FindIndex(instruction => instruction.Operand is MethodReference call && call.Name == "Complete");
+        int visual = flush.Body.Instructions.ToList().FindIndex(instruction => instruction.Operand is MethodReference call && call.Name == "ApplyWheelVisuals");
+        Assert.True(complete >= 0 && visual > complete);
+        Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.RemoteWheelJobs", "Enqueue"), "UnityEngine.RaycastCommand", "ScheduleBatch"));
+    }
+
+    [V18Fact]
     public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
     {
         using ModuleDefinition game = Game();

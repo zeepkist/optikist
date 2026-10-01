@@ -10,8 +10,16 @@ internal static class PatchContracts
     public const int SkyProbeRenders = 1;
     public const int LevelBudgetReads = 1;
 
+    public static readonly PatchMethodContract[] WheelEngineMethods =
+    {
+        new PatchMethodContract("UnityEngine.RaycastCommand", ".ctor", "System.Void", false,
+            "UnityEngine.PhysicsScene", "UnityEngine.Vector3", "UnityEngine.Vector3", "System.Single", "System.Int32", "System.Int32"),
+        new PatchMethodContract("UnityEngine.RaycastCommand", "ScheduleBatch", "Unity.Jobs.JobHandle", true,
+            "Unity.Collections.NativeArray`1<UnityEngine.RaycastCommand>", "Unity.Collections.NativeArray`1<UnityEngine.RaycastHit>", "System.Int32", "Unity.Jobs.JobHandle"),
+    };
     public static readonly PatchMethodContract[] Methods =
     {
+        new PatchMethodContract("Ghost_AnimateWheel_v16", "Start", "System.Void", false),
         new PatchMethodContract("SetupGame", "LoadOfflineLevel", "System.Void", false),
         new PatchMethodContract("SetupGame", "TryToPrimeOnlineLevel", "System.Boolean", false),
         new PatchMethodContract("SetupGame", "FinishLoading", "System.Void", false, "System.String"),

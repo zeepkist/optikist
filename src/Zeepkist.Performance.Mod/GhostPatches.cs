@@ -48,7 +48,7 @@ internal static class GhostRuntime
         public bool Suspended;
     }
 
-    private sealed class WheelState
+    internal sealed class WheelState
     {
         public int Phase;
         public bool Initialized;
@@ -289,7 +289,7 @@ internal static class GhostRuntime
 
     public static bool UpdateWheel(Ghost_AnimateWheel_v16 wheel)
     {
-        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableDistantWheelPhysicsLod)
+        if (!PerformanceRuntime.Active || (!PerformanceRuntime.Options.EnableDistantWheelPhysicsLod && !RemoteWheelJobs.Enabled))
             return true;
         if (PlayerManager.Instance == null || wheel.daGhost == null)
             return true;
@@ -333,11 +333,16 @@ internal static class GhostRuntime
             Time.frameCount,
             state.Phase,
             PerformanceRuntime.Options.DistantWheelRaycastInterval,
-            nearby || teleported || powerupChanged || physicsSettingChanged || !state.HasRaycast);
+            !PerformanceRuntime.Options.EnableDistantWheelPhysicsLod || nearby || teleported || powerupChanged || physicsSettingChanged || !state.HasRaycast);
 
         if (!physicsDisabled && scheduled)
         {
             PhysicsScene physicsScene = (PhysicsScene)WheelPhysicsSceneField.GetValue(wheel);
+            if (RemoteWheelJobs.Enabled)
+            {
+                RemoteWheelJobs.Enqueue(wheel, state, physicsScene, maximumDistance, radius, originalDistance);
+                return false;
+            }
             state.Grounded = physicsScene.Raycast(
                 wheel.transform.position,
                 -wheel.daGhost.ghostModel.transform.up,
@@ -355,6 +360,20 @@ internal static class GhostRuntime
             WheelGroundedField.SetValue(wheel, false);
         }
 
+        ApplyWheelVisuals(wheel, state, radius, originalDistance);
+        return false;
+    }
+
+    internal static void CommitWheelHit(Ghost_AnimateWheel_v16 wheel, WheelState state, RaycastHit hit, bool grounded, Vector3 origin)
+    {
+        state.Hit = hit; state.Grounded = grounded; state.HasRaycast = true; state.LastRaycastPosition = origin;
+        WheelHitField.SetValue(wheel, hit); WheelGroundedField.SetValue(wheel, grounded);
+    }
+
+    internal static void ResetWheel(Ghost_AnimateWheel_v16 wheel) => WheelStates.Remove(wheel);
+
+    internal static void ApplyWheelVisuals(Ghost_AnimateWheel_v16 wheel, WheelState state, float radius, float originalDistance)
+    {
         float posX = (float)WheelPosXField.GetValue(wheel);
         float posZ = (float)WheelPosZField.GetValue(wheel);
         if (state.Grounded)
@@ -387,7 +406,6 @@ internal static class GhostRuntime
             wheel.offroadWheelModel.Rotate(rotation * Time.deltaTime);
         else if (wheel.daGhost.zeepkistPowerUp != 1)
             wheel.wheelModel.Rotate(rotation * Time.deltaTime);
-        return false;
     }
 
     public static void Tick()

@@ -111,6 +111,7 @@ internal static class PerformanceRuntime
 
     public static void LateTick()
     {
+        RemoteWheelJobs.Flush();
         CustomLightBudgetRuntime.LateTick();
         DynamicOcclusionRuntime.LateTick();
     }
@@ -126,6 +127,7 @@ internal static class PerformanceRuntime
         FastGameLoadRuntime.OnOptionsChanged();
         StaticMeshCombineRuntime.OnOptionsChanged();
         DynamicOcclusionRuntime.OnOptionsChanged();
+        RemoteWheelJobs.OnOptionsChanged();
         GhostRuntime.OnOptionsChanged();
         CustomLightBudgetRuntime.OnOptionsChanged();
         LightingRuntime.OnOptionsChanged();
@@ -134,6 +136,7 @@ internal static class PerformanceRuntime
 
     public static void SceneUnloaded(Scene scene)
     {
+        RemoteWheelJobs.Release();
         MeshLodPatches.Invalidate();
         SelectedLevelRuntime.SceneUnloaded(scene);
         ThumbnailRuntime.SceneUnloaded(scene);
@@ -159,6 +162,7 @@ internal static class PerformanceRuntime
         CustomLightBudgetRuntime.Shutdown();
         FastGameLoadRuntime.Shutdown();
         LoadingRuntime.Shutdown();
+        RemoteWheelJobs.Shutdown();
         GhostRuntime.Shutdown();
         LightingRuntime.Shutdown();
         ReflectionRuntime.Shutdown();

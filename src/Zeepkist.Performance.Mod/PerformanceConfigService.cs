@@ -14,6 +14,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _remoteWheelJobs;
     private readonly ConfigEntry<bool> _enableSelectedLevelPreparation;
     private readonly ConfigEntry<bool> _enableThumbnailOptimization;
     private readonly ConfigEntry<bool> _enableParticlePoolOptimization;
@@ -184,6 +185,9 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableSelectedLevelPreparation = Bind(config, "Levels", "Prepare Levels Asynchronously", true,
                 "Prepare selected level files and JSON on bounded workers.");
 
+            _remoteWheelJobs = Bind(config, "Ghosts", "Batch Remote Wheel Raycasts", true,
+                "Batch remote-wheel physics queries with Unity jobs; retain synchronous queries below 32 due rays.");
+
             RefreshOptions();
         }
         finally
@@ -202,6 +206,7 @@ internal sealed class PerformanceConfigService : IDisposable
         {
             builder.Tab("General")
                 .Entry(_enabled, "Enable Mod")
+                .Entry(_remoteWheelJobs, "Batch Remote Wheel Raycasts")
                 .Entry(_enableSelectedLevelPreparation, "Prepare Levels Asynchronously")
                 .Entry(_enableThumbnailOptimization, "Optimize Thumbnail Browsing")
                 .Entry(_enableParticlePoolOptimization, "Optimize Particle Pools")
@@ -327,6 +332,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.EnableRemoteWheelJobs = _remoteWheelJobs.Value;
         Options.EnableSelectedLevelPreparation = _enableSelectedLevelPreparation.Value;
         Options.EnableThumbnailOptimization = _enableThumbnailOptimization.Value;
         Options.EnableParticlePoolOptimization = _enableParticlePoolOptimization.Value;

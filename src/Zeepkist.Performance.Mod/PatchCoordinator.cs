@@ -93,8 +93,11 @@ internal static class PatchCoordinator
             Type.EmptyTypes, postfix: Method(typeof(GhostPatches), nameof(GhostPatches.RagdollSetupPostfix)));
         Patch(harmony, logger, "remote ragdoll suspension", typeof(FakeRagdollManagerOnline), "Update",
             Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.RagdollUpdatePrefix)));
-        Patch(harmony, logger, "experimental wheel scheduler", typeof(Ghost_AnimateWheel_v16), "Update",
-            Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.WheelUpdatePrefix)));
+        RemoteWheelJobs.Configure(PatchModuleInstaller.Install(harmony, logger, "remote wheel jobs",
+            new PatchSpec(typeof(Ghost_AnimateWheel_v16), "Start", typeof(RemoteWheelJobs),
+                postfix: nameof(RemoteWheelJobs.StartPostfix), preflight: RemoteWheelJobs.ValidateEngine),
+            new PatchSpec(typeof(Ghost_AnimateWheel_v16), "Update", typeof(GhostPatches),
+                prefix: nameof(GhostPatches.WheelUpdatePrefix))));
 
         Patch(harmony, logger, "effective light state", typeof(LightLOD), nameof(LightLOD.SetVolumetricsEnabledDisabled),
             Type.EmptyTypes, prefix: Method(typeof(LightingPatches), nameof(LightingPatches.SetVolumetricsPrefix)));
