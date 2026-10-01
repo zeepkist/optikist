@@ -29,11 +29,13 @@ public sealed class LevelFileFingerprint : IEquatable<LevelFileFingerprint>
     public bool IndexExists;
     public long IndexLength;
     public long IndexWriteTimeUtcTicks;
+    public string IndexPath = string.Empty;
 
     public bool Equals(LevelFileFingerprint? other)
         => other != null &&
            LevelLength == other.LevelLength &&
            LevelWriteTimeUtcTicks == other.LevelWriteTimeUtcTicks &&
+           string.Equals(IndexPath, other.IndexPath, StringComparison.OrdinalIgnoreCase) &&
            IndexExists == other.IndexExists &&
            IndexLength == other.IndexLength &&
            IndexWriteTimeUtcTicks == other.IndexWriteTimeUtcTicks;
@@ -98,7 +100,7 @@ public sealed class WorkshopMetadataCacheEntry
 
 public sealed class MetadataCache
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
     private const string IndexFileName = "indexdata.zeepindex";
     private const string WorkshopMetadataFileName = "metadata.json";
 
@@ -153,7 +155,7 @@ public sealed class MetadataCache
             string json = File.ReadAllText(path);
             MetadataCacheDocument? document = JsonConvert.DeserializeObject<MetadataCacheDocument>(json);
             if (document == null ||
-                (document.SchemaVersion != 1 && document.SchemaVersion != CurrentSchemaVersion) ||
+                (document.SchemaVersion < 1 || document.SchemaVersion > CurrentSchemaVersion) ||
                 !string.Equals(document.GameAssemblyMvid, gameAssemblyMvid, StringComparison.OrdinalIgnoreCase) ||
                 document.Entries == null)
             {
@@ -162,7 +164,8 @@ public sealed class MetadataCache
 
             return new MetadataCache(
                 gameAssemblyMvid,
-                document.Entries,
+                document.SchemaVersion == CurrentSchemaVersion
+                    ? document.Entries : new Dictionary<string, MetadataCacheEntry>(),
                 document.SchemaVersion >= 2 && document.WorkshopItems != null
                     ? document.WorkshopItems
                     : new Dictionary<string, WorkshopMetadataCacheEntry>());
@@ -174,6 +177,9 @@ public sealed class MetadataCache
     }
 
     public bool TryGet(FileInfo levelFile, out RawLevelMetadata metadata)
+        => TryGet(levelFile, null, out metadata);
+
+    public bool TryGet(FileInfo levelFile, string? indexPath, out RawLevelMetadata metadata)
     {
         metadata = new RawLevelMetadata();
         string path;
@@ -181,7 +187,7 @@ public sealed class MetadataCache
         try
         {
             path = NormalizePath(levelFile.FullName);
-            current = CreateFingerprint(levelFile);
+            current = CreateFingerprint(levelFile, indexPath);
         }
         catch (Exception)
         {
@@ -206,6 +212,9 @@ public sealed class MetadataCache
     }
 
     public bool Capture(FileInfo levelFile, RawLevelMetadata metadata)
+        => Capture(levelFile, null, metadata);
+
+    public bool Capture(FileInfo levelFile, string? indexPath, RawLevelMetadata metadata)
     {
         if (metadata == null || metadata.LoadingFailed || string.IsNullOrWhiteSpace(metadata.UID))
             return false;
@@ -215,7 +224,7 @@ public sealed class MetadataCache
             string path = NormalizePath(levelFile.FullName);
             var entry = new MetadataCacheEntry
             {
-                Fingerprint = CreateFingerprint(levelFile),
+                Fingerprint = CreateFingerprint(levelFile, indexPath),
                 Metadata = metadata,
             };
 
@@ -334,19 +343,23 @@ public sealed class MetadataCache
     }
 
     public static LevelFileFingerprint CreateFingerprint(FileInfo levelFile)
+        => CreateFingerprint(levelFile, null);
+
+    public static LevelFileFingerprint CreateFingerprint(FileInfo levelFile, string? indexPath)
     {
         levelFile.Refresh();
         if (!levelFile.Exists)
             throw new FileNotFoundException("Level file does not exist.", levelFile.FullName);
 
         string directory = levelFile.DirectoryName ?? string.Empty;
-        var indexFile = new FileInfo(Path.Combine(directory, IndexFileName));
+        var indexFile = new FileInfo(indexPath ?? Path.Combine(directory, IndexFileName));
         indexFile.Refresh();
 
         return new LevelFileFingerprint
         {
             LevelLength = levelFile.Length,
             LevelWriteTimeUtcTicks = levelFile.LastWriteTimeUtc.Ticks,
+            IndexPath = NormalizePath(indexFile.FullName),
             IndexExists = indexFile.Exists,
             IndexLength = indexFile.Exists ? indexFile.Length : 0,
             IndexWriteTimeUtcTicks = indexFile.Exists ? indexFile.LastWriteTimeUtc.Ticks : 0,

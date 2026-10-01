@@ -14,6 +14,7 @@ public sealed class PerformanceOptions
     public bool EnableLevelLoadBatching = true;
     public int LevelLoadBudgetMs = InternalLevelLoadBudgetMs;
 
+    // Legacy configuration compatibility; V18 owns allocation-free interpolation.
     public bool EnableInterpolationPooling = true;
     public bool EnableFadeMaterialCaching = true;
     public bool EnableDisabledParticleSuspension = true;

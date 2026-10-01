@@ -31,12 +31,6 @@ internal static class PatchCoordinator
         Patch(harmony, logger, "v15 load budget", typeof(GeneralLevelLoader), nameof(GeneralLevelLoader.DoLoad_v15),
             Type.EmptyTypes, transpiler: Method(typeof(LoadingPatches), nameof(LoadingPatches.LevelBudgetTranspiler)));
 
-        Patch(harmony, logger, "ghost interpolation pool", typeof(NetworkedZeepkistGhost), nameof(NetworkedZeepkistGhost.AddInterpolatedState),
-            null, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.AddInterpolatedStatePrefix)));
-        Patch(harmony, logger, "ghost interpolation recycle", typeof(NetworkedZeepkistGhost), "Update",
-            Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.GhostUpdatePrefix)), postfix: Method(typeof(GhostPatches), nameof(GhostPatches.GhostUpdatePostfix)));
-        Patch(harmony, logger, "ghost interpolation reset", typeof(NetworkedZeepkistGhost), nameof(NetworkedZeepkistGhost.Reset),
-            new[] { typeof(Vector3), typeof(Quaternion) }, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.GhostResetPrefix)));
         PatchFadeModule(harmony, logger);
         Patch(harmony, logger, "remote particle initialization", typeof(GeneralParticles), "Awake",
             Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.ParticleAwakePrefix)));
@@ -82,7 +76,7 @@ internal static class PatchCoordinator
         Patch(harmony, logger, "realtime probe position guards", typeof(SkyboxManager), nameof(SkyboxManager.SetRealtimeReflectionProbePosition),
             new[] { typeof(Vector3) }, prefix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.SetRealtimePositionPrefix)));
         Patch(harmony, logger, "reflection rendering and cubemap ownership", typeof(SkyboxManager), nameof(SkyboxManager.SetToSkybox),
-            null,
+            new[] { typeof(int), typeof(bool), typeof(SkyboxCreator_DataObject), typeof(bool), typeof(bool) },
             postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.SetToSkyboxPostfix)),
             transpiler: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.SetToSkyboxTranspiler)));
         Patch(harmony, logger, "single-player reflection renderer cache", typeof(SetupCar), nameof(SetupCar.DoCarSetupSingleplayer),
@@ -99,14 +93,15 @@ internal static class PatchCoordinator
 
     private static void PatchFastGameLoadModule(Harmony harmony, ManualLogSource logger)
     {
-        MethodInfo? gameLoader = AccessTools.Method(typeof(GameLoader), "BeginLoading", Type.EmptyTypes);
-        MethodInfo? catalog = AccessTools.Method(
+        MethodInfo? gameLoader = PatchContractRuntime.Method(typeof(GameLoader), "BeginLoading", Type.EmptyTypes);
+        MethodInfo? parallelLoader = PatchContractRuntime.Method(typeof(GameLoader), "BeginParallelLoading", Type.EmptyTypes);
+        MethodInfo? catalog = PatchContractRuntime.Method(
             typeof(LevelManager), nameof(LevelManager.LoadAllLevels), new[] { typeof(UnityAction<float, string>) });
-        MethodInfo? intro = AccessTools.Method(typeof(LoadIntroScene2), "Update", Type.EmptyTypes);
-        MethodInfo? folders = AccessTools.Method(typeof(OnStartupCopyZeepkistFolder), "Awake", Type.EmptyTypes);
-        MethodInfo? playerAwake = AccessTools.Method(typeof(PlayerManager), "Awake", Type.EmptyTypes);
-        MethodInfo? playerStartDelayed = AccessTools.Method(typeof(PlayerManager), "StartDelayed", Type.EmptyTypes);
-        MethodInfo? progressionLoad = AccessTools.Method(
+        MethodInfo? intro = PatchContractRuntime.Method(typeof(LoadIntroScene2), "Update", Type.EmptyTypes);
+        MethodInfo? folders = PatchContractRuntime.Method(typeof(OnStartupCopyZeepkistFolder), "Awake", Type.EmptyTypes);
+        MethodInfo? playerAwake = PatchContractRuntime.Method(typeof(PlayerManager), "Awake", Type.EmptyTypes);
+        MethodInfo? playerStartDelayed = PatchContractRuntime.Method(typeof(PlayerManager), "StartDelayed", Type.EmptyTypes);
+        MethodInfo? progressionLoad = PatchContractRuntime.Method(
             typeof(ProgressionManager), nameof(ProgressionManager.LoadProgression), Type.EmptyTypes);
         string[] gameLoaderFields = { "Status", "ProgressSlider", "LoadingPanel", "listenToLoading" };
         string[] levelManagerFields =
@@ -122,7 +117,13 @@ internal static class PatchCoordinator
             "display_horn_index",
         };
         bool valid = gameLoader != null && gameLoader.ReturnType == typeof(void) &&
-                     AccessTools.Method(typeof(GameLoader), "OnLevelLoadingProgress",
+                     parallelLoader != null && parallelLoader.ReturnType == typeof(void) &&
+                     PatchContractRuntime.ValidateFields(typeof(GameLoader), typeof(LevelManager), typeof(LoadIntroScene2),
+                         typeof(WorkshopManager), typeof(ReplayManager), typeof(ProgressionManager), typeof(CosmeticWardrobe)) &&
+                     PatchContractRuntime.Method(typeof(BackupPruner), "RunBackupPrune", new[] { typeof(Action<long>) }) != null &&
+                     PatchContractRuntime.Method(typeof(BackupPruner), "FormatBytesShort", new[] { typeof(long) }) != null &&
+                     PatchContractRuntime.Method(typeof(LevelManager), "GetOrLoadAdventureLevel", new[] { typeof(string) }) != null &&
+                     PatchContractRuntime.Method(typeof(GameLoader), "OnLevelLoadingProgress",
                          new[] { typeof(float), typeof(string) }) is MethodInfo progressMethod &&
                      progressMethod.ReturnType == typeof(void) &&
                      catalog != null && catalog.ReturnType == typeof(Task) &&
@@ -139,17 +140,17 @@ internal static class PatchCoordinator
                      AccessTools.Field(typeof(ProgressionManager), "ProgressionFile") != null &&
                      AccessTools.Field(typeof(ProgressionManager), "progFileExtension") != null &&
                      AccessTools.Field(typeof(ProgressionManager), "Progression") != null &&
-                     AccessTools.Method(
+                     PatchContractRuntime.Method(
                          typeof(ProgressionManager), "GenerateNewAdventureCosmetic", Type.EmptyTypes) != null &&
                      cosmeticFields.All(name => AccessTools.Field(typeof(CosmeticWardrobe), name) != null);
         if (!valid)
         {
             FastGameLoadRuntime.ConfigureModule(false);
-            logger.LogWarning("Performance module 'fast game load' disabled: required v18 launch members are missing.");
+            logger.LogWarning($"Performance module 'fast game load' disabled: {PatchContractRuntime.LastError}.");
             return;
         }
 
-        MethodInfo[] guarded = { gameLoader!, catalog!, intro!, folders!, playerStartDelayed!, progressionLoad! };
+        MethodInfo[] guarded = { gameLoader!, parallelLoader!, catalog!, intro!, folders!, playerStartDelayed!, progressionLoad!, playerAwake! };
         if (guarded.Any(HasForeignLaunchPatch))
         {
             FastGameLoadRuntime.ConfigureModule(false);
@@ -161,6 +162,8 @@ internal static class PatchCoordinator
         try
         {
             harmony.Patch(gameLoader!, prefix: new HarmonyMethod(Method(
+                typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.GameLoaderPrefix))));
+            harmony.Patch(parallelLoader!, prefix: new HarmonyMethod(Method(
                 typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.GameLoaderPrefix))));
             harmony.Patch(catalog!, prefix: new HarmonyMethod(Method(
                 typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.LevelCatalogPrefix))));
@@ -178,6 +181,7 @@ internal static class PatchCoordinator
         }
         catch (Exception exception)
         {
+            foreach (MethodInfo target in guarded) harmony.Unpatch(target, HarmonyPatchType.All, harmony.Id);
             FastGameLoadRuntime.ConfigureModule(false);
             logger.LogWarning(
                 $"Performance module 'fast game load' disabled: {exception.GetBaseException().Message}");
@@ -195,7 +199,7 @@ internal static class PatchCoordinator
 
     private static void PatchDynamicOcclusionModule(Harmony harmony, ManualLogSource logger)
     {
-        MethodInfo? endStart = AccessTools.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
+        MethodInfo? endStart = PatchContractRuntime.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
         if (endStart == null || endStart.ReturnType != typeof(void))
         {
             DynamicOcclusionRuntime.ConfigureModule(false);
@@ -212,6 +216,7 @@ internal static class PatchCoordinator
         }
         catch (Exception exception)
         {
+            harmony.Unpatch(endStart, Method(typeof(DynamicOcclusionPatches), nameof(DynamicOcclusionPatches.EndStartPostfix)));
             DynamicOcclusionRuntime.ConfigureModule(false);
             logger.LogWarning(
                 $"Performance module 'dynamic occlusion' disabled: {exception.GetBaseException().Message}");
@@ -220,9 +225,9 @@ internal static class PatchCoordinator
 
     private static void PatchStaticMeshCombinerModule(Harmony harmony, ManualLogSource logger)
     {
-        MethodInfo? endStart = AccessTools.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
-        MethodInfo? register = AccessTools.Method(typeof(BlockProperties), nameof(BlockProperties.RegisterYannicBatching), Type.EmptyTypes);
-        MethodInfo? combine = AccessTools.Method(
+        MethodInfo? endStart = PatchContractRuntime.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes);
+        MethodInfo? register = PatchContractRuntime.Method(typeof(BlockProperties), nameof(BlockProperties.RegisterYannicBatching), Type.EmptyTypes);
+        MethodInfo? combine = PatchContractRuntime.Method(
             typeof(StaticMeshCombiner),
             nameof(StaticMeshCombiner.CombineBlockMeshes),
             new[] { typeof(System.Collections.Generic.List<MeshFilter>), typeof(Vector3) });
@@ -249,6 +254,9 @@ internal static class PatchCoordinator
         }
         catch (Exception exception)
         {
+            harmony.Unpatch(endStart, Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.EndStartPrefix)));
+            harmony.Unpatch(register, Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.NativeBatchingPrefix)));
+            harmony.Unpatch(combine, Method(typeof(StaticMeshCombinePatches), nameof(StaticMeshCombinePatches.NativeBatchingPrefix)));
             StaticMeshCombineRuntime.ConfigureModule(null, false);
             logger.LogWarning(
                 $"Performance module 'static mesh combining' disabled: {exception.GetBaseException().Message}");
@@ -262,7 +270,7 @@ internal static class PatchCoordinator
         {
             MethodInfo Require(Type type, string name)
             {
-                MethodInfo method = AccessTools.Method(type, name, Type.EmptyTypes);
+                MethodInfo? method = PatchContractRuntime.Method(type, name, Type.EmptyTypes);
                 if (method == null || method.IsStatic || method.ReturnType != typeof(void))
                     throw new MissingMethodException(type.FullName, name);
                 return method;
@@ -278,6 +286,9 @@ internal static class PatchCoordinator
             void Install(MethodInfo target, string name, bool postfix = false)
             {
                 MethodInfo patch = Method(typeof(GhostPatches), name);
+                if (!PatchContractRuntime.ValidateFields(target.DeclaringType!))
+                    throw new InvalidOperationException(PatchContractRuntime.LastError);
+                PatchContractRuntime.ValidateInjection(target, patch);
                 installed.Add((target, patch));
                 harmony.Patch(target, prefix: postfix ? null : new HarmonyMethod(patch),
                     postfix: postfix ? new HarmonyMethod(patch) : null);
@@ -307,17 +318,19 @@ internal static class PatchCoordinator
         MethodInfo? postfix = null,
         MethodInfo? transpiler = null)
     {
+        MethodInfo? original = null;
         try
         {
-            MethodInfo? original = arguments == null
-                ? AccessTools.Method(targetType, targetName)
-                : AccessTools.Method(targetType, targetName, arguments);
-            if (original == null)
+            original = arguments == null
+                ? PatchContractRuntime.Method(targetType, targetName)
+                : PatchContractRuntime.Method(targetType, targetName, arguments);
+            if (original == null || !PatchContractRuntime.ValidateFields(targetType))
             {
-                logger.LogWarning($"Performance module '{module}' disabled: target method missing.");
+                logger.LogWarning($"Performance module '{module}' disabled: {PatchContractRuntime.LastError}.");
                 return;
             }
 
+            PatchContractRuntime.ValidateInjection(original, prefix, postfix);
             harmony.Patch(
                 original,
                 prefix == null ? null : new HarmonyMethod(prefix),
@@ -326,6 +339,9 @@ internal static class PatchCoordinator
         }
         catch (Exception exception)
         {
+            if (original != null)
+                foreach (MethodInfo? patch in new[] { prefix, postfix, transpiler })
+                    if (patch != null) harmony.Unpatch(original, patch);
             logger.LogWarning($"Performance module '{module}' disabled: {exception.GetBaseException().Message}");
         }
     }

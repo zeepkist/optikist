@@ -27,6 +27,7 @@ internal static class FastCatalogLoader
     private static readonly FieldInfo AuthorDirectoriesField = RequiredField(typeof(LevelManager), "AuthorDirectories");
     private static readonly FieldInfo GlobalWorkshopDirectoryField = RequiredField(typeof(LevelManager), "globalWorkshopDir");
     private static readonly FieldInfo AllAdventureLevelsField = RequiredField(typeof(LevelManager), "AllAdventureLevels");
+    private static readonly FieldInfo AdventureUidsField = RequiredField(typeof(LevelManager), "adventureLevelUIDs");
     private static readonly FieldInfo WorkshopInfoField = RequiredField(typeof(WorkshopManager), "WorkshopInfoDictionary");
     private static readonly SemaphoreSlim SteamQuerySlots =
         new SemaphoreSlim(FastGameLoadPolicy.MaxSteamRequestsInFlight, FastGameLoadPolicy.MaxSteamRequestsInFlight);
@@ -245,133 +246,31 @@ internal static class FastCatalogLoader
     }
 
     private static async Task<AdventureCatalog> BuildAdventureCatalogAsync(
-        LevelManager manager,
-        CancellationToken token)
+        LevelManager manager, CancellationToken token)
     {
-        var timer = Stopwatch.StartNew();
         var collection = (LevelCollectionScriptableObject)AllAdventureLevelsField.GetValue(manager);
         var directory = new DirectoryOrLevel { dirName = Translate("Menu/AdventureLevels", "Adventure Levels") };
         var levels = new Dictionary<string, LevelScriptableObject>(StringComparer.Ordinal);
-        var json = new Dictionary<string, v15LevelJSON>(StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new List<AdventureWork>(8);
         int total = collection.Levels.Count;
-        int next = 0, committed = 0;
         FastGameLoadRuntime.Report(FastLoadProgressEventKind.StageStarted,
             FastLoadStage.Adventure, 0, total, FastLoadLabel.Count("Adventure", 0, total));
-        try
+        for (int index = 0; index < total; index++)
         {
-            while (next < total || pending.Count != 0)
+            token.ThrowIfCancellationRequested();
+            LevelScriptableObject level = collection.Levels[index];
+            if (!levels.ContainsKey(level.UID))
             {
-                token.ThrowIfCancellationRequested();
-                while (next < total && pending.Count < 8)
-                {
-                    var work = new AdventureWork(collection.Levels[next++]);
-                    work.Include = seen.Add(work.Level.UID);
-                    if (work.Include && work.Level.useLevelV15Data)
-                    {
-                        if (work.Level.resourcePathLevel)
-                        {
-                            string path = work.Level.levelResourcePathV16;
-                            const string prefix = "Assets/Resources/";
-                            if (!path.StartsWith(prefix, StringComparison.Ordinal) ||
-                                !path.EndsWith(".txt", StringComparison.Ordinal))
-                                throw new InvalidDataException("Invalid adventure resource path: " + path);
-                            work.Request = Resources.LoadAsync<TextAsset>(
-                                path.Substring(prefix.Length, path.Length - prefix.Length - 4));
-                        }
-                        else
-                        {
-                            work.Text = work.Level.LevelDataV15;
-                            work.Parse = FastGameLoadRuntime.Parsers.RunAsync(() => ParseAdventure(work.Text), token);
-                        }
-                    }
-                    pending.Add(work);
-                    if (FastGameLoadRuntime.SliceExpired) break;
-                }
-
-                foreach (AdventureWork work in pending)
-                {
-                    if (work.Request == null || work.Parse != null || !work.Request.isDone) continue;
-                    TextAsset? asset = work.Request.asset as TextAsset;
-                    if (asset == null) throw new InvalidDataException("Adventure resource was not found.");
-                    work.Text = asset.text;
-                    work.Level.LevelDataV15 = work.Text;
-                    work.Parse = FastGameLoadRuntime.Parsers.RunAsync(() => ParseAdventure(work.Text), token);
-                    if (FastGameLoadRuntime.SliceExpired) break;
-                }
-
-                while (pending.Count != 0)
-                {
-                    AdventureWork work = pending[0];
-                    if (work.Include && work.Level.useLevelV15Data &&
-                        (work.Parse == null || !work.Parse.IsCompleted)) break;
-                    if (work.Include)
-                    {
-                        if (work.Parse != null)
-                        {
-                            AdventureParsed parsed = await work.Parse;
-                            token.ThrowIfCancellationRequested();
-                            json[work.Level.UID] = parsed.Json;
-                            foreach (string error in parsed.Errors) UnityEngine.Debug.Log(error);
-                            if (parsed.Failed)
-                                PlayerManager.Instance.messenger.LogError("JSON Level Parsing Failed! Check player log!", 5f);
-                            else if (parsed.Errors.Count != 0)
-                                PlayerManager.Instance.messenger.Log("Warning: JSON Level Parsed With Errors! Check player log!", 5f);
-                        }
-                        levels.Add(work.Level.UID, work.Level);
-                        directory.contents.Add(new DirectoryOrLevel { isLevel = true, parent = directory, UID = work.Level.UID });
-                    }
-                    pending.RemoveAt(0);
-                    committed++;
-                    FastGameLoadRuntime.Report(FastLoadProgressEventKind.ItemCompleted,
-                        FastLoadStage.Adventure, committed, total, FastLoadLabel.Count("Adventure", committed, total));
-                    if (FastGameLoadRuntime.SliceExpired) break;
-                }
-                if ((next < total || pending.Count != 0) &&
-                    (FastGameLoadRuntime.SliceExpired ||
-                     (pending.Count != 0 && (pending.Count == 8 || next == total))))
-                    await FastGameLoadRuntime.NextFrame();
+                levels.Add(level.UID, level);
+                directory.contents.Add(new DirectoryOrLevel { isLevel = true, parent = directory, UID = level.UID });
             }
-        }
-        finally
-        {
-            // Observe all workers before fallback; abandoned resource requests have no callbacks.
-            foreach (AdventureWork work in pending)
-            {
-                if (work.Parse == null) continue;
-                try { await work.Parse; } catch { }
-            }
+            FastGameLoadRuntime.Report(FastLoadProgressEventKind.ItemCompleted,
+                FastLoadStage.Adventure, index + 1, total, FastLoadLabel.Count("Adventure", index + 1, total));
+            if (FastGameLoadRuntime.SliceExpired) await FastGameLoadRuntime.NextFrame();
         }
         FastGameLoadRuntime.Report(FastLoadProgressEventKind.StageCompleted,
             FastLoadStage.Adventure, total, total, "Adventure ready");
-        PerformanceRuntime.Logger.LogInfo($"Adventure preparation: {total} levels, {timer.Elapsed.TotalMilliseconds:F0} ms.");
-        return new AdventureCatalog(directory, levels, json);
-    }
-
-    private static AdventureParsed ParseAdventure(string text)
-    {
-        FastLoadJsonResult<v15LevelJSON> parsed = FastLoadJsonResult<v15LevelJSON>.Parse(text);
-        return new AdventureParsed(parsed.Value, parsed.Errors, parsed.Failed);
-    }
-
-    private sealed class AdventureWork
-    {
-        public AdventureWork(LevelScriptableObject level) => Level = level;
-        public readonly LevelScriptableObject Level;
-        public bool Include;
-        public string Text = string.Empty;
-        public ResourceRequest? Request;
-        public Task<AdventureParsed>? Parse;
-    }
-
-    private sealed class AdventureParsed
-    {
-        public AdventureParsed(v15LevelJSON json, List<string> errors, bool failed)
-        { Json = json; Errors = errors; Failed = failed; }
-        public readonly v15LevelJSON Json;
-        public readonly List<string> Errors;
-        public readonly bool Failed;
+        // GetOrLoadAdventureLevel owns resource loading and JSON parsing in V18.
+        return new AdventureCatalog(directory, levels);
     }
 
     private static async Task<List<InstalledWorkshopItem>> GetInstalledWorkshopItemsAsync(CancellationToken token)
@@ -499,7 +398,8 @@ internal static class FastCatalogLoader
         token.ThrowIfCancellationRequested();
         var file = new FileInfo(path);
         var readableFile = new FileInfo(ZeepkistFolders.ConvertToLongPath(file.FullName));
-        bool cacheHit = cache.TryGet(readableFile, out RawLevelMetadata metadata);
+        string indexPath = LoadingRuntime.GetIndexPath(file);
+        bool cacheHit = cache.TryGet(readableFile, indexPath, out RawLevelMetadata metadata);
         if (cacheHit)
         {
             Interlocked.Increment(ref state.CacheHits);
@@ -507,12 +407,12 @@ internal static class FastCatalogLoader
         else
         {
             Interlocked.Increment(ref state.CacheMisses);
-            if (!LevelMetadataParser.TryRead(readableFile, true, out metadata))
+            if (!LevelMetadataParser.TryRead(readableFile, indexPath, true, out metadata))
             {
                 Interlocked.Increment(ref state.Completed);
                 return;
             }
-            cache.Capture(readableFile, metadata);
+            cache.Capture(readableFile, indexPath, metadata);
         }
 
         if (!metadata.LoadingFailed && !string.IsNullOrWhiteSpace(metadata.UID))
@@ -775,6 +675,7 @@ internal static class FastCatalogLoader
         var workshopAssociations = new List<WorkshopAssociation>();
         var pendingWorkshopUids = new HashSet<string>(StringComparer.Ordinal);
         bool committed = false;
+        CatalogSnapshot? snapshot = null;
 
         try
         {
@@ -951,6 +852,7 @@ internal static class FastCatalogLoader
                 1000,
                 "Directory sorting complete");
 
+            snapshot = new CatalogSnapshot(manager, workshopAssociations);
             LevelDictionaryField.SetValue(manager, levels);
             OverviewDirectoryField.SetValue(manager, overview);
             AdventureDirectoryField.SetValue(manager, adventure);
@@ -962,8 +864,9 @@ internal static class FastCatalogLoader
                 workshopItems.Count == 0 ? null : new DirectoryInfo(workshopItems[0].Directory).Parent);
             WorkshopInfoField.SetValue(WorkshopManager.Instance, workshopInfo);
             manager.dictionaryOfAdventureJSONS.Clear();
-            foreach (KeyValuePair<string, v15LevelJSON> pair in adventureCatalog.Json)
-                manager.dictionaryOfAdventureJSONS.Add(pair.Key, pair.Value);
+            var registeredAdventureUids = (HashSet<string>)AdventureUidsField.GetValue(manager);
+            registeredAdventureUids.Clear();
+            registeredAdventureUids.UnionWith(adventureCatalog.Levels.Keys);
             manager.mostRecentGottenItems.Clear();
             manager.mostRecentGottenItems.AddRange(extendedItems);
             manager.missingItems.Clear();
@@ -981,6 +884,7 @@ internal static class FastCatalogLoader
         {
             if (!committed)
             {
+                snapshot?.Restore();
                 foreach (LevelScriptableObject level in createdLevels)
                 {
                     if (level != null)
@@ -1255,21 +1159,67 @@ internal static class FastCatalogLoader
         public WorkshopMetadata? CachedMetadata { get; set; }
     }
 
+    // No await occurs between publication and rollback, so readers see one coherent catalog.
+    private sealed class CatalogSnapshot
+    {
+        private static readonly FieldInfo[] CatalogFields =
+        {
+            LevelDictionaryField, OverviewDirectoryField, AdventureDirectoryField, LocalDirectoryField,
+            WorkshopDirectoryField, WorkshopAuthorDirectoryField, AuthorDirectoriesField, GlobalWorkshopDirectoryField,
+        };
+        private readonly LevelManager _manager;
+        private readonly object?[] _values;
+        private readonly object _workshopInfo;
+        private readonly Dictionary<string, v15LevelJSON> _json;
+        private readonly HashSet<string> _uids;
+        private readonly ExtendedItem[] _recent;
+        private readonly ExtendedItem[] _missing;
+        private readonly Dictionary<LevelScriptableObject, ulong> _associations;
+
+        public CatalogSnapshot(LevelManager manager, List<WorkshopAssociation> associations)
+        {
+            _manager = manager;
+            _values = CatalogFields.Select(field => field.GetValue(manager)).ToArray();
+            _workshopInfo = WorkshopInfoField.GetValue(WorkshopManager.Instance);
+            _json = new Dictionary<string, v15LevelJSON>(manager.dictionaryOfAdventureJSONS);
+            _uids = new HashSet<string>((HashSet<string>)AdventureUidsField.GetValue(manager));
+            _recent = manager.mostRecentGottenItems.ToArray();
+            _missing = manager.missingItems.ToArray();
+            _associations = new Dictionary<LevelScriptableObject, ulong>();
+            foreach (WorkshopAssociation association in associations)
+                _associations[association.Level] = association.Level.WorkshopID;
+        }
+
+        public void Restore()
+        {
+            for (int index = 0; index < CatalogFields.Length; index++)
+                CatalogFields[index].SetValue(_manager, _values[index]);
+            WorkshopInfoField.SetValue(WorkshopManager.Instance, _workshopInfo);
+            _manager.dictionaryOfAdventureJSONS.Clear();
+            foreach (var pair in _json) _manager.dictionaryOfAdventureJSONS.Add(pair.Key, pair.Value);
+            var uids = (HashSet<string>)AdventureUidsField.GetValue(_manager);
+            uids.Clear();
+            uids.UnionWith(_uids);
+            _manager.mostRecentGottenItems.Clear();
+            _manager.mostRecentGottenItems.AddRange(_recent);
+            _manager.missingItems.Clear();
+            _manager.missingItems.AddRange(_missing);
+            foreach (var pair in _associations) pair.Key.WorkshopID = pair.Value;
+        }
+    }
+
     private sealed class AdventureCatalog
     {
         public AdventureCatalog(
             DirectoryOrLevel directory,
-            Dictionary<string, LevelScriptableObject> levels,
-            Dictionary<string, v15LevelJSON> json)
+            Dictionary<string, LevelScriptableObject> levels)
         {
             Directory = directory;
             Levels = levels;
-            Json = json;
         }
 
         public DirectoryOrLevel Directory { get; }
         public Dictionary<string, LevelScriptableObject> Levels { get; }
-        public Dictionary<string, v15LevelJSON> Json { get; }
     }
 
     private readonly struct WorkshopAssociation

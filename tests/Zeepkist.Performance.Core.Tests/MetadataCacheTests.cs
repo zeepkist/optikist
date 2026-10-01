@@ -55,7 +55,7 @@ public sealed class MetadataCacheTests : IDisposable
     }
 
     [Fact]
-    public void SchemaOneEntriesLoadAndMigrateOnSave()
+    public void SchemaOneLevelEntriesAreInvalidatedAndRebuiltOnSave()
     {
         FileInfo level = CreateLevel("schema-one", "abc");
         var document = new MetadataCacheDocument
@@ -75,13 +75,13 @@ public sealed class MetadataCacheTests : IDisposable
         File.WriteAllText(cachePath, JsonConvert.SerializeObject(document));
 
         MetadataCache cache = MetadataCache.Load(cachePath, "mvid-a");
-        Assert.True(cache.TryGet(level, out RawLevelMetadata metadata));
-        Assert.Equal("uid-v1", metadata.UID);
+        Assert.False(cache.TryGet(level, out _));
+        Assert.True(cache.Capture(level, ValidMetadata("rebuilt-uid")));
 
         cache.Save(cachePath);
         MetadataCacheDocument? migrated = JsonConvert.DeserializeObject<MetadataCacheDocument>(File.ReadAllText(cachePath));
         Assert.NotNull(migrated);
-        Assert.Equal(2, migrated!.SchemaVersion);
+        Assert.Equal(MetadataCache.CurrentSchemaVersion, migrated!.SchemaVersion);
     }
 
     [Fact]

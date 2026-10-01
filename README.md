@@ -8,13 +8,15 @@ preserve vanilla output; custom-light budgets deliberately bound excessive light
 
 - Zeepkist V18
 - BepInEx 5.4.21
-- ZeepSDK 2.6.1 or newer
+- ZeepSDK 2.7.5 or newer
 
 ZeepSDK is a hard runtime dependency. Settings use BepInEx `ConfigEntry<T>` values as their sole
 persistence source and ZeepSDK's in-game mod-settings tabs for display, matching GTR. No secondary
 JSON settings store or fallback exists.
 
-Version 1.5.1 registers ZeepSDK settings tabs during plugin `Start`, after BepInEx completes plugin
+Version 1.5.2 targets GameLibs 18.10.2087 and ZeepSDK 2.7.5. V18's native struct/ring-buffer
+interpolation replaces the old pooling patches; saved Pool Transforms keys are ignored.
+Settings tabs register during plugin `Start`, after BepInEx completes plugin
 construction. Settings-panel failures are logged without blocking runtime patches or cleanup.
 
 ## Default optimizations
@@ -22,21 +24,21 @@ construction. Settings-panel failures are logged without blocking runtime patche
 - Fast game load replaces coarse boot and catalog work with async boot-scene activation, accurate
   staged progress, 4 ms main-thread slices, one bounded sequential disk/parser worker, and
   transactional catalog commit. It covers folder migration, progression, replay conversion, cosmetics,
-  adventure levels, local levels, Workshop metadata, sorting, cache persistence, and launcher cars.
+  Adventure metadata, local levels, Workshop metadata, vanilla backup maintenance, sorting, cache persistence, and launcher cars.
 - Boot scene loading uses High priority and overlaps audio readiness; activation waits for audio and
-  Steam initialization. Previous loading priority restores after the transition. Adventure resources
-  load asynchronously with eight items in flight; full JSON parsing shares at most two workers with
-  catalog scanning. Progression, replay preparation, and catalog work overlap, while Unity work shares
+  Steam initialization and V18's ordered manager preloads with their configured frame delays. Previous
+  loading priority restores after the transition. Adventure JSON loads on demand through V18's native
+  level loader. Progression, replay preparation, and catalog work overlap, while Unity work shares
   one 4 ms frame budget. Progress tracks concurrent work independently; loading labels remain one line
   and at most 26 Unicode text elements including compact counters. Menu entry does not wait for the
   progress animation to catch up. Loading-screen animation can be less smooth at High priority.
-- Persistent schema-v2 local and Workshop metadata cache, invalidated by level/index/Workshop
-  fingerprints and game assembly MVID. Schema-v1 level entries migrate after next successful load.
+- Persistent schema-v3 local and Workshop metadata cache, invalidated by level/index/Workshop
+  fingerprints and game assembly MVID. V18 indexes use per-level path hashes in the central
+  `LevelIndexes` directory. Older level fingerprints rebuild; compatible Workshop entries remain usable.
 - Workshop detail requests use batches of at most 50 with no more than two requests in flight and a
   15-second soft timeout. Valid cached metadata remains usable when Steam is slow or offline.
 - v14/v15 block loading batched to an internal 50 ms main-thread budget.
 - Allocation-reduced legacy CSV parsing with vanilla fallback for unsupported or malformed rows.
-- Per-ghost network transform pooling, bounded to 64 retained objects.
 - Cached faded material arrays and transition-only renderer assignments.
 - Remote particle pool suspension while vanilla other-player particles are disabled.
 - Remote ragdoll bodies made kinematic and non-colliding while vanilla online physics is disabled.
@@ -181,7 +183,7 @@ Requirements: Windows .NET 8 SDK and Unity 2021.3.10f1, matching Zeepkist's runt
 To build the consolidated UI locally from your own v18 AssetRipper export:
 
 ```powershell
-./build.ps1 -LoadingSourceAssets 'X:\Unity Asset Ripper\v18_0\Zeepkist\ExportedProject\Assets'
+./build.ps1 -LoadingSourceAssets 'X:\Unity Asset Ripper\v18_2\Zeepkist\ExportedProject\Assets'
 ```
 
 Extracted art/fonts, generated prefab, and bundle stay Git-ignored. **Verify redistribution
@@ -190,7 +192,7 @@ The UI bundle retains the original English font glyphs; unrelated localization f
 are excluded. Game/catalog translations are unchanged. For an editor-rendered UI preview:
 
 ```powershell
-./build-loading-ui.ps1 -SourceAssets 'X:\Unity Asset Ripper\v18_0\Zeepkist\ExportedProject\Assets' -Preview
+./build-loading-ui.ps1 -SourceAssets 'X:\Unity Asset Ripper\v18_2\Zeepkist\ExportedProject\Assets' -Preview
 ```
 
 ```powershell
@@ -365,7 +367,23 @@ vanilla loading. Other missing methods or mismatched transpiler patterns disable
 and leave vanilla code active. Plugin unload restores patched methods, renderer
 materials, rigidbody flags, Hx state, probe modes, and callbacks where Unity object still exists.
 
-Build/tests validate managed behavior and V18 patch structure. FPS, GPU time, crowded 63-player lobby
+Compatibility tests share the runtime method/field contract manifest and inspect original V18 IL
+without executing Unity. Enable them against your own export after building the Mod:
+
+```powershell
+$env:ZEEPKIST_V18_ASSEMBLIES = 'X:\Unity Asset Ripper\v18_2\Zeepkist\AuxiliaryFiles\GameAssemblies'
+dotnet build Zeepkist.Performance.Mod.sln --configuration Release
+dotnet test Zeepkist.Performance.Mod.sln --configuration Release --no-build --no-restore
+```
+
+Without that environment variable, the assembly tests are explicitly skipped. `OPTIKIST_ASSEMBLY`
+can select a different built plugin DLL; otherwise the test configuration determines its path.
+Only the Performance solution is built/tested; DXR projects are excluded.
+
+Build/tests validate managed behavior and V18 patch structure. Live launch with Skip Intro on/off,
+cold/warm catalogs, Adventure/local/Workshop levels, online ghosts, lighting, reflections, mesh
+combining, occlusion, and disable/unload restoration remain the runtime acceptance checks.
+FPS, GPU time, crowded 63-player lobby
 behavior, and visual parity still require live-game profiling with Unity Profiler and representative
 levels/scenes.
 

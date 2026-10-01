@@ -7,12 +7,12 @@ using UnityEngine.SceneManagement;
 namespace ZeepCentraal.Optikist;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-[BepInDependency("ZeepSDK", "2.6.1")]
+[BepInDependency("ZeepSDK", "2.7.5")]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "zeepcentraal.optikist";
     public const string PluginName = "Optikist";
-    public const string PluginVersion = "1.5.1";
+    public const string PluginVersion = "1.5.2";
 
     private Harmony? _harmony;
     private PerformanceConfigService? _configService;
@@ -146,7 +146,7 @@ internal static class PerformanceRuntime
 
     public static string CreateStartupSummary()
         => $"Performance mod v{Plugin.PluginVersion} loaded. Fast game load={OnOff(Options.EnableFastGameLoad)}; " +
-           $"level loading budget={Options.LevelLoadBudgetMs} ms; ghost pooling={OnOff(Options.EnableInterpolationPooling)}; " +
+           $"level loading budget={Options.LevelLoadBudgetMs} ms; " +
            $"volumetric sync={OnOff(Options.EnableVolumetricStateSync)}; " +
            $"custom lights={OnOff(Options.EnableCustomLightBudget)} " +
            $"({Options.MaxCustomDirectLights}/{Options.MaxCustomVolumetricLights}/{Options.CustomLightShadowFaceBudget}); " +

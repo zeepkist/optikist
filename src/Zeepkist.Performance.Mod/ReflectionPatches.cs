@@ -730,7 +730,7 @@ internal static class ReflectionPatches
             }
         }
 
-        if (cubemapCount != 2 || renderCount != 1)
+        if (cubemapCount != PatchContracts.SkyCubemaps || renderCount != PatchContracts.SkyProbeRenders)
         {
             throw new InvalidOperationException(
                 $"SkyboxManager.SetToSkybox pattern mismatch: cubemaps={cubemapCount}, renders={renderCount}.");

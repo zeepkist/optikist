@@ -19,7 +19,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _skipIntro;
     private readonly ConfigEntry<bool> _enableLevelLoadBatching;
 
-    private readonly ConfigEntry<bool> _enableInterpolationPooling;
     private readonly ConfigEntry<bool> _enableFadeMaterialCaching;
     private readonly ConfigEntry<bool> _enableDisabledParticleSuspension;
     private readonly ConfigEntry<bool> _enableDisabledRagdollSuspension;
@@ -76,8 +75,6 @@ internal sealed class PerformanceConfigService : IDisposable
             _skipIntro = Bind(config, "Game Launch", "Skip Intro", true,
                 "Go straight to Main Menu once loaded.\nRequires Fast Game Load; applies next launch.");
 
-            _enableInterpolationPooling = Bind(config, "Remote Player Soapboxes", "Pool Transforms", true,
-                "Reuse player movement data to reduce\nmemory allocations.");
             _enableFadeMaterialCaching = Bind(config, "Remote Player Soapboxes", "Cache Materials", true,
                 "Cache soapbox materials for close players.");
             _enableDisabledParticleSuspension = Bind(config, "Remote Player Soapboxes", "Suspend Particles", true,
@@ -190,7 +187,6 @@ internal sealed class PerformanceConfigService : IDisposable
 
             builder.Tab("Online")
                 .Drawer(new ZeepSettingsHeaderDrawer("Remote Player Soapboxes"))
-                .Entry(_enableInterpolationPooling, "Pool Transforms")
                 .Entry(_enableFadeMaterialCaching, "Cache Materials")
                 .Entry(_enableDisabledParticleSuspension, "Suspend Particles")
                 .Entry(_enableDisabledRagdollSuspension, "Kinematic Ragdolls")
@@ -297,7 +293,6 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.EnableLevelLoadBatching = _enableLevelLoadBatching.Value;
         Options.LevelLoadBudgetMs = PerformanceOptions.InternalLevelLoadBudgetMs;
 
-        Options.EnableInterpolationPooling = _enableInterpolationPooling.Value;
         Options.EnableFadeMaterialCaching = _enableFadeMaterialCaching.Value;
         Options.EnableDisabledParticleSuspension = _enableDisabledParticleSuspension.Value;
         Options.EnableDisabledRagdollSuspension = _enableDisabledRagdollSuspension.Value;

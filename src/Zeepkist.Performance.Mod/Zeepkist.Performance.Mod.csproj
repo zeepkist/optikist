@@ -3,7 +3,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>ZeepCentraal.Optikist</AssemblyName>
     <RootNamespace>ZeepCentraal.Optikist</RootNamespace>
-    <Version>1.5.1</Version>
+    <Version>1.5.2</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
@@ -14,7 +14,7 @@
     <PackageReference Include="HarmonyX" Version="2.7.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" PrivateAssets="all" />
-    <PackageReference Include="Zeepkist.GameLibs" Version="18.999057.1981-beta" PrivateAssets="all" />
-    <PackageReference Include="ZeepSDK" Version="2.6.1" PrivateAssets="all" />
+    <PackageReference Include="Zeepkist.GameLibs" Version="18.10.2087" PrivateAssets="all" />
+    <PackageReference Include="ZeepSDK" Version="2.7.5" PrivateAssets="all" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,196 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using Xunit;
+
+namespace ZeepCentraal.Optikist.Tests;
+
+public sealed class V18FactAttribute : FactAttribute
+{
+    public V18FactAttribute()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ZEEPKIST_V18_ASSEMBLIES")))
+            Skip = "Set ZEEPKIST_V18_ASSEMBLIES to the V18 GameAssemblies directory.";
+    }
+}
+
+// Read metadata and IL only: never load or execute the Unity/game assemblies.
+public sealed class V18AssemblyTests
+{
+    private static ModuleDefinition Game() => ModuleDefinition.ReadModule(Path.Combine(
+        Environment.GetEnvironmentVariable("ZEEPKIST_V18_ASSEMBLIES")!, "Zeepkist.dll"));
+
+    private static ModuleDefinition Mod()
+    {
+        string? explicitPath = Environment.GetEnvironmentVariable("OPTIKIST_ASSEMBLY");
+        if (explicitPath != null) return ModuleDefinition.ReadModule(explicitPath);
+        DirectoryInfo root = Root();
+        string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+        return ModuleDefinition.ReadModule(Path.Combine(root!.FullName, "src", "Zeepkist.Performance.Mod", "bin",
+            configuration, "net472", "ZeepCentraal.Optikist.dll"));
+    }
+
+    private static DirectoryInfo Root()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "Zeepkist.Performance.Mod.sln"))) root = root.Parent;
+        Assert.NotNull(root);
+        return root!;
+    }
+
+    private static string Name(TypeReference type) => type.FullName.Replace('/', '+');
+    private static TypeDefinition Type(ModuleDefinition module, string name)
+        => Assert.Single(module.Types, type => Name(type) == name);
+    private static MethodDefinition Method(ModuleDefinition module, string type, string name)
+        => Assert.Single(Type(module, type).Methods, method => method.Name == name);
+    private static MethodDefinition StateMachine(ModuleDefinition module, string type, string name)
+        => Assert.Single(Type(module, type).NestedTypes, nested => nested.Name.StartsWith("<" + name + ">", StringComparison.Ordinal))
+            .Methods.Single(method => method.Name == "MoveNext");
+
+    private static void AssertContracts(ModuleDefinition module)
+    {
+        foreach (PatchMethodContract contract in PatchContracts.Methods)
+        {
+            MethodDefinition method = Assert.Single(Type(module, contract.TypeName).Methods, method =>
+                method.Name == contract.Name && method.Parameters.Select(parameter => Name(parameter.ParameterType)).SequenceEqual(contract.Arguments));
+            Assert.Equal(contract.ReturnType, Name(method.ReturnType));
+            Assert.Equal(contract.IsStatic, method.IsStatic);
+        }
+        foreach (PatchFieldContract contract in PatchContracts.Fields)
+        {
+            FieldDefinition field = Assert.Single(Type(module, contract.TypeName).Fields, field => field.Name == contract.Name);
+            Assert.Equal(contract.FieldType, Name(field.FieldType));
+        }
+    }
+
+    [V18Fact]
+    public void AllRuntimeMethodAndFieldContractsMatchTheRealV18Assembly()
+    {
+        using ModuleDefinition game = Game();
+        AssertContracts(game);
+    }
+
+    [V18Fact]
+    public void LatestGameLibsReferenceContractsMatchTheRealGame()
+    {
+        using JsonDocument assets = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root().FullName,
+            "src", "Zeepkist.Performance.Mod", "obj", "project.assets.json")));
+        string packageRoot = Environment.GetEnvironmentVariable("NUGET_PACKAGES") ??
+            assets.RootElement.GetProperty("packageFolders").EnumerateObject().First().Name;
+        string package = Path.Combine(packageRoot, "zeepkist.gamelibs", "18.10.2087");
+        string assembly = Assert.Single(Directory.GetFiles(package, "Zeepkist.dll", SearchOption.AllDirectories));
+        using ModuleDefinition reference = ModuleDefinition.ReadModule(assembly);
+        AssertContracts(reference);
+    }
+
+    private static int Calls(MethodDefinition method, string owner, string name)
+        => method.Body.Instructions.Count(instruction => instruction.Operand is MethodReference target &&
+            target.DeclaringType.FullName == owner && target.Name == name);
+
+    [V18Fact]
+    public void ActualTranspilerAnchorsMatchSharedStrictCounts()
+    {
+        using ModuleDefinition game = Game();
+        MethodDefinition light = Method(game, "LightLOD", "Update");
+        Assert.Equal(PatchContracts.LightEnabledWrites, Calls(light, "UnityEngine.Behaviour", "set_enabled"));
+        Assert.Equal(PatchContracts.LightShadowWrites, Calls(light, "UnityEngine.Light", "set_shadows"));
+        Assert.Equal(PatchContracts.LightRandomReads, Calls(light, "UnityEngine.Random", "get_value"));
+        foreach (string name in new[] { "DoLoad_v14", "DoLoad_v15" })
+            Assert.Equal(PatchContracts.LevelBudgetReads, Calls(Method(game, "GeneralLevelLoader", name), "UnityEngine.Time", "get_smoothDeltaTime"));
+        MethodDefinition sky = Method(game, "SkyboxManager", "SetToSkybox");
+        Assert.Equal(PatchContracts.SkyProbeRenders, Calls(sky, "UnityEngine.ReflectionProbe", "RenderProbe"));
+        int cubemaps = sky.Body.Instructions.Count(instruction => instruction.OpCode.Code == Code.Newobj &&
+            instruction.Operand is MethodReference target && target.DeclaringType.FullName == "UnityEngine.Cubemap" &&
+            target.Parameters.Select(parameter => parameter.ParameterType.FullName).SequenceEqual(
+                new[] { "System.Int32", "UnityEngine.TextureFormat", "System.Int32" }) &&
+            instruction.Previous?.Previous?.Previous is Instruction size && size.OpCode.Code == Code.Ldc_I4 && (int)size.Operand == 2048);
+        Assert.Equal(PatchContracts.SkyCubemaps, cubemaps);
+    }
+
+    [V18Fact]
+    public void RemainingHarmonyFieldInjectionsMatchV18IncludingInheritedFields()
+    {
+        using ModuleDefinition game = Game();
+        using ModuleDefinition mod = Mod();
+        foreach (MethodDefinition patch in mod.Types.Where(type => type.Name.EndsWith("Patches", StringComparison.Ordinal)).SelectMany(type => type.Methods))
+        {
+            ParameterDefinition? instance = patch.Parameters.FirstOrDefault(parameter => parameter.Name == "__instance");
+            if (instance == null) continue;
+            foreach (ParameterDefinition parameter in patch.Parameters.Where(parameter => parameter.Name.StartsWith("___", StringComparison.Ordinal)))
+            {
+                TypeDefinition? owner = Type(game, Name(instance.ParameterType));
+                FieldDefinition? field = null;
+                while (owner != null && field == null)
+                {
+                    field = owner.Fields.FirstOrDefault(value => value.Name == parameter.Name.Substring(3));
+                    owner = game.Types.FirstOrDefault(value => value.FullName == owner.BaseType?.FullName);
+                }
+                Assert.NotNull(field);
+                TypeReference injected = parameter.ParameterType is ByReferenceType reference ? reference.ElementType : parameter.ParameterType;
+                Assert.Equal(Name(field!.FieldType), Name(injected));
+            }
+        }
+    }
+
+    [V18Fact]
+    public void V18InterpolationRemainsNativeAndTheObsoleteToggleIsAbsent()
+    {
+        using ModuleDefinition game = Game();
+        using ModuleDefinition mod = Mod();
+        Assert.True(Type(game, "NetworkedZeepkistGhost").NestedTypes.Single(type => type.Name == "TrackedPosition").IsValueType);
+        Assert.DoesNotContain(Type(mod, "ZeepCentraal.Optikist.GhostPatches").Methods,
+            method => method.Name.Contains("InterpolatedState") || method.Name.StartsWith("GhostUpdate", StringComparison.Ordinal) || method.Name == "GhostResetPrefix");
+        Assert.DoesNotContain(Type(mod, "ZeepCentraal.Optikist.PerformanceConfigService").Fields, field => field.Name == "_enableInterpolationPooling");
+    }
+
+    [V18Fact]
+    public void AdventureStartupRegistersMetadataWithoutReadingOrParsingLevelJson()
+    {
+        using ModuleDefinition mod = Mod();
+        MethodDefinition adventure = StateMachine(mod, "ZeepCentraal.Optikist.FastCatalogLoader", "BuildAdventureCatalogAsync");
+        Assert.DoesNotContain(adventure.Body.Instructions, instruction => instruction.Operand is MethodReference method &&
+            (method.DeclaringType.FullName == "UnityEngine.Resources" || method.Name == "GetV15LevelData" || method.Name == "RunAsync"));
+        Assert.DoesNotContain(adventure.Body.Instructions, instruction => instruction.Operand is FieldReference field && field.Name == "LevelDataV15");
+        TypeDefinition snapshot = Type(mod, "ZeepCentraal.Optikist.FastCatalogLoader").NestedTypes.Single(type => type.Name == "CatalogSnapshot");
+        MethodDefinition restore = snapshot.Methods.Single(method => method.Name == "Restore");
+        Assert.Contains(restore.Body.Instructions, instruction => instruction.Operand is FieldReference field && field.Name == "AdventureUidsField");
+        Assert.Contains(restore.Body.Instructions, instruction => instruction.Operand is FieldReference field && field.Name == "dictionaryOfAdventureJSONS");
+        MethodDefinition commit = StateMachine(mod, "ZeepCentraal.Optikist.FastCatalogLoader", "RegisterCatalogAsync");
+        Assert.Contains(commit.Body.Instructions, instruction => instruction.Operand is MethodReference method && method.DeclaringType.Name == "CatalogSnapshot" && method.Name == "Restore");
+    }
+
+    [V18Fact]
+    public void BootWaitsForPreloadsAndLeavesHeldSceneActivationToVanillaOnUnload()
+    {
+        using ModuleDefinition mod = Mod();
+        MethodDefinition update = Method(mod, "ZeepCentraal.Optikist.BootSceneLoadRuntime", "Update");
+        var calls = update.Body.Instructions.Where(instruction => instruction.Operand is MethodReference)
+            .Select(instruction => (MethodReference)instruction.Operand).ToList();
+        int ready = calls.FindIndex(method => method.DeclaringType.Name == "BootPreloadSequence" && method.Name == "get_Ready");
+        int bootstrap = calls.FindIndex(method => method.Name == "BeginInBootstrap");
+        int activation = calls.FindLastIndex(method => method.Name == "set_allowSceneActivation");
+        Assert.True(ready >= 0 && bootstrap > ready && activation > ready);
+        Assert.Contains(calls, method => method.Name == "get_IsEnabledForLaunch");
+        MethodDefinition shutdown = Method(mod, "ZeepCentraal.Optikist.BootSceneLoadRuntime", "Shutdown");
+        Assert.Equal(0, Calls(shutdown, "UnityEngine.AsyncOperation", "set_allowSceneActivation"));
+    }
+
+    [V18Fact]
+    public void StartupOwnsBothEntrypointsAndAwaitsVanillaMaintenanceBeforeCatalogScanning()
+    {
+        using ModuleDefinition mod = Mod();
+        MethodDefinition registration = Method(mod, "ZeepCentraal.Optikist.PatchCoordinator", "PatchFastGameLoadModule");
+        foreach (string entry in new[] { "BeginLoading", "BeginParallelLoading" })
+            Assert.Contains(registration.Body.Instructions, instruction => instruction.OpCode.Code == Code.Ldstr && (string)instruction.Operand == entry);
+        MethodDefinition startup = StateMachine(mod, "ZeepCentraal.Optikist.FastGameLoadRuntime", "RunGameLoaderAsync");
+        var calls = startup.Body.Instructions.Where(instruction => instruction.Operand is MethodReference).Select(instruction => (MethodReference)instruction.Operand).ToList();
+        int migration = calls.FindIndex(method => method.Name == "MigrateLooseFilesAsync");
+        int maintenance = calls.FindIndex(method => method.DeclaringType.FullName == "BackupPruner" && method.Name == "RunBackupPrune");
+        int catalog = calls.FindIndex(method => method.DeclaringType.FullName == "LevelManager" && method.Name == "LoadAllLevels");
+        Assert.True(migration >= 0 && maintenance > migration && catalog > maintenance);
+        Assert.Contains(calls.Skip(maintenance + 1).Take(catalog - maintenance - 1), method => method.Name == "GetResult");
+    }
+}

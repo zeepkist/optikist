@@ -50,6 +50,7 @@ internal static class FastGameLoadRuntime
     private static readonly List<FrameWaiter> FrameWaiters = new List<FrameWaiter>();
     private static CancellationTokenSource? _launchCancellation;
     private static GameLoader? _activeLoader;
+    private static MethodInfo? _vanillaEntry;
     private static LoadIntroScene2? _bootstrap;
     private static readonly FastLoadHandoff Handoff = new FastLoadHandoff();
     private static UnityAction<float, string>? _progressCallback;
@@ -90,7 +91,7 @@ internal static class FastGameLoadRuntime
         BeginLoadingPrefix(null);
     }
 
-    public static bool BeginLoadingPrefix(GameLoader? __instance)
+    public static bool BeginLoadingPrefix(GameLoader? __instance, MethodInfo? originalEntry = null)
     {
         if (__instance != null && Handoff.TryConsume(__instance.gameObject.scene.name))
         {
@@ -116,6 +117,7 @@ internal static class FastGameLoadRuntime
         _launchCancellation?.Dispose();
         _launchCancellation = new CancellationTokenSource();
         _activeLoader = __instance;
+        _vanillaEntry = originalEntry ?? BeginLoadingMethod;
         _launchSceneHandle = (__instance != null ? __instance.gameObject : _bootstrap!.gameObject).scene.handle;
         _ = RunGameLoaderAsync(__instance, _launchCancellation.Token);
         return false;
@@ -134,8 +136,8 @@ internal static class FastGameLoadRuntime
         string labels = string.Join("\n", VisibleRows);
         // The fallback scene retains its original single-label layout.
         _progressCallback?.Invoke(displayed, VisibleRows.Count == 0 ? string.Empty : VisibleRows[0]);
-        if (_progressCallback == null)
-            SetUi(_activeLoader, displayed, labels);
+        SetUi(_activeLoader, displayed, _activeLoader == null ? labels :
+            (VisibleRows.Count == 0 ? string.Empty : VisibleRows[0]));
     }
 
     public static void Report(
@@ -194,7 +196,8 @@ internal static class FastGameLoadRuntime
 
     public static void OnOptionsChanged()
     {
-        if (!FastLoadLatch.IsLatched && !PerformanceRuntime.Options.EnableFastGameLoad)
+        if (!PerformanceRuntime.Active ||
+            (!FastLoadLatch.IsLatched && !PerformanceRuntime.Options.EnableFastGameLoad))
         {
             _launchCancellation?.Cancel();
             LoadingRuntime.CancelPendingCacheLoad();
@@ -271,6 +274,7 @@ internal static class FastGameLoadRuntime
         Task? catalogTask = null;
         Task? progressionTask = null;
         Task? replayTask = null;
+        Task? maintenanceTask = null;
         try
         {
             if (loader != null)
@@ -282,6 +286,13 @@ internal static class FastGameLoadRuntime
             }
             FastCatalogLoader.StartAdventurePreparation(LevelManager.Instance, token);
             await MigrateLooseFilesAsync(token);
+            token.ThrowIfCancellationRequested();
+            maintenanceTask = BackupPruner.RunBackupPrune(bytes =>
+                Report(FastLoadProgressEventKind.ItemCompleted, FastLoadStage.StartupData,
+                    100, 1000, "Cleaning backups " + BackupPruner.FormatBytesShort(bytes)));
+            await maintenanceTask;
+            token.ThrowIfCancellationRequested();
+            Report(FastLoadProgressEventKind.StageCompleted, FastLoadStage.StartupData, 1, 1, "Folders ready");
             catalogTask = LevelManager.Instance.LoadAllLevels(OnCatalogProgress);
             progressionTask = FastProgressionLoader.LoadAsync(token);
             replayTask = LoadAndMigrateReplaysAsync(token);
@@ -315,18 +326,9 @@ internal static class FastGameLoadRuntime
                 $"Fast game load finished in {timer.Elapsed.TotalSeconds:F2} s; " +
                 $"maximum scheduled main-thread slice {_maximumMainThreadSliceMs:F2} ms.");
         }
-        catch (OperationCanceledException)
-        {
-            ObserveBackgroundFailure(catalogTask);
-            ObserveBackgroundFailure(progressionTask);
-            ObserveBackgroundFailure(replayTask);
-            if (token == LaunchToken) FastCatalogLoader.ObserveAdventureFailure();
-            if (loader != null)
-                SetUi(loader, Progress.Displayed, "Game loading cancelled");
-        }
         catch (Exception exception)
         {
-            if (token != LaunchToken || token.IsCancellationRequested)
+            if (token != LaunchToken)
             {
                 ObserveBackgroundFailure(catalogTask);
                 ObserveBackgroundFailure(progressionTask);
@@ -345,7 +347,7 @@ internal static class FastGameLoadRuntime
             SetUi(loader, Progress.Displayed, "Using standard loader");
             // Cancellation alone does not stop continuations already queued on Unity's context.
             // Drain owned tasks before restoring vanilla's mutable dictionaries.
-            foreach (Task? task in new[] { catalogTask, progressionTask, replayTask })
+            foreach (Task? task in new[] { maintenanceTask, catalogTask, progressionTask, replayTask })
             {
                 if (task == null) continue;
                 try { await task; } catch { }
@@ -356,7 +358,7 @@ internal static class FastGameLoadRuntime
             Handoff.Reset();
             Rows.Reset();
             ConsolidatedLoadingView.Release();
-            if (loader != null) BeginLoadingMethod!.Invoke(loader, null);
+            if (loader != null) (_vanillaEntry ?? BeginLoadingMethod)!.Invoke(loader, null);
             else SceneManager.LoadSceneAsync("IntroScene3");
         }
         finally
@@ -794,8 +796,8 @@ internal static class FastGameLoadRuntime
 
 internal static class FastGameLoadPatches
 {
-    public static bool GameLoaderPrefix(GameLoader __instance)
-        => FastGameLoadRuntime.BeginLoadingPrefix(__instance);
+    public static bool GameLoaderPrefix(GameLoader __instance, MethodBase __originalMethod)
+        => FastGameLoadRuntime.BeginLoadingPrefix(__instance, (MethodInfo)__originalMethod);
 
     public static bool LevelCatalogPrefix(
         LevelManager __instance,

@@ -10,6 +10,11 @@ public static class LevelMetadataParser
     private const string IndexFileName = "indexdata.zeepindex";
 
     public static bool TryRead(FileInfo levelFile, bool writeReplacementIndex, out RawLevelMetadata metadata)
+        => TryRead(levelFile, Path.Combine(levelFile.DirectoryName ?? string.Empty, IndexFileName),
+            writeReplacementIndex, out metadata);
+
+    public static bool TryRead(FileInfo levelFile, string indexPath, bool writeReplacementIndex,
+        out RawLevelMetadata metadata)
     {
         metadata = new RawLevelMetadata();
         try
@@ -29,8 +34,6 @@ public static class LevelMetadataParser
             if (first != '{' && first != '[')
                 return TryReadLegacy(reader, out metadata);
 
-            string directory = levelFile.DirectoryName ?? string.Empty;
-            string indexPath = Path.Combine(directory, IndexFileName);
             if (TryReadCurrentIndex(indexPath, out metadata))
                 return true;
 
@@ -38,7 +41,11 @@ public static class LevelMetadataParser
                 return false;
 
             if (writeReplacementIndex)
-                WriteIndex(indexPath, metadata);
+            {
+                // Index persistence is optional; a readable level remains usable.
+                try { WriteIndex(indexPath, metadata); }
+                catch (Exception) { }
+            }
             return true;
         }
         catch (Exception)

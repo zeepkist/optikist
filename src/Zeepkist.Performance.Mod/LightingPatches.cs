@@ -698,7 +698,8 @@ internal static class LightingPatches
             }
         }
 
-        if (enabledCount < 2 || shadowCount < 4 || randomCount != 1)
+        if (enabledCount != PatchContracts.LightEnabledWrites ||
+            shadowCount != PatchContracts.LightShadowWrites || randomCount != PatchContracts.LightRandomReads)
             throw new InvalidOperationException($"LightLOD.Update pattern mismatch: enabled={enabledCount}, shadows={shadowCount}, random={randomCount}.");
         return instructions;
     }

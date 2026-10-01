@@ -19,9 +19,14 @@ internal static class LoadingRuntime
     private static CancellationTokenSource? _cacheCancellation;
     private static string _cachePath = string.Empty;
     private static string _mvid = string.Empty;
+    private static string _indexDirectory = string.Empty;
+
+    public static string GetIndexPath(FileInfo file)
+        => LevelIndexPath.GetCentralPath(file.FullName, _indexDirectory);
 
     public static void Initialize()
     {
+        _indexDirectory = Path.Combine(Application.persistentDataPath, "LevelIndexes");
         _mvid = typeof(LevelManager).Assembly.ManifestModule.ModuleVersionId.ToString("D");
         _cachePath = Path.Combine(Paths.ConfigPath, "ZeepCentraalPerformance", "level-metadata-cache.json");
         if (!PerformanceRuntime.Options.EnableFastGameLoad)
@@ -103,7 +108,7 @@ internal static class LoadingRuntime
             return;
         }
 
-        GetLoadedCache()!.Capture(file, new RawLevelMetadata
+        GetLoadedCache()!.Capture(file, GetIndexPath(file), new RawLevelMetadata
         {
             UID = level.UID ?? string.Empty,
             Author = level.Author ?? string.Empty,
@@ -159,14 +164,14 @@ internal static class LoadingRuntime
     public static bool TryGetMetadata(FileInfo file, out RawLevelMetadata metadata)
     {
         MetadataCache? cache = GetLoadedCache();
-        if (cache != null && cache.TryGet(file, out metadata))
+        if (cache != null && cache.TryGet(file, GetIndexPath(file), out metadata))
             return true;
         metadata = new RawLevelMetadata();
         return false;
     }
 
     public static void CaptureMetadata(FileInfo file, RawLevelMetadata metadata)
-        => GetLoadedCache()?.Capture(file, metadata);
+        => GetLoadedCache()?.Capture(file, GetIndexPath(file), metadata);
 
     public static void CancelPendingCacheLoad()
     {
@@ -282,7 +287,7 @@ internal static class LoadingPatches
             }
         }
 
-        if (replacements != 1)
+        if (replacements != PatchContracts.LevelBudgetReads)
             throw new InvalidOperationException($"Expected one smoothDeltaTime load-budget check, found {replacements}.");
 
         return instructions;
