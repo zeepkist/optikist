@@ -27,13 +27,13 @@ internal static class GameplayMeasurementRuntime
 {
     private sealed class Session
     {
-        public int SchemaVersion = 2;
+        public int SchemaVersion = 3;
         public string Mode = "", Scenario = "", RunLabel = "", Scene = "", LevelSha256 = "", ReplaySha256 = "";
         public string GameSettingsSha256 = "", UnityVersion = "", GameVersion = "", PluginVersion = "";
         public string GraphicsApi = "", Gpu = "", Cpu = "", OtherMods = "", OptionsJson = "", SettingsJson = "";
         public string RenderingPath = "";
         public string StartedUtc = "", EndReason = "", Output = "";
-        public string MetricNotes = "Blank means unavailable. FrameTimingManager samples can lag CPU counters. Replay hash verifies supplied file, not playback. SSR/planar counts are submissions since previous sample, not GPU completion. Planar age and fallback codes sample current runtime state. Vanilla reflection counters remain blank because instrumentation hooks are absent. Vanilla automatic probes expose no capture request ID; their completion latency is unavailable.";
+        public string MetricNotes = "Blank means unavailable. FrameTimingManager samples can lag CPU counters. Replay hash verifies supplied file, not playback. Vanilla automatic probes expose no capture request ID; their completion latency is unavailable.";
         public bool Completed, StableConditions, PhotoMode;
         public int Width, Height, RenderWidth, RenderHeight, QualityLevel, VSync, TargetFps, GhostCount, Frames;
         public float FixedDeltaTime, CameraFov;
@@ -50,8 +50,6 @@ internal static class GameplayMeasurementRuntime
     private static int _count, _lastFrame = -1, _lastCompletedCaptures;
     private static ulong _lastGpuTimestamp;
     private static double _startsAt, _endsAt, _elapsed;
-    private static long _lastSsrInvocations;
-    private static int _lastPlanarCaptures;
     public static bool Running => _session != null;
 
     public static void Tick()
@@ -74,8 +72,7 @@ internal static class GameplayMeasurementRuntime
         if (_session == null) return;
         FrameTimingManager.CaptureFrameTimings();
         if (Time.realtimeSinceStartup < _startsAt)
-        { _lastCompletedCaptures = ReflectionRuntime.CompletedCaptures;
-            _lastSsrInvocations = HybridReflectionRuntime.Invocations; _lastPlanarCaptures = PlanarReflectionRuntime.Captures; return; }
+        { _lastCompletedCaptures = ReflectionRuntime.CompletedCaptures; return; }
         if (!Application.isFocused) { Stop("focus lost"); return; }
         if (Time.realtimeSinceStartup >= _endsAt) { Stop("duration complete"); return; }
         if (_camera == null || PlayerManager.Instance == null || !ReferenceEquals(_camera, PlayerManager.Instance.cameraPlayer1))
@@ -115,17 +112,11 @@ internal static class GameplayMeasurementRuntime
             GcBytes = _allocations.Valid && _allocations.Count > 0 ? _allocations.LastValue : double.NaN,
             DrawCalls = _drawCalls.Valid && _drawCalls.Count > 0 ? _drawCalls.LastValue : double.NaN,
             ReflectionLatencyMs = latency,
-            SsrInvocations = PerformanceRuntime.VanillaBenchmarkMode ? double.NaN : Math.Max(0, HybridReflectionRuntime.Invocations - _lastSsrInvocations),
-            PlanarCaptures = PerformanceRuntime.VanillaBenchmarkMode ? double.NaN : Math.Max(0, PlanarReflectionRuntime.Captures - _lastPlanarCaptures),
-            PlanarAgeMs = PerformanceRuntime.VanillaBenchmarkMode ? double.NaN : PlanarReflectionRuntime.CaptureAgeMs,
-            SsrFallbackReason = PerformanceRuntime.VanillaBenchmarkMode ? double.NaN : (double)HybridReflectionRuntime.FallbackReason,
-            PlanarFallbackReason = PerformanceRuntime.VanillaBenchmarkMode ? double.NaN : (double)PlanarReflectionRuntime.FallbackReason,
             JobPreparationMs = NumericalJobs.LastTimingFrame == Time.frameCount - 1 ? NumericalJobs.LastPreparationMs : double.NaN,
             JobWaitMs = NumericalJobs.LastTimingFrame == Time.frameCount - 1 ? NumericalJobs.LastWaitMs : double.NaN,
             CameraX = position.x, CameraY = position.y, CameraZ = position.z,
             RotationX = rotation.x, RotationY = rotation.y, RotationZ = rotation.z, RotationW = rotation.w,
         };
-        _lastSsrInvocations = HybridReflectionRuntime.Invocations; _lastPlanarCaptures = PlanarReflectionRuntime.Captures;
     }
 
     public static void Start(GameplayMeasurementScenario scenario, string replayPath, string runLabel)
@@ -178,7 +169,6 @@ internal static class GameplayMeasurementRuntime
         catch { DisposeRecorders(); _samples = null; throw; }
         _camera = camera; _count = 0; _elapsed = 0; _lastFrame = -1; _lastGpuTimestamp = 0;
         _lastCompletedCaptures = ReflectionRuntime.CompletedCaptures;
-        _lastSsrInvocations = HybridReflectionRuntime.Invocations; _lastPlanarCaptures = PlanarReflectionRuntime.Captures;
         _startsAt = Time.realtimeSinceStartup + options.MeasurementWarmupSeconds;
         _endsAt = _startsAt + options.MeasurementDurationSeconds; _session = session;
         PerformanceRuntime.Logger.LogInfo($"Gameplay measurement armed: {session.Mode}/{scenario}; warmup={session.WarmupSeconds}s; capture={session.DurationSeconds}s; F8 stops.");

@@ -25,57 +25,6 @@ copy source light probes, lightmaps, shadow reception and sorting. They disable 
 and suspend after the face-rendering window (request frame plus the next frame), remaining disabled
 during mip filtering and idle periods. Shadow-only source renderers never become visible geometry.
 
-Optional Screen Space Reflections uses the game's Medium SSR preset at 80 m march distance. It
-requires the active camera's deferred path, motion vectors, compute, texture copy, supported SSR
-shader and gaussian-downsample resource. Unsupported cameras keep cubemaps. Optikist never forces
-deferred rendering. Disabling the override restores native enabled/preset/distance/iterations/
-thickness/resolution values, including values changed by native preset selection. Native volume
-settings can still enable SSR. Both post-processing hooks and custom-light notifications have exact
-owning-assembly contracts; registration coverage includes dynamically resolved target types.
-
-Optional Planar Mirrors requires the matching `ZeepCentraal.Optikist.reflections` beside the plugin.
-Build and validate without game installation:
-
-```powershell
-./build-reflections.ps1 -GameDirectory 'path/to/Zeepkist'
-# Or build all artifacts; this parameter supplies read-only fixture assemblies, never installation.
-./build.ps1 -BuildReflectionAssets -ReflectionTestGameDirectory 'path/to/Zeepkist'
-```
-
-Discovery automatically accepts static, readable, opaque Standard/UVFree Standard geometry with
-effective smoothness at least 0.9 and enabled glossy reflections. Indexed/global renderer property
-blocks participate. Pixel masks also reject insufficient smoothness. Connected coplanar triangle
-groups become separate mask submeshes, so each cube face reflects its own plane. Curved facets,
-transparent/cutout materials, unsupported shaders, unreadable meshes, meshes above 65,536 vertices
-or 196,608 indices, and dynamic blocks retain existing reflections. Geometry is cached per mesh;
-grouping runs on a worker. Discovery yields at a cooperative 2 ms budget; a single Unity mesh read
-or upload cannot be interrupted. Validate actual discovery time with the profiler on target tracks.
-
-Automatic discovery has a separate registry and considers at most 16 nearby visible candidates for
-selection. Companion mods can still register up to 16 `PlanarReflectionSurface` components. Set
-`LocalNormal`, `LocalPlanePoint` (default zero), `MaterialIndex`, `Strength`, and `MaxDistance` on flat
-opaque geometry. Normals use inverse transpose for nonuniform scale. Call
-`PlanarReflectionGeometryApi.Invalidate(mesh)` on Unity's main thread after changing shared static
-mesh geometry in place. Mesh replacement immediately excludes stale groups.
-
-One selected surface uses a 512 x 512 HDR/LDR capture. Projected area and distance rank candidates;
-20% selection hysteresis limits switching. Global 30 captures/s limit applies across surface switches.
-Capture metadata retains the reflected view/projection that produced the texture; surface, mesh,
-camera identity, and projection changes reject invalid captures. Mirrored view uses oblique clipping.
-Automatic masks draw only selected triangle groups. Manual source renderers hide during capture.
-
-Deferred composition replaces indirect specular through Unity's BRDF using material specular color,
-normals, Fresnel, and roughness-dependent mip filtering. Diffuse lighting and emission remain intact.
-When native SSR renders, its trace/history passes feed the same compositor once; otherwise planar
-composition replaces cubemap contribution directly. Other surfaces retain existing SSR/cubemaps.
-Roughness uses mip filtering, not a full GGX convolution. Stereo, forward and partial-viewport cameras
-retain cubemaps. Planar captures add a scene render. Both optional features retain existing defaults.
-
-Settings show requested values, actual camera path, fallback reason, native SSR renderer calls,
-eligible/selected planar surfaces, capture count and age. No surfaces and missing/outdated bundles
-report explicit failures. Counters describe submitted rendering work, not completed GPU work. State
-changes log once. An enabled setting does not establish rendering success.
-
 Companion mods can call `ReflectionVolumeApi.Register(worldBounds)` on Unity's main thread for up to
 16 finite axis-aligned reflection rooms. Dispose registration when removed. Smallest containing
 room supplies box-projection bounds at publication. Scene unload clears registrations. Outdoor
@@ -248,19 +197,13 @@ captures use elapsed time. Replay hash verifies the supplied file; playback is n
 controlled or independently verified. Camera checks do not prove identical lighting or traffic.
 
 Output includes mean FPS, 1% low (1000 divided by mean slowest `ceil(N*0.01)` frame times), P99 frame
-time, CPU/GPU frame time, main-thread time, allocations, draw calls, capture-publication latency, and
-last numerical-batch preparation/wait time. Schema 2 also records actual native SSR invocations,
-planar capture submissions, planar reflection age, and stable fallback reason codes. Comparison
-accepts schemas 1/2 and summarizes submissions, age and fallback frames. Codes: 0 ready, 1 disabled,
-2 waiting camera, 3 unsupported camera, 4 missing capability, 5 patch unavailable, 6 suppressed,
-7 no surfaces, 8 missing bundle, 9 waiting capture, 10 runtime failure. Vanilla reflection counters
-stay blank because those hooks are absent. `Optikist Planar Discovery`, `Optikist Planar Capture`,
-`Optikist Planar Mask`, `Optikist Planar Composite`, and native `Screen-space Reflections` profiler
-markers separate discovery/capture/composition work. FrameTimingManager and ProfilerRecorder metrics remain
-blank/null when unavailable. Timing timestamps accompany GPU samples because frame timings can lag
-CPU counters. Vanilla automatic probe completion latency remains unavailable without a request ID.
-Use **Low Latency**, **Screen Reflections** and **Planar Mirrors** in separate quality/cost runs;
-comparison prints those options. No live gameplay measurements are included in this repository.
+time, CPU/GPU frame time, main-thread time, allocations, draw calls, cubemap capture-publication
+latency, and last numerical-batch preparation/wait time. New exports use schema 3. Comparison
+accepts schemas 1/2/3 and ignores obsolete columns in older captures. FrameTimingManager and
+ProfilerRecorder metrics remain blank/null when unavailable. Timing timestamps accompany GPU
+samples because frame timings can lag CPU counters. Vanilla automatic probe completion latency
+remains unavailable without a request ID. Compare **Low Latency** in separate quality/cost runs.
+No live gameplay measurements are included in this repository.
 
 Open ZeepSDK's in-game mod settings panel and select **Optikist**.
 

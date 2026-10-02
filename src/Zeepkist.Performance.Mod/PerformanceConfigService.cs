@@ -57,8 +57,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _enableCameraOriginRacerReflections;
     private readonly ConfigEntry<bool> _enableLowLatencyReflections;
     private readonly ConfigEntry<float> _reflectionGpuFrameBudgetMs;
-    private readonly ConfigEntry<bool> _enableScreenSpaceReflections;
-    private readonly ConfigEntry<bool> _enablePlanarReflections;
     private readonly ConfigEntry<bool> _enableStaticLevelMeshCombining;
     private readonly ConfigEntry<int> _staticMeshCombineChunkSize;
     private readonly ConfigEntry<int> _staticMeshCombineMinRenderers;
@@ -144,10 +142,6 @@ internal sealed class PerformanceConfigService : IDisposable
                 "Finish captures in one frame when measured GPU frame time stays below your budget. Falls back to spread updates without valid GPU timing.");
             _reflectionGpuFrameBudgetMs = Bind(config, "Reflection Updates", "GPU Frame Budget", 8f,
                 Range("Maximum measured GPU frame time in milliseconds for Low Latency. Lower values leave more GPU headroom.", 1f, 33.3f));
-            _enableScreenSpaceReflections = Bind(config, "Reflections", "Screen Space Reflections", false,
-                "Add reflections from visible geometry. Requires deferred rendering and supported game shaders. Cubemaps fill missing screen data. Uses more GPU time.");
-            _enablePlanarReflections = Bind(config, "Reflections", "Planar Mirrors", false,
-                "Render registered flat mirrors at 512 pixels and up to 30 updates per second. One mirror capture per frame. Requires reflection shader bundle. Uses more GPU time.");
             _enableStaticLevelMeshCombining = Bind(config, "Levels", "Merge Meshes", false,
                 "[EXPERIMENTAL - May cause game crashes]\n\nGroup level blocks that do not move to improve performance. Takes effect next level.");
             _staticMeshCombineChunkSize = Bind(config, "Levels", "Chunk Size", 64,
@@ -300,9 +294,6 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_enableOwnedCubemapCleanup, "Cleanup Cubemaps")
                 .Entry(_reflectedSkyCubemapResolution, "Sky Quality")
                 .Entry(_enableCameraOriginRacerReflections, "Accurate Reflections")
-                .Entry(_enableScreenSpaceReflections, "Screen Reflections")
-                .Entry(_enablePlanarReflections, "Planar Mirrors")
-                .Drawer(new ReflectionStatusDrawer())
                 .Drawer(new ZeepSettingsHeaderDrawer("Reflection Updates"))
                 .Entry(_enableRealtimeProbeThrottling, "Throttle Reflections")
                 .Entry(_realtimeProbeUpdatesPerSecond, "Updates per Second")
@@ -418,8 +409,6 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.EnableCameraOriginRacerReflections = _enableCameraOriginRacerReflections.Value;
         Options.EnableLowLatencyReflections = _enableLowLatencyReflections.Value;
         Options.ReflectionGpuFrameBudgetMs = _reflectionGpuFrameBudgetMs.Value;
-        Options.EnableScreenSpaceReflections = _enableScreenSpaceReflections.Value;
-        Options.EnablePlanarReflections = _enablePlanarReflections.Value;
         Options.EnableStaticLevelMeshCombining = _enableStaticLevelMeshCombining.Value;
         Options.StaticMeshCombineChunkSize = _staticMeshCombineChunkSize.Value;
         Options.StaticMeshCombineBuildBudgetMs = PerformanceOptions.InternalMeshBuildBudgetMs;

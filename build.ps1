@@ -1,8 +1,6 @@
 param(
     [string]$ZeepkistPath,
     [string]$LoadingSourceAssets,
-    [string]$ReflectionTestGameDirectory,
-    [switch]$BuildReflectionAssets,
     [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe'
 )
 
@@ -37,12 +35,17 @@ try {
     if ($LoadingSourceAssets) {
         & (Join-Path $root 'build-loading-ui.ps1') -SourceAssets $LoadingSourceAssets -UnityPath $UnityPath
     }
-    if ($BuildReflectionAssets) {
-        $reflectionGame = if ($ReflectionTestGameDirectory) { $ReflectionTestGameDirectory } else { $ZeepkistPath }
-        & (Join-Path $root 'build-reflections.ps1') -UnityPath $UnityPath -GameDirectory $reflectionGame
-    }
 
     New-Item -ItemType Directory -Force -Path $artifactOutput | Out-Null
+    # Remove obsolete shader bundle and notices from packages built before feature removal.
+    foreach ($obsolete in @('ZeepCentraal.Optikist.reflections', 'ThirdParty\UnityPostProcessing\LICENSE.md', 'ThirdParty\UnityPostProcessing\SOURCE.md')) {
+        $obsoletePath = Join-Path $artifactOutput $obsolete
+        if (Test-Path -LiteralPath $obsoletePath -PathType Leaf) { Remove-Item -LiteralPath $obsoletePath -Force }
+    }
+    $obsoleteDirectory = Join-Path $artifactOutput 'ThirdParty\UnityPostProcessing'
+    if ((Test-Path -LiteralPath $obsoleteDirectory -PathType Container) -and !(Get-ChildItem -LiteralPath $obsoleteDirectory -Force)) {
+        Remove-Item -LiteralPath $obsoleteDirectory
+    }
     Copy-Item -LiteralPath $modAssembly -Destination $artifactOutput -Force
     $artifact = Join-Path $artifactOutput 'ZeepCentraal.Optikist.dll'
     $loadingBundle = Join-Path $root 'experiments\LoadingAssets\Build\ZeepCentraal.Optikist.loading'
@@ -56,21 +59,6 @@ try {
         $installFiles += $loadingBundle
     } else {
         Write-Warning 'Loading UI bundle absent. Consolidated loading will use vanilla fallback. Build with -LoadingSourceAssets to enable it.'
-    }
-    $reflectionBundle = Join-Path $root 'experiments\ReflectionAssets\Build\ZeepCentraal.Optikist.reflections'
-    if (Test-Path -LiteralPath $reflectionBundle) {
-        $reflectionLog = Join-Path $root 'experiments\ReflectionAssets\Build\unity-reflections-build.log'
-        if (!(Select-String -LiteralPath $reflectionLog -SimpleMatch 'Reflection AssetBundle validated:') -or
-            !(Select-String -LiteralPath $reflectionLog -SimpleMatch 'Reflection render regressions passed:')) {
-            throw 'Reflection bundle exists but has not passed validation.'
-        }
-        Copy-Item -LiteralPath $reflectionBundle -Destination $artifactOutput -Force
-        $installFiles += $reflectionBundle
-        $noticeDirectory = Join-Path $artifactOutput 'ThirdParty\UnityPostProcessing'
-        New-Item -ItemType Directory -Force -Path $noticeDirectory | Out-Null
-        foreach ($notice in @('LICENSE.md', 'SOURCE.md')) {
-            Copy-Item -LiteralPath (Join-Path $root ('experiments\ReflectionAssets\Assets\Vendor\' + $notice)) -Destination $noticeDirectory -Force
-        }
     }
     Write-Host "Built performance mod artifacts in $artifactOutput"
 

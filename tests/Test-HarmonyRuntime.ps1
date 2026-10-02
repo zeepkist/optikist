@@ -34,7 +34,7 @@ try {
     $game = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Zeepkist.dll'))
     $mod = [Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $ModPath))
     # Generate typed accessors against real private fields. No Unity methods or game session execute.
-    foreach ($name in @('GhostRuntime', 'LightingRuntime', 'ParticlePoolRuntime', 'ReflectionRuntime', 'HybridReflectionRuntime', 'GameplayMeasurementRuntime')) {
+    foreach ($name in @('GhostRuntime', 'LightingRuntime', 'ParticlePoolRuntime', 'ReflectionRuntime', 'GameplayMeasurementRuntime')) {
         $type = $mod.GetType('ZeepCentraal.Optikist.' + $name, $true)
         [Runtime.CompilerServices.RuntimeHelpers]::RunClassConstructor($type.TypeHandle)
     }
@@ -52,27 +52,13 @@ try {
     if ($rewritten.Count -ne $code.Count - 18 -or $rewritten[0].opcode -ne [Reflection.Emit.OpCodes]::Ldarg_2 -or
         $rewritten[1].operand.Name -ne 'Assemble') { throw 'Packet transpiler replacement failed.' }
     $contracts = $mod.GetType('ZeepCentraal.Optikist.PatchContractRuntime').GetMethod('Method')
-    $processing = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Unity.Postprocessing.Runtime.dll'))
-    $hybrid = $mod.GetType('ZeepCentraal.Optikist.HybridReflectionRuntime')
     $lighting = $mod.GetType('ZeepCentraal.Optikist.LightingPatches')
-    $camera = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityEngine.CoreModule.dll')).GetType('UnityEngine.Camera')
-    $command = $camera.Assembly.GetType('UnityEngine.Rendering.CommandBuffer')
-    $targets = @(
-        @{ Type = $processing.GetType('UnityEngine.Rendering.PostProcessing.PostProcessLayer'); Name = 'UpdateVolumeSystem'; Arguments = [Type[]]@($camera, $command);
-            Prefix = $hybrid.GetMethod('VolumePrefix'); Postfix = $hybrid.GetMethod('VolumePostfix'); Finalizer = $null },
-        @{ Type = $processing.GetType('UnityEngine.Rendering.PostProcessing.ScreenSpaceReflectionsRenderer'); Name = 'Render'; Arguments = [Type[]]@($processing.GetType('UnityEngine.Rendering.PostProcessing.PostProcessRenderContext'));
-            Prefix = $hybrid.GetMethod('RenderPrefix'); Postfix = $hybrid.GetMethod('RenderPostfix'); Finalizer = $hybrid.GetMethod('RenderFinalizer') },
-        @{ Type = $game.GetType('BlockEdit_CustomLight'); Name = 'UpdateLight'; Arguments = [Type[]]@([bool]);
-            Prefix = $null; Postfix = $lighting.GetMethod('CustomLightChangedPostfix'); Finalizer = $null }
-    )
-    # Unity ECall bodies cannot compile in CLR. Validate injection here; install/uninstall SSR hooks in native Editor fixtures.
+    $lightType = $game.GetType('BlockEdit_CustomLight')
+    $method = $contracts.Invoke($null, @($lightType, 'UpdateLight', [Type[]]@([bool])))
+    if (!$method) { throw 'Missing runtime contract: BlockEdit_CustomLight.UpdateLight' }
     $validate = $mod.GetType('ZeepCentraal.Optikist.PatchContractRuntime').GetMethod('ValidateInjection')
-    foreach ($target in $targets) {
-        $method = $contracts.Invoke($null, @($target.Type, $target.Name, $target.Arguments))
-        if (!$method) { throw "Missing runtime contract: $($target.Type.FullName).$($target.Name)" }
-        $patches = [Reflection.MethodInfo[]]@($target.Prefix, $target.Postfix, $target.Finalizer)
-        [void]$validate.Invoke($null, @($method, $patches))
-    }
-    Write-Host "Harmony checks passed: six typed accessor initializers; V18 packet loop rewritten; SSR volume, SSR renderer and custom-light contracts/injections validated. No Unity methods executed. Native SSR installation/cleanup is tested in Unity fixtures."
+    $patches = [Reflection.MethodInfo[]]@($lighting.GetMethod('CustomLightChangedPostfix'))
+    [void]$validate.Invoke($null, @($method, $patches))
+    Write-Host 'Harmony checks passed: five typed accessor initializers; V18 packet loop rewritten; custom-light contract/injection validated. No Unity methods executed.'
 }
 finally { [AppDomain]::CurrentDomain.remove_AssemblyResolve($resolver) }

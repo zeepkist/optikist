@@ -9,12 +9,11 @@ public enum GameplayMeasurementScenario { LargeTrack, DenseLights, Multiplayer, 
 
 public struct GameplayFrameSample
 {
-    public const string CsvHeader = "frame,elapsed_s,gameplay_s,frame_ms,cpu_ms,gpu_ms,gpu_timestamp,main_thread_ms,gc_bytes,draw_calls,reflection_latency_ms,job_prepare_ms,job_wait_ms,camera_x,camera_y,camera_z,camera_rotation_x,camera_rotation_y,camera_rotation_z,camera_rotation_w,ssr_invocations,planar_captures,planar_age_ms,ssr_fallback_reason,planar_fallback_reason";
+    public const string CsvHeader = "frame,elapsed_s,gameplay_s,frame_ms,cpu_ms,gpu_ms,gpu_timestamp,main_thread_ms,gc_bytes,draw_calls,reflection_latency_ms,job_prepare_ms,job_wait_ms,camera_x,camera_y,camera_z,camera_rotation_x,camera_rotation_y,camera_rotation_z,camera_rotation_w";
     public int Frame;
     public ulong GpuTimestamp;
     public double Elapsed, GameplayTime, FrameMs, CpuMs, GpuMs, MainThreadMs, GcBytes, DrawCalls;
     public double ReflectionLatencyMs, JobPreparationMs, JobWaitMs;
-    public double SsrInvocations, PlanarCaptures, PlanarAgeMs, SsrFallbackReason, PlanarFallbackReason;
     public float CameraX, CameraY, CameraZ, RotationX, RotationY, RotationZ, RotationW;
     public void WriteCsv(TextWriter writer)
     {
@@ -25,7 +24,6 @@ public struct GameplayFrameSample
         Write(writer, JobPreparationMs); Write(writer, JobWaitMs);
         Write(writer, CameraX); Write(writer, CameraY); Write(writer, CameraZ);
         Write(writer, RotationX); Write(writer, RotationY); Write(writer, RotationZ); Write(writer, RotationW);
-        Write(writer, SsrInvocations); Write(writer, PlanarCaptures); Write(writer, PlanarAgeMs); Write(writer, SsrFallbackReason); Write(writer, PlanarFallbackReason);
         writer.WriteLine();
     }
     private static void Write(TextWriter writer, double value)

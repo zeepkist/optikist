@@ -38,17 +38,6 @@ experiments/LoadingAssets/Assets/TextMesh Pro/
 experiments/LoadingAssets/Assets/TextMesh Pro.meta
 experiments/LoadingAssets/ProjectSettings/*
 !experiments/LoadingAssets/ProjectSettings/ProjectVersion.txt
-experiments/ReflectionAssets/Library/
-experiments/ReflectionAssets/Logs/
-experiments/ReflectionAssets/Temp/
-experiments/ReflectionAssets/UserSettings/
-experiments/ReflectionAssets/Build/
-experiments/ReflectionAssets/ProjectSettings/*
-!experiments/ReflectionAssets/ProjectSettings/ProjectVersion.txt
-experiments/ReflectionAssets/Assets/PlanarReflectionMath.cs
-experiments/ReflectionAssets/Assets/PlanarReflectionMath.cs.meta
-experiments/ReflectionAssets/Assets/Generated/
-experiments/ReflectionAssets/Assets/Generated.meta
 experiments/UpscalingHarness/Assets/UpscalingCameraCoordinator.cs
 experiments/UpscalingHarness/Assets/UpscalingCameraCoordinator.cs.meta
 experiments/UpscalingHarness/Assets/UpscalingPostProcessContract.cs
@@ -89,3 +78,6 @@ experiments/UpscalingHarness/Assets/UpscalingHxComposite.cs
 experiments/UpscalingHarness/Assets/UpscalingHxComposite.cs.meta
 experiments/UpscalingHarness/Assets/UpscalingHxFrameState.cs
 experiments/UpscalingHarness/Assets/UpscalingHxFrameState.cs.meta
+
+# Retired reflection project caches and generated bundles.
+experiments/ReflectionAssets/

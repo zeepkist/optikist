@@ -6,7 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\src\Zeepkist.Performance.Mod\NativeSsrOverride.cs" Link="NativeSsrOverride.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\ReflectionRendererSync.cs" Link="ReflectionRendererSync.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\ReflectionCapturePipeline.cs" Link="ReflectionCapturePipeline.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\FastLoadText.cs" Link="FastLoadText.cs" />

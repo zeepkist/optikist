@@ -64,21 +64,6 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(SetupGame), "OnDestroy", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.CancelPrefix))));
         PatchFastGameLoadModule(harmony, logger);
 
-        Type? ssrRenderer = typeof(UnityEngine.Rendering.PostProcessing.PostProcessLayer).Assembly.GetType(
-            "UnityEngine.Rendering.PostProcessing.ScreenSpaceReflectionsRenderer", false);
-        if (ssrRenderer == null)
-        {
-            logger.LogWarning("Performance module 'hybrid screen-space reflections' disabled: SSR renderer type absent.");
-            HybridReflectionRuntime.ConfigureModule(false);
-        }
-        else
-        HybridReflectionRuntime.ConfigureModule(PatchModuleInstaller.Install(harmony, logger, "hybrid screen-space reflections",
-            new PatchSpec(typeof(UnityEngine.Rendering.PostProcessing.PostProcessLayer), "UpdateVolumeSystem", typeof(HybridReflectionRuntime),
-                prefix: nameof(HybridReflectionRuntime.VolumePrefix), postfix: nameof(HybridReflectionRuntime.VolumePostfix)),
-            new PatchSpec(ssrRenderer, "Render", typeof(HybridReflectionRuntime),
-                prefix: nameof(HybridReflectionRuntime.RenderPrefix), postfix: nameof(HybridReflectionRuntime.RenderPostfix),
-                finalizer: nameof(HybridReflectionRuntime.RenderFinalizer))));
-
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);
         Patch(harmony, logger, "legacy CSV parser", gameExtensions, "FastCSVSplit",
             new[] { typeof(string) }, prefix: Method(typeof(LoadingPatches), nameof(LoadingPatches.FastCsvPrefix)));

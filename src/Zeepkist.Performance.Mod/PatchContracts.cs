@@ -19,11 +19,7 @@ internal static class PatchContracts
     };
     public static readonly PatchMethodContract[] Methods =
     {
-        new PatchMethodContract("UnityEngine.Rendering.PostProcessing.PostProcessLayer", "UpdateVolumeSystem", "System.Void", false,
-            "UnityEngine.Camera", "UnityEngine.Rendering.CommandBuffer") { AssemblyName = "Unity.Postprocessing.Runtime" },
         new PatchMethodContract("BlockEdit_CustomLight", "UpdateLight", "System.Void", false, "System.Boolean"),
-        new PatchMethodContract("UnityEngine.Rendering.PostProcessing.ScreenSpaceReflectionsRenderer", "Render", "System.Void", false,
-            "UnityEngine.Rendering.PostProcessing.PostProcessRenderContext") { AssemblyName = "Unity.Postprocessing.Runtime" },
         new PatchMethodContract("CustomLOD", "CalculateBoundingBox", "System.Void", false),
         new PatchMethodContract("LODManager", "GetLodSize", "System.Single", false, "UnityEngine.Transform"),
         new PatchMethodContract("CustomLOD", "GetLODDistance", "System.Single", false, "System.Collections.Generic.List`1<UnityEngine.Vector3>"),
@@ -114,7 +110,6 @@ internal static class PatchContracts
 
     public static readonly PatchFieldContract[] Fields =
     {
-        new PatchFieldContract("UnityEngine.Rendering.PostProcessing.PostProcessLayer", "m_Resources", "UnityEngine.Rendering.PostProcessing.PostProcessResources") { AssemblyName = "Unity.Postprocessing.Runtime" },
         new PatchFieldContract("StaticMeshCombiner", "forbiddenMaterials", "System.Collections.Generic.HashSet`1<UnityEngine.Material>"),
         new PatchFieldContract("BlockProperties", "optionalCustomLOD", "CustomLOD"),
         new PatchFieldContract("GameMaster", "allBlockPropertiesInThisLevel", "System.Collections.Generic.List`1<BlockProperties>"),

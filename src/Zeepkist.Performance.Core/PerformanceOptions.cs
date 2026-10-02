@@ -54,8 +54,6 @@ public sealed class PerformanceOptions
     public bool EnableCameraOriginRacerReflections = true;
     public bool EnableLowLatencyReflections;
     public float ReflectionGpuFrameBudgetMs = 8f;
-    public bool EnableScreenSpaceReflections;
-    public bool EnablePlanarReflections;
     public bool EnableStaticLevelMeshCombining;
     public int StaticMeshCombineChunkSize = 64;
     public int StaticMeshCombineBuildBudgetMs = InternalMeshBuildBudgetMs;

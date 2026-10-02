@@ -9,7 +9,6 @@ public sealed class BundleProjectTests
 {
     [Theory]
     [InlineData("DxrAssets")]
-    [InlineData("ReflectionAssets")]
     public void BundleProjectsEnableNativeAssetBundleModule(string project)
     {
         DirectoryInfo? root = new DirectoryInfo(AppContext.BaseDirectory);

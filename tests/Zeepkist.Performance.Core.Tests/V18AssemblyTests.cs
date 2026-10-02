@@ -89,6 +89,30 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void RemovedReflectionFeaturesHaveNoOptionsRuntimeHooksOrShaderLoader()
+    {
+        using ModuleDefinition mod = Mod();
+        Assert.DoesNotContain(AllTypes(mod.Types), type =>
+            type.Name.Contains("Planar", StringComparison.Ordinal) || type.Name.Contains("Ssr", StringComparison.Ordinal) ||
+            type.Name == "HybridReflectionRuntime" || type.Name == "ReflectionStatusDrawer");
+        Assert.DoesNotContain(Type(mod, "ZeepCentraal.Optikist.PerformanceOptions").Fields, field =>
+            field.Name == "EnableScreenSpaceReflections" || field.Name == "EnablePlanarReflections");
+        Assert.DoesNotContain(PatchContracts.Methods, contract => contract.AssemblyName == "Unity.Postprocessing.Runtime");
+        Assert.DoesNotContain(PatchContracts.Fields, contract => contract.AssemblyName == "Unity.Postprocessing.Runtime");
+        foreach (MethodDefinition method in AllTypes(mod.Types).SelectMany(type => type.Methods).Where(method => method.HasBody))
+        {
+            Assert.DoesNotContain(method.Body.Instructions, instruction => instruction.Operand is MethodReference target &&
+                target.DeclaringType.FullName.StartsWith("UnityEngine.Rendering.PostProcessing.", StringComparison.Ordinal));
+            Assert.DoesNotContain(method.Body.Instructions, instruction => instruction.OpCode.Code == Code.Ldstr &&
+                (Equals(instruction.Operand, "Screen Space Reflections") || Equals(instruction.Operand, "Planar Mirrors") ||
+                 Equals(instruction.Operand, "ZeepCentraal.Optikist.reflections")));
+        }
+        // Cubemap captures and registered room box projection remain available.
+        Assert.NotNull(Type(mod, "ZeepCentraal.Optikist.ReflectionCapturePipeline"));
+        Assert.NotNull(Type(mod, "ZeepCentraal.Optikist.ReflectionVolumeApi"));
+    }
+
+    [V18Fact]
     public void DynamicOcclusionHasNoRuntimeOptionsHooksOrShaderLoader()
     {
         using ModuleDefinition mod = Mod();
