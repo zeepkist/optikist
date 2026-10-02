@@ -146,11 +146,13 @@ scheduling default on. Distant-wheel LOD and static mesh combining default off:
   activation/settings changes, then uses a 60 Hz interval by default. Movement past the configured
   threshold bypasses that interval. Unfinished renders are never duplicated.
 - Scripted reflection probes can use `IndividualFaces` time slicing.
-- Camera-origin racer reflections move the actual realtime probe and its influence volume to the
-  active player camera. Capture uses `AllFacesAtOnce` so every cubemap face shares one origin.
+- Camera-origin racer reflections move a separate capture worker to the active player camera.
+  Completed cubemap and capture origin publish together on the game's display probe.
+  Capture uses `AllFacesAtOnce` by default so every cubemap face shares one origin.
   Renderer-only proxies inject the local racer while driving or in offline photo mode, and the
   currently spectated built-in racer in online photo mode. A capture-only layer keeps proxies hidden
-  from player/photo cameras and prevents recursive reflection sampling.
+  from player/photo cameras. Proxies sample existing lighting while the capture worker contributes
+  no reflection volume; captured reflections never read their own unfinished target.
 - Static level mesh combining replaces compatible repeated renderers with spatially chunked combined
   meshes after level construction and before gameplay starts. Default 64 m chunks, four-renderer
   minimum, 60,000-vertex outputs, and an internal 50 ms loading-frame budget reduce draw submissions while
@@ -159,11 +161,11 @@ scheduling default on. Distant-wheel LOD and static mesh combining default off:
 - Far-light distance checks can use deterministic phases instead of random polling.
 
 Completed particle pools leave the warmup queue. Racer reflection proxies synchronize only when a
-capture is due or unfinished, or every frame when throttling is disabled. Custom-light runtime
+capture is due or its face-rendering window remains active. Custom-light runtime
 selection sorts only admitted lights; public selector ordering and duplicate-ID handling stay unchanged.
 
 Unity job thresholds remain 32 due wheel queries and 128 numerical candidates. Native buffer copying,
-scheduling, and immediate completion costs need gameplay profiling before changing these thresholds.
+scheduling, and completion wait costs need gameplay profiling before changing these thresholds.
 Pure Core benchmarks do not establish FPS gains or a Unity job crossover point.
 
 Camera-origin racer reflections preserve vanilla behavior when disabled and bypass split-screen.
@@ -182,6 +184,39 @@ draw calls further but weaken renderer culling and can increase overdraw; live p
 whether a level benefits.
 
 ## Settings and local data
+
+Gameplay recording defaults off. Enable **Record Gameplay**, choose one of four **Scenario** labels,
+and set **Replay File** to the exact replay. Start matching replay/camera segments, then press F8.
+Default warmup is 10 s; capture lasts 60 s. F8 stops early. Capture buffers 60,000 frames without disk
+I/O, CSV formatting or buffer growth; worker export saves CSV and JSON under
+`BepInEx/OptikistMeasurements`. Recorder overhead exists in both compared runs.
+
+For the baseline, enable **Vanilla Benchmark** and restart: no Optikist patches or optimization loops
+install. Disable **Vanilla Benchmark** and restart for Optikist. This switch affects only Optikist;
+keep other mods identical, or remove other gameplay/graphics mods for a stock-game baseline. Keep
+game settings, resolution, replay file, level, camera segment and player count fixed. Repeat both
+modes at least three times for LargeTrack, DenseLights, Multiplayer and ReflectiveInterior. Live
+multiplayer traffic remains nondeterministic; control players and describe that limitation.
+
+Compare completed pairs with:
+
+```powershell
+./tests/Compare-GameplayMeasurements.ps1 -Baseline path/to/vanilla.csv -Optikist path/to/optikist.csv
+```
+
+Comparison rejects changed level/replay/settings hashes, hardware, other mods, resolution, camera
+mode, partial/unstable sessions, clock resets and mismatched sampled camera trajectories. Camera
+tolerances default to 1 m and 2 degrees, sampled every 0.25 s on overlapping gameplay time; paused
+captures use elapsed time. Replay hash verifies the supplied file; playback is not automatically
+controlled or independently verified. Camera checks do not prove identical lighting or traffic.
+
+Output includes mean FPS, 1% low (1000 divided by mean slowest `ceil(N*0.01)` frame times), P99 frame
+time, CPU/GPU frame time, main-thread time, allocations, draw calls, capture-publication latency, and
+last numerical-batch preparation/wait time. FrameTimingManager and ProfilerRecorder metrics remain
+blank/null when unavailable. Timing timestamps accompany GPU samples because frame timings can lag
+CPU counters. Vanilla automatic probe completion latency remains unavailable without a request ID.
+Use **Low Latency**, **Screen Reflections** and **Planar Mirrors** in separate quality/cost runs;
+comparison prints those options. No live gameplay measurements are included in this repository.
 
 Open ZeepSDK's in-game mod settings panel and select **Optikist**.
 

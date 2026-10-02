@@ -66,6 +66,12 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<int> _lightLodIntervalFrames;
 
     private readonly ConfigEntry<bool> _logStartupSummary;
+    private readonly ConfigEntry<bool> _vanillaBenchmarkMode;
+    private readonly ConfigEntry<bool> _enableGameplayRecording;
+    private readonly ConfigEntry<int> _measurementWarmupSeconds;
+    private readonly ConfigEntry<int> _measurementDurationSeconds;
+    private readonly ConfigEntry<GameplayMeasurementScenario> _measurementScenario;
+    private readonly ConfigEntry<string> _measurementReplayPath;
     private bool _settingsUiRegistered;
 
     public PerformanceConfigService(ConfigFile config)
@@ -157,6 +163,18 @@ internal sealed class PerformanceConfigService : IDisposable
 
             _logStartupSummary = Bind(config, "Diagnostics", "Startup Summary", false,
                 "Write active settings to the game log at startup.");
+            _vanillaBenchmarkMode = Bind(config, "Diagnostics", "Vanilla Benchmark", false,
+                "Keep all Optikist patches uninstalled for baseline recording. Takes effect next launch. Recorder remains available.");
+            _enableGameplayRecording = Bind(config, "Diagnostics", "Record Gameplay", false,
+                "Press F8 to capture gameplay metrics after warmup. Press again to stop. Set Replay File first. Saves CSV and session metadata in BepInEx/OptikistMeasurements.");
+            _measurementWarmupSeconds = Bind(config, "Diagnostics", "Warmup Seconds", 10,
+                Range("Seconds before metrics start recording.", 1, 60));
+            _measurementDurationSeconds = Bind(config, "Diagnostics", "Capture Seconds", 60,
+                Range("Seconds of gameplay to measure. Stops after 60000 frames if reached first.", 10, 300));
+            _measurementScenario = Bind(config, "Diagnostics", "Scenario", GameplayMeasurementScenario.LargeTrack,
+                "Scenario label for matched baseline and Optikist recordings.");
+            _measurementReplayPath = Bind(config, "Diagnostics", "Replay File", "",
+                "Full path to the exact replay used by both runs. Recorder hashes this file. Start the same replay and camera segment before pressing F8.");
 
             _enableFanScratch = Bind(config, "Physics", "Reuse Fan Scratch", true,
                 "Reduce extra work from fans without changing their force.");
@@ -222,7 +240,13 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Drawer(new ZeepSettingsHeaderDrawer("Parallel Calculations"))
                 .Entry(_numericalJobs, "LOD And Lights")
                 .Drawer(new ZeepSettingsHeaderDrawer("Diagnostics"))
-                .Entry(_logStartupSummary, "Startup Summary");
+                .Entry(_logStartupSummary, "Startup Summary")
+                .Entry(_vanillaBenchmarkMode, "Vanilla Benchmark")
+                .Entry(_enableGameplayRecording, "Record Gameplay")
+                .Entry(_measurementWarmupSeconds, "Warmup Seconds")
+                .Entry(_measurementDurationSeconds, "Capture Seconds")
+                .Entry(_measurementScenario, "Scenario")
+                .Entry(_measurementReplayPath, "Replay File");
 
             builder.Tab("Levels")
                 .Drawer(new ZeepSettingsHeaderDrawer("Loading"))
@@ -403,6 +427,12 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.LightLodIntervalFrames = _lightLodIntervalFrames.Value;
 
         Options.LogStartupSummary = _logStartupSummary.Value;
+        Options.VanillaBenchmarkMode = _vanillaBenchmarkMode.Value;
+        Options.EnableGameplayRecording = _enableGameplayRecording.Value;
+        Options.MeasurementWarmupSeconds = _measurementWarmupSeconds.Value;
+        Options.MeasurementDurationSeconds = _measurementDurationSeconds.Value;
+        Options.MeasurementScenario = _measurementScenario.Value;
+        Options.MeasurementReplayPath = _measurementReplayPath.Value;
         Options.Normalize();
     }
 }

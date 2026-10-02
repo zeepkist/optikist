@@ -64,6 +64,12 @@ public sealed class PerformanceOptions
     public int LightLodIntervalFrames = 4;
 
     public bool LogStartupSummary;
+    public bool VanillaBenchmarkMode;
+    public bool EnableGameplayRecording;
+    public int MeasurementWarmupSeconds = 10;
+    public int MeasurementDurationSeconds = 60;
+    public GameplayMeasurementScenario MeasurementScenario = GameplayMeasurementScenario.LargeTrack;
+    public string MeasurementReplayPath = "";
 
     public void Normalize()
     {
@@ -80,6 +86,8 @@ public sealed class PerformanceOptions
         MaxCustomDirectLights = Clamp(MaxCustomDirectLights, 0, 256);
         MaxCustomVolumetricLights = Clamp(MaxCustomVolumetricLights, 0, 128);
         CustomLightShadowFaceBudget = Clamp(CustomLightShadowFaceBudget, 0, 384);
+        MeasurementWarmupSeconds = Clamp(MeasurementWarmupSeconds, 1, 60);
+        MeasurementDurationSeconds = Clamp(MeasurementDurationSeconds, 10, 300);
 
         if (!IsSupportedCubemapResolution(ReflectedSkyCubemapResolution))
             ReflectedSkyCubemapResolution = 2048;

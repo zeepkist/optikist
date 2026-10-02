@@ -23,17 +23,26 @@ public sealed class Plugin : BaseUnityPlugin
         PerformanceRuntime.Initialize(Logger, _configService.Options);
         _configService.Changed += PerformanceRuntime.OnOptionsChanged;
 
-        _harmony = new Harmony(PluginGuid);
-        PatchCoordinator.Apply(_harmony, Logger);
+        if (!PerformanceRuntime.VanillaBenchmarkMode)
+        {
+            _harmony = new Harmony(PluginGuid);
+            PatchCoordinator.Apply(_harmony, Logger);
+        }
+        else Logger.LogInfo("Vanilla benchmark mode: Optikist patches and update loops remain uninstalled until restart.");
         SceneManager.sceneUnloaded += OnSceneUnloaded;
 
         if (_configService.Options.LogStartupSummary)
             Logger.LogInfo(PerformanceRuntime.CreateStartupSummary());
     }
 
-    private void Update() => PerformanceRuntime.Tick();
+    private void Update()
+    {
+        GameplayMeasurementRuntime.Tick();
+        if (!PerformanceRuntime.VanillaBenchmarkMode) PerformanceRuntime.Tick();
+    }
 
-    private void LateUpdate() => PerformanceRuntime.LateTick();
+    private void LateUpdate()
+    { if (!PerformanceRuntime.VanillaBenchmarkMode) PerformanceRuntime.LateTick(); }
 
     private void Start()
     {
@@ -52,7 +61,11 @@ public sealed class Plugin : BaseUnityPlugin
         }
     }
 
-    private static void OnSceneUnloaded(Scene scene) => PerformanceRuntime.SceneUnloaded(scene);
+    private static void OnSceneUnloaded(Scene scene)
+    {
+        GameplayMeasurementRuntime.Stop("scene unloaded");
+        if (!PerformanceRuntime.VanillaBenchmarkMode) PerformanceRuntime.SceneUnloaded(scene);
+    }
 
     private void OnDestroy()
     {
@@ -61,6 +74,7 @@ public sealed class Plugin : BaseUnityPlugin
             _configService.Changed -= PerformanceRuntime.OnOptionsChanged;
 
         _harmony?.UnpatchSelf();
+        GameplayMeasurementRuntime.Shutdown();
         PerformanceRuntime.Shutdown();
         try
         {
@@ -80,13 +94,16 @@ internal static class PerformanceRuntime
 
     public static PerformanceOptions Options { get; private set; } = new PerformanceOptions();
     public static ManualLogSource Logger => _logger ?? throw new InvalidOperationException("Runtime is not initialized.");
-    public static bool Active => Options.Enabled;
+    public static bool VanillaBenchmarkMode { get; private set; }
+    public static bool Active => Options.Enabled && !VanillaBenchmarkMode;
 
     public static void Initialize(ManualLogSource logger, PerformanceOptions options)
     {
         _logger = logger;
         Options = options;
         Options.Normalize();
+        VanillaBenchmarkMode = options.VanillaBenchmarkMode;
+        if (VanillaBenchmarkMode) return;
         SelectedLevelRuntime.OnOptionsChanged();
         ThumbnailRuntime.OnOptionsChanged();
         ParticlePoolRuntime.OnOptionsChanged();
@@ -117,6 +134,7 @@ internal static class PerformanceRuntime
     public static void OnOptionsChanged()
     {
         Options.Normalize();
+        if (VanillaBenchmarkMode) return;
         SelectedLevelRuntime.OnOptionsChanged();
         ThumbnailRuntime.OnOptionsChanged();
         ParticlePoolRuntime.OnOptionsChanged();
@@ -153,6 +171,7 @@ internal static class PerformanceRuntime
 
     public static void Shutdown()
     {
+        if (VanillaBenchmarkMode) { _logger = null; return; }
         MeshLodPatches.Invalidate();
         SelectedLevelRuntime.Shutdown();
         ThumbnailRuntime.Shutdown();

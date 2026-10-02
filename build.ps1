@@ -22,6 +22,7 @@ if (-not (Test-Path $dotnet)) {
 }
 
 Invoke-ModDotNet $dotnet @('test', $solution, '--configuration', 'Release')
+& (Join-Path $root 'tests\Test-GameplayMeasurements.ps1')
 if ($LoadingSourceAssets) {
     & (Join-Path $root 'build-loading-ui.ps1') -SourceAssets $LoadingSourceAssets -UnityPath $UnityPath
 }
