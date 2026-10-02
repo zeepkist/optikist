@@ -26,6 +26,7 @@ public sealed class ReflectionPublication
         Pending = false;
         return true;
     }
+    public void Cancel() => Pending = false;
 }
 
 public sealed class ReflectionLatencyBudget

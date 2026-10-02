@@ -474,6 +474,11 @@ internal static class ReflectionRuntime
             CompletedCaptures++;
             ReflectionRacerProxyRuntime.SuspendCapture();
         }
+        if (state.Pipeline != null && state.Pipeline.Aborted)
+        {
+            state.Pipeline = null; state.Force = true; ReflectionRacerProxyRuntime.SuspendCapture();
+            return;
+        }
         if (state.Pipeline != null && state.Pipeline.Pending)
         {
             if (ReflectionCapturePolicy.NeedsCaptureGeometry(true, state.CaptureStartedFrame, Time.frameCount, false))

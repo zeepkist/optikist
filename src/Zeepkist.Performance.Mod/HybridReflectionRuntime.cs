@@ -40,6 +40,16 @@ internal static class HybridReflectionRuntime
         public bool Applied;
         public Camera Camera = null!;
         public DepthTextureMode AddedFlags;
+        public Camera? CapabilityCamera;
+        public PostProcessResources? CapabilityResources;
+        public Shader? CapabilityShader;
+        public ComputeShader? CapabilityCompute;
+        public Texture? CapabilityNoise;
+        public RenderingPath CapabilityPath;
+        public bool CapabilityStereo;
+        public GraphicsDeviceType CapabilityDevice;
+        public double CapabilityCheckedAt = double.NegativeInfinity;
+        public string CapabilityFailure = string.Empty;
         public void Restore()
         {
             if (!Applied || Settings == null) return;
@@ -100,10 +110,10 @@ internal static class HybridReflectionRuntime
         {
             var resources = Resources(__instance);
             CameraPath = cam.actualRenderingPath;
-            string failure = Failure(cam, resources);
+            if (!Overrides.TryGetValue(__instance, out var state)) Overrides[__instance] = state = new OverrideState();
+            string failure = CachedFailure(state, cam, resources);
             if (failure.Length != 0) { SetStatus(failure + "; cubemap fallback"); return; }
             var settings = __instance.GetSettings<ScreenSpaceReflections>();
-            if (!Overrides.TryGetValue(__instance, out var state)) Overrides[__instance] = state = new OverrideState();
             state.Settings = settings; state.Enabled = settings.enabled.value;
             state.Preset = settings.preset.value; state.Distance = settings.maximumMarchDistance.value;
             state.Iterations = settings.maximumIterationCount.value; state.Thickness = settings.thickness.value;
@@ -125,7 +135,7 @@ internal static class HybridReflectionRuntime
         }
     }
 
-    private static string Failure(Camera camera, PostProcessResources resources)
+    private static string Failure(Camera camera, PostProcessResources? resources)
     {
         if (camera.stereoEnabled) return "stereo unsupported";
         if (CameraPath != RenderingPath.DeferredShading) return "deferred rendering required";
@@ -139,6 +149,25 @@ internal static class HybridReflectionRuntime
         if (compute == null || !compute.HasKernel("KMain") || !compute.IsSupported(compute.FindKernel("KMain"))) return "SSR downsample unavailable";
         if (resources.blueNoise256 == null || resources.blueNoise256.Length == 0 || resources.blueNoise256[0] == null) return "SSR noise texture absent";
         return string.Empty;
+    }
+
+    private static string CachedFailure(OverrideState state, Camera camera, PostProcessResources? resources)
+    {
+        Shader? shader = resources == null ? null : resources.shaders.screenSpaceReflections;
+        ComputeShader? compute = resources == null ? null : resources.computeShaders.gaussianDownsample;
+        Texture? noise = resources == null || resources.blueNoise256 == null || resources.blueNoise256.Length == 0 ? null : resources.blueNoise256[0];
+        double now = Time.realtimeSinceStartup; var device = SystemInfo.graphicsDeviceType;
+        if (!ReferenceEquals(state.CapabilityCamera, camera) || !ReferenceEquals(state.CapabilityResources, resources) ||
+            !ReferenceEquals(state.CapabilityShader, shader) || !ReferenceEquals(state.CapabilityCompute, compute) ||
+            !ReferenceEquals(state.CapabilityNoise, noise) || state.CapabilityPath != CameraPath || state.CapabilityStereo != camera.stereoEnabled ||
+            state.CapabilityDevice != device || now < state.CapabilityCheckedAt || now - state.CapabilityCheckedAt >= 1)
+        {
+            state.CapabilityCamera = camera; state.CapabilityResources = resources; state.CapabilityShader = shader;
+            state.CapabilityCompute = compute; state.CapabilityNoise = noise; state.CapabilityPath = CameraPath;
+            state.CapabilityStereo = camera.stereoEnabled; state.CapabilityDevice = device; state.CapabilityCheckedAt = now;
+            state.CapabilityFailure = Failure(camera, resources);
+        }
+        return state.CapabilityFailure;
     }
 
     public static void Reset()

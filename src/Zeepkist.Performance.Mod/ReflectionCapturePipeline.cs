@@ -15,24 +15,28 @@ internal sealed class ReflectionCapturePipeline
     private readonly bool _originalBoxProjection;
     private Vector3 _originalSize;
     private readonly Vector3 _originalCenter;
+    private readonly Vector3 _originalPosition;
     private readonly RenderTexture[] _textures = new RenderTexture[2];
     private readonly ReflectionPublication _publication = new ReflectionPublication();
     private int _renderId = -1;
     private bool _retired;
     public bool Pending => _publication.Pending;
     public double LastLatencyMs => _publication.LatencyMs;
+    public bool Aborted { get; private set; }
 
     public ReflectionCapturePipeline(ReflectionProbe display)
     {
         _display = display; _originalMode = display.mode; _originalCustomTexture = display.customBakedTexture;
         _originalBoxProjection = display.boxProjection; _originalSize = display.size; _originalCenter = display.center;
+        _originalPosition = display.transform.position;
         var owner = new GameObject("Optikist Reflection Capture") { hideFlags = HideFlags.HideAndDontSave };
-        _capture = owner.AddComponent<ReflectionProbe>();
-        _capture.mode = ReflectionProbeMode.Realtime;
-        _capture.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
-        _capture.size = Vector3.zero; // Capture worker contributes no reflection volume.
+        _capture = null!;
         try
         {
+            _capture = owner.AddComponent<ReflectionProbe>();
+            _capture.mode = ReflectionProbeMode.Realtime;
+            _capture.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            _capture.size = Vector3.zero; // Capture worker contributes no reflection volume.
             RenderTextureFormat format = display.hdr ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
             if (!SystemInfo.SupportsRenderTextureFormat(format)) throw new NotSupportedException("Reflection render texture format unavailable.");
             for (int index = 0; index < _textures.Length; index++)
@@ -46,7 +50,7 @@ internal sealed class ReflectionCapturePipeline
                 if (!_textures[index].Create()) throw new InvalidOperationException("Reflection buffer creation failed.");
             }
         }
-        catch { Destroy(); throw; }
+        catch { if (_capture == null) UnityEngine.Object.Destroy(owner); Destroy(); throw; }
     }
 
     public bool Matches(ReflectionProbe display) => _textures[0].width == display.resolution &&
@@ -58,7 +62,12 @@ internal sealed class ReflectionCapturePipeline
     public bool Poll(double now)
     {
         if (!Pending) return false;
-        if (!_publication.Complete(_capture == null || _capture.IsFinishedRendering(_renderId), now)) return false;
+        if (_capture == null)
+        {
+            _publication.Cancel(); Aborted = true;
+            Retire(); return false;
+        }
+        if (!_publication.Complete(_capture.IsFinishedRendering(_renderId), now)) return false;
         if (!_retired && _display != null)
         {
             _display.customBakedTexture = _textures[_publication.Front];
@@ -105,6 +114,7 @@ internal sealed class ReflectionCapturePipeline
             _display.mode = _originalMode;
             _display.customBakedTexture = _originalCustomTexture;
             _display.size = _originalSize; _display.center = _originalCenter; _display.boxProjection = _originalBoxProjection;
+            _display.transform.position = _originalPosition;
         }
         if (Pending) Retired.Add(this); else Destroy();
     }

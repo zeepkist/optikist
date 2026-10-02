@@ -21,6 +21,7 @@ internal static class ReflectionRacerProxyRuntime
     private const string ProxyName = "ZeepCentraal Reflection Racer Proxy";
     private static readonly List<ProxyEntry> Proxies = new List<ProxyEntry>(64);
     private static readonly bool[] OccupiedLayers = new bool[32];
+    private static readonly ReflectionLayerRetry LayerRetry = new ReflectionLayerRetry();
 
     private static UnityEngine.Object? _subjectIdentity;
     private static Transform? _primaryRoot;
@@ -103,10 +104,11 @@ internal static class ReflectionRacerProxyRuntime
     public static void ResetForScene()
     {
         Clear();
+        LayerRetry.Reset();
         _warnedNoLayer = false;
     }
 
-    public static void ResetWarning() => _warnedNoLayer = false;
+    public static void ResetWarning() { _warnedNoLayer = false; LayerRetry.Reset(); }
 
     public static void SuspendCapture()
     {
@@ -138,6 +140,10 @@ internal static class ReflectionRacerProxyRuntime
 
         DestroyProxies();
         RemoveCaptureMask();
+        var searchKey = new ReflectionLayerSearchKey(manager.GetInstanceID(), realtimeProbe.GetInstanceID(), activeCamera.GetInstanceID(),
+            manager.reflectionProbe == null ? 0 : manager.reflectionProbe.GetInstanceID(), activeCamera.cullingMask, staticMask, realtimeProbe.cullingMask);
+        double now = Time.realtimeSinceStartup;
+        if (!LayerRetry.ShouldSearch(searchKey, now)) return false;
         Array.Clear(OccupiedLayers, 0, OccupiedLayers.Length);
         for (int layer = ReflectionCapturePolicy.FirstProxyLayer;
              layer <= ReflectionCapturePolicy.LastProxyLayer;
@@ -164,6 +170,7 @@ internal static class ReflectionRacerProxyRuntime
             OccupiedLayers);
         if (proxyLayer < 0)
         {
+            LayerRetry.Failed(searchKey, now);
             if (!_warnedNoLayer)
             {
                 _warnedNoLayer = true;
@@ -174,6 +181,7 @@ internal static class ReflectionRacerProxyRuntime
         }
 
         _maskManager = manager;
+        LayerRetry.Reset(); _warnedNoLayer = false;
         _maskProbe = realtimeProbe;
         _proxyLayer = proxyLayer;
         _maskAdded = true;

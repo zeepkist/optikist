@@ -11,6 +11,20 @@ public sealed class ReflectionCapturePipelineTests
     private static ReflectionProbe Worker(ReflectionCapturePipeline pipeline) =>
         (ReflectionProbe)typeof(ReflectionCapturePipeline).GetField("_capture", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pipeline)!;
     [Fact]
+    public void MissingWorkerNeverPublishesUnfinishedTextureAndRestoresVanilla()
+    {
+        var original = new Texture(); var display = new ReflectionProbe { mode = ReflectionProbeMode.Realtime, customBakedTexture = original };
+        display.transform.position = new Vector3(7, 8, 9);
+        var pipeline = new ReflectionCapturePipeline(display); var worker = Worker(pipeline);
+        pipeline.Begin(new Vector3(20, 30, 40), ReflectionProbeTimeSlicingMode.AllFacesAtOnce, 0);
+        var unfinished = worker.Target!;
+        typeof(ReflectionCapturePipeline).GetField("_capture", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(pipeline, null);
+        Assert.False(pipeline.Poll(0.1)); Assert.True(pipeline.Aborted); Assert.False(pipeline.Pending);
+        Assert.Same(original, display.customBakedTexture); Assert.Equal(ReflectionProbeMode.Realtime, display.mode);
+        Assert.Equal(7, display.transform.position.x); Assert.True(unfinished.Destroyed);
+        pipeline.Retire(); Assert.Same(original, display.customBakedTexture);
+    }
+    [Fact]
     public void PublishesOnlyFinishedBufferAndRetiresPendingTexturesSafely()
     {
         var original = new Texture();

@@ -96,7 +96,14 @@ namespace UnityEngine
         public void SetBlendShapeWeight(int index, float value) => _weights[index] = value;
     }
     public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } public static Vector3 zero => default; public static Vector3 operator -(Vector3 left, Vector3 right) => new(left.x - right.x, left.y - right.y, left.z - right.z); }
-    public struct Vector4 { public float x, y, z, w; }
+    public struct Vector4
+    {
+        public float x, y, z, w;
+        public static bool operator ==(Vector4 left, Vector4 right) => left.x == right.x && left.y == right.y && left.z == right.z && left.w == right.w;
+        public static bool operator !=(Vector4 left, Vector4 right) => !(left == right);
+        public override bool Equals(object? value) => value is Vector4 other && this == other;
+        public override int GetHashCode() => HashCode.Combine(x, y, z, w);
+    }
     public enum HideFlags { HideAndDontSave = 61 }
     public enum FilterMode { Trilinear }
     public enum RenderTextureFormat { ARGBHalf, ARGB32 }

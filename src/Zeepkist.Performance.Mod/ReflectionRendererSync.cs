@@ -21,16 +21,16 @@ internal sealed class ReflectionRendererSync
         if (proxy.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
             proxy.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         if (proxy.receiveShadows != source.receiveShadows) proxy.receiveShadows = source.receiveShadows;
-        proxy.lightProbeUsage = source.lightProbeUsage;
-        proxy.reflectionProbeUsage = source.reflectionProbeUsage;
-        proxy.probeAnchor = source.probeAnchor;
-        proxy.lightProbeProxyVolumeOverride = source.lightProbeProxyVolumeOverride;
-        proxy.lightmapIndex = source.lightmapIndex;
-        proxy.lightmapScaleOffset = source.lightmapScaleOffset;
-        proxy.realtimeLightmapIndex = source.realtimeLightmapIndex;
-        proxy.realtimeLightmapScaleOffset = source.realtimeLightmapScaleOffset;
-        proxy.sortingLayerID = source.sortingLayerID;
-        proxy.sortingOrder = source.sortingOrder;
+        if (proxy.lightProbeUsage != source.lightProbeUsage) proxy.lightProbeUsage = source.lightProbeUsage;
+        if (proxy.reflectionProbeUsage != source.reflectionProbeUsage) proxy.reflectionProbeUsage = source.reflectionProbeUsage;
+        if (proxy.probeAnchor != source.probeAnchor) proxy.probeAnchor = source.probeAnchor;
+        if (proxy.lightProbeProxyVolumeOverride != source.lightProbeProxyVolumeOverride) proxy.lightProbeProxyVolumeOverride = source.lightProbeProxyVolumeOverride;
+        if (proxy.lightmapIndex != source.lightmapIndex) proxy.lightmapIndex = source.lightmapIndex;
+        if (proxy.lightmapScaleOffset != source.lightmapScaleOffset) proxy.lightmapScaleOffset = source.lightmapScaleOffset;
+        if (proxy.realtimeLightmapIndex != source.realtimeLightmapIndex) proxy.realtimeLightmapIndex = source.realtimeLightmapIndex;
+        if (proxy.realtimeLightmapScaleOffset != source.realtimeLightmapScaleOffset) proxy.realtimeLightmapScaleOffset = source.realtimeLightmapScaleOffset;
+        if (proxy.sortingLayerID != source.sortingLayerID) proxy.sortingLayerID = source.sortingLayerID;
+        if (proxy.sortingOrder != source.sortingOrder) proxy.sortingOrder = source.sortingOrder;
         source.GetSharedMaterials(_materials);
         bool changed = !_materialsCaptured || _materials.Count != _published.Length;
         if (!changed)
@@ -55,7 +55,7 @@ internal sealed class ReflectionRendererSync
 
         if (source is SkinnedMeshRenderer sourceSkinned && proxy is SkinnedMeshRenderer proxySkinned)
         {
-            proxySkinned.updateWhenOffscreen = false;
+            if (proxySkinned.updateWhenOffscreen) proxySkinned.updateWhenOffscreen = false;
             if (_layoutDirty || proxySkinned.sharedMesh != sourceSkinned.sharedMesh ||
                 proxySkinned.rootBone != sourceSkinned.rootBone)
             {
