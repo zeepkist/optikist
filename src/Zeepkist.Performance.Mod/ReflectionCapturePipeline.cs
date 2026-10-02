@@ -12,6 +12,8 @@ internal sealed class ReflectionCapturePipeline
     private readonly ReflectionProbe _capture;
     private readonly ReflectionProbeMode _originalMode;
     private readonly Texture _originalCustomTexture;
+    private readonly bool _originalBoxProjection;
+    private readonly Vector3 _originalSize, _originalCenter;
     private readonly RenderTexture[] _textures = new RenderTexture[2];
     private readonly ReflectionPublication _publication = new ReflectionPublication();
     private int _renderId = -1;
@@ -22,6 +24,7 @@ internal sealed class ReflectionCapturePipeline
     public ReflectionCapturePipeline(ReflectionProbe display)
     {
         _display = display; _originalMode = display.mode; _originalCustomTexture = display.customBakedTexture;
+        _originalBoxProjection = display.boxProjection; _originalSize = display.size; _originalCenter = display.center;
         var owner = new GameObject("Optikist Reflection Capture") { hideFlags = HideFlags.HideAndDontSave };
         _capture = owner.AddComponent<ReflectionProbe>();
         _capture.mode = ReflectionProbeMode.Realtime;
@@ -56,6 +59,16 @@ internal sealed class ReflectionCapturePipeline
         {
             _display.customBakedTexture = _textures[_publication.Front];
             _display.transform.position = new Vector3(_publication.X, _publication.Y, _publication.Z);
+            if (ReflectionVolumeApi.TryGet(_display.transform.position, out Bounds room))
+            {
+                _display.size = room.size; _display.center = room.center - _display.transform.position;
+                _display.boxProjection = true;
+            }
+            else
+            {
+                _display.size = _originalSize; _display.center = _originalCenter;
+                _display.boxProjection = _originalBoxProjection;
+            }
             _display.mode = ReflectionProbeMode.Custom;
         }
         return true;
@@ -87,6 +100,7 @@ internal sealed class ReflectionCapturePipeline
         {
             _display.mode = _originalMode;
             _display.customBakedTexture = _originalCustomTexture;
+            _display.size = _originalSize; _display.center = _originalCenter; _display.boxProjection = _originalBoxProjection;
         }
         if (Pending) Retired.Add(this); else Destroy();
     }

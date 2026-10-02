@@ -1,6 +1,7 @@
 param(
     [string]$ZeepkistPath,
     [string]$LoadingSourceAssets,
+    [switch]$BuildReflectionAssets,
     [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe'
 )
 
@@ -24,6 +25,9 @@ Invoke-ModDotNet $dotnet @('test', $solution, '--configuration', 'Release')
 if ($LoadingSourceAssets) {
     & (Join-Path $root 'build-loading-ui.ps1') -SourceAssets $LoadingSourceAssets -UnityPath $UnityPath
 }
+if ($BuildReflectionAssets) {
+    & (Join-Path $root 'build-reflections.ps1') -UnityPath $UnityPath
+}
 
 Invoke-ModDotNet $dotnet @('build', $plugin, '--configuration', 'Release', '--no-restore')
 
@@ -41,6 +45,15 @@ if (Test-Path $loadingBundle) {
     $installFiles += $loadingBundle
 } else {
     Write-Warning 'Loading UI bundle absent. Consolidated loading will use vanilla fallback. Build with -LoadingSourceAssets to enable it.'
+}
+$reflectionBundle = Join-Path $root 'experiments\ReflectionAssets\Build\ZeepCentraal.Optikist.reflections'
+if (Test-Path -LiteralPath $reflectionBundle) {
+    $reflectionLog = Join-Path $root 'experiments\ReflectionAssets\Build\unity-reflections-build.log'
+    if (!(Select-String -LiteralPath $reflectionLog -SimpleMatch 'Reflection AssetBundle validated:')) {
+        throw 'Reflection bundle exists but has not passed validation.'
+    }
+    Copy-Item -LiteralPath $reflectionBundle -Destination $artifactOutput -Force
+    $installFiles += $reflectionBundle
 }
 Write-Host "Built performance mod artifacts in $artifactOutput"
 

@@ -25,6 +25,25 @@ copy source light probes, lightmaps, shadow reception and sorting. They disable 
 and suspend after the face-rendering window (request frame plus the next frame), remaining disabled
 during mip filtering and idle periods. Shadow-only source renderers never become visible geometry.
 
+Optional Screen Space Reflections uses the game's Medium SSR preset at 80 m march distance. It
+requires the active camera's deferred path, motion vectors, compute, texture copy, supported SSR
+shader and gaussian-downsample resource. Unsupported paths keep cubemaps. It never forces deferred
+rendering. The shipped SSR compositor retains cubemap lighting where screen data is missing.
+
+Optional Planar Mirrors requires `ZeepCentraal.Optikist.reflections` beside the plugin. Build with
+`./build-reflections.ps1` or `./build.ps1 -BuildReflectionAssets`. Add `PlanarReflectionSurface` to
+selected opaque, flat `MeshRenderer` objects through a companion mod. Set `LocalNormal`,
+`MaterialIndex`, `Strength` and `MaxDistance`. Maximum 16 registered surfaces, one nearest visible
+mirror capture per frame, 512 x 512 buffer, and 30 captures/s for an unchanged selected mirror.
+Mirrored view uses oblique clipping; the source mirror hides only during capture. An overlay changes
+only the selected submesh. Other surfaces retain cubemap/SSR output. Stereo uses cubemap fallback.
+Planar mirrors add a scene render and require live GPU/visual validation before enabling by default.
+
+Companion mods can call `ReflectionVolumeApi.Register(worldBounds)` on Unity's main thread for up to
+16 finite axis-aligned reflection rooms. Dispose registration when removed. Smallest containing
+room supplies box-projection bounds at publication. Scene unload clears registrations. Outdoor
+captures retain original probe projection; Optikist never invents room bounds from camera distance.
+
 ## Requirements
 
 - Zeepkist V18

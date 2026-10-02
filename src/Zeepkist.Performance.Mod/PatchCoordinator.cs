@@ -64,6 +64,11 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(SetupGame), "OnDestroy", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.CancelPrefix))));
         PatchFastGameLoadModule(harmony, logger);
 
+        Patch(harmony, logger, "hybrid screen-space reflections", typeof(UnityEngine.Rendering.PostProcessing.PostProcessLayer), "UpdateVolumeSystem",
+            new[] { typeof(Camera), typeof(UnityEngine.Rendering.CommandBuffer) },
+            prefix: Method(typeof(HybridReflectionRuntime), nameof(HybridReflectionRuntime.VolumePrefix)),
+            postfix: Method(typeof(HybridReflectionRuntime), nameof(HybridReflectionRuntime.VolumePostfix)));
+
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);
         Patch(harmony, logger, "legacy CSV parser", gameExtensions, "FastCSVSplit",
             new[] { typeof(string) }, prefix: Method(typeof(LoadingPatches), nameof(LoadingPatches.FastCsvPrefix)));

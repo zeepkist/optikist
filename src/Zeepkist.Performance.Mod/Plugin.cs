@@ -94,6 +94,7 @@ internal static class PerformanceRuntime
         MaterialLifetimePatches.OnOptionsChanged();
         LoadingRuntime.Initialize();
         ReflectionRuntime.Initialize();
+        PlanarReflectionRuntime.Initialize();
     }
 
     public static void Tick()
@@ -129,6 +130,7 @@ internal static class PerformanceRuntime
         CustomLightBudgetRuntime.OnOptionsChanged();
         LightingRuntime.OnOptionsChanged();
         ReflectionRuntime.OnOptionsChanged();
+        HybridReflectionRuntime.Reset();
     }
 
     public static void SceneUnloaded(Scene scene)
@@ -141,6 +143,8 @@ internal static class PerformanceRuntime
         FastGameLoadRuntime.SceneUnloaded(scene);
         StaticMeshCombineRuntime.SceneUnloaded(scene);
         ReflectionRuntime.SceneUnloaded();
+        HybridReflectionRuntime.Reset();
+        ReflectionVolumeApi.Clear();
         CustomLightBudgetRuntime.SceneUnloaded();
         MaterialLifetimePatches.OnOptionsChanged();
         GhostRuntime.PruneDestroyed();
@@ -163,6 +167,9 @@ internal static class PerformanceRuntime
         GhostRuntime.Shutdown();
         LightingRuntime.Shutdown();
         ReflectionRuntime.Shutdown();
+        HybridReflectionRuntime.Reset();
+        PlanarReflectionRuntime.Shutdown();
+        ReflectionVolumeApi.Clear();
         ReflectionSuppressionApi.Shutdown();
         _logger = null;
     }

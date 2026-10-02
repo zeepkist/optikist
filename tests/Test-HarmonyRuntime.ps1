@@ -33,7 +33,7 @@ try {
     $game = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Zeepkist.dll'))
     $mod = [Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $ModPath))
     # Generate typed accessors against real private fields. No Unity methods or game session execute.
-    foreach ($name in @('GhostRuntime', 'LightingRuntime', 'ParticlePoolRuntime', 'ReflectionRuntime')) {
+    foreach ($name in @('GhostRuntime', 'LightingRuntime', 'ParticlePoolRuntime', 'ReflectionRuntime', 'HybridReflectionRuntime')) {
         $type = $mod.GetType('ZeepCentraal.Optikist.' + $name, $true)
         [Runtime.CompilerServices.RuntimeHelpers]::RunClassConstructor($type.TypeHandle)
     }
@@ -50,6 +50,6 @@ try {
     $rewritten = @($transpiler.Invoke($null, (, $code)))
     if ($rewritten.Count -ne $code.Count - 18 -or $rewritten[0].opcode -ne [Reflection.Emit.OpCodes]::Ldarg_2 -or
         $rewritten[1].operand.Name -ne 'Assemble') { throw 'Packet transpiler replacement failed.' }
-    Write-Host "Harmony checks passed: four typed accessor initializers; actual V18 packet loop rewritten ($($code.Count) to $($rewritten.Count) instructions)."
+    Write-Host "Harmony checks passed: five typed accessor initializers; actual V18 packet loop rewritten ($($code.Count) to $($rewritten.Count) instructions)."
 }
 finally { [AppDomain]::CurrentDomain.remove_AssemblyResolve($resolver) }
