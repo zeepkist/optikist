@@ -20,6 +20,18 @@ public sealed class V18FactAttribute : FactAttribute
 // Read metadata and IL only: never load or execute the Unity/game assemblies.
 public sealed class V18AssemblyTests
 {
+    [V18Fact]
+    public void NumericalSchedulingDoesNotCompleteNewHandleUntilConsumerRequestsResults()
+    {
+        using var mod = Mod();
+        var jobs = Type(mod, "ZeepCentraal.Optikist.NumericalJobs");
+        var schedule = Assert.Single(jobs.Methods, method => method.Name == "Schedule");
+        Assert.DoesNotContain(schedule.Body.Instructions, instruction => instruction.Operand is MethodReference target &&
+            target.DeclaringType.FullName == "Unity.Jobs.JobHandle" && target.Name == "Complete");
+        Assert.Equal(1, Calls(schedule, "Unity.Jobs.JobHandle", "ScheduleBatchedJobs"));
+        var complete = Assert.Single(jobs.Methods, method => method.Name == "CompleteResults");
+        Assert.True(Calls(complete, "ZeepCentraal.Optikist.NumericalJobs", "get_IsCurrent") > 0);
+    }
     private static ModuleDefinition Game() => ModuleDefinition.ReadModule(Path.Combine(
         Environment.GetEnvironmentVariable("ZEEPKIST_V18_ASSEMBLIES")!, "Zeepkist.dll"));
 

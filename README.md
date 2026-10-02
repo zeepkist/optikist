@@ -44,6 +44,23 @@ Companion mods can call `ReflectionVolumeApi.Register(worldBounds)` on Unity's m
 room supplies box-projection bounds at publication. Scene unload clears registrations. Outdoor
 captures retain original probe projection; Optikist never invents room bounds from camera distance.
 
+Custom-light selection queries a balanced bounds tree for lights whose owner and light both carry
+Unity's static flag. Non-static lights retain live evaluation every selection. Point/spot influence
+volumes stay conservative, including light sources outside the view whose range enters it.
+Property and LOD notifications refit static bounds and enforce changed lights. Selection changes
+update previous/new winners; at most 64 round-robin lights receive fallback validation per frame.
+External mods must call `CustomLightBudgetApi.Invalidate(lightLOD)` after changing static lights.
+Unannounced static mutations recover during bounded validation, potentially after `ceil(N/64)` frames.
+
+Numerical jobs expose separate schedule/completion phases. Light maintenance and eight native LOD
+updates overlap worker calculation. Completion, input validation and application stay in the same
+frame; invalid snapshots use native evaluation. Existing 128-entry numerical and 32-wheel thresholds
+remain unchanged until Unity crossover measurements exist. Preparation and completion-wait timing
+are exposed to the gameplay recorder; managed benchmark results do not select Unity thresholds.
+For 2,000 static bounds, the local .NET 8 benchmark measures 0.0744 ms full scan versus 0.0026 ms tree
+query, both allocation-free after warmup. This excludes Unity reads, dynamic lights, tree rebuilds,
+native rendering and frame time; it is not an FPS estimate.
+
 ## Requirements
 
 - Zeepkist V18

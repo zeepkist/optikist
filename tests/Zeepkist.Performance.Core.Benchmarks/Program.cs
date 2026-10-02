@@ -38,6 +38,19 @@ Measure("Light selector / unique runtime", 1000, () => {
     CustomLightBudgetSelector.SelectUnique(work,48,12,12,direct,volumetric,shadow,workspace);
 });
 int[] indices = Enumerable.Range(0,4096).ToArray();
+var spatialEntries = Enumerable.Range(0, 2000).Select(i => new LightSpatialEntry(i,
+    new NumericBounds { Center = new NumericVector(i * 5, 0, 0), Extents = new NumericVector(10, 10, 10) })).ToArray();
+var spatial = new LightSpatialIndex(); spatial.Rebuild(spatialEntries);
+var spatialResults = new HashSet<int>();
+var frustum = new NumericViewer {
+    P0 = new NumericPlane { Normal = new NumericVector(1, 0, 0), Distance = 100 },
+    P1 = new NumericPlane { Normal = new NumericVector(-1, 0, 0), Distance = 100 },
+    P2 = new NumericPlane { Normal = new NumericVector(0, 1, 0), Distance = 100 },
+    P3 = new NumericPlane { Normal = new NumericVector(0, -1, 0), Distance = 100 },
+    P4 = new NumericPlane { Normal = new NumericVector(0, 0, 1), Distance = 100 },
+    P5 = new NumericPlane { Normal = new NumericVector(0, 0, -1), Distance = 100 } };
+Measure("Light visibility / full scan", 1000, () => { spatialResults.Clear(); foreach (var entry in spatialEntries) if (NumericalPolicy.Intersects(entry.Bounds, frustum, out _)) spatialResults.Add(entry.Id); });
+Measure("Light visibility / static bounds tree", 1000, () => { spatialResults.Clear(); spatial.Query(frustum, spatialResults); });
 var freeList = new List<int>(4096); var fifo=new IndexedFifo<int>(); int queueChecksum=0;
 Measure("Particle free queue / front removal", 1000, () => { freeList.Clear(); freeList.AddRange(indices); int total=0; while(freeList.Count!=0) { total+=freeList[0]; freeList.RemoveAt(0); } queueChecksum=total; });
 Measure("Particle free queue / FIFO", 1000, () => { freeList.Clear(); freeList.AddRange(indices); fifo.Capture(freeList); int total=0; while(fifo.Count!=0) { total+=fifo.Peek(0); fifo.RemoveAt(0); } queueChecksum=total; });

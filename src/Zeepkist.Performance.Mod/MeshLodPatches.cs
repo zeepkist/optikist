@@ -47,6 +47,7 @@ internal static class MeshLodPatches
     {
         if (!Enabled || Managers.GetOrCreateValue(__instance).Failed) return true;
         if (PlayerManager.Instance.currentMaster == null || !PlayerManager.Instance.currentMaster.everythingLoaded) return false;
+        NumericalJobs? scheduled = null;
         try
         {
             CollectViewers(__instance);
@@ -67,11 +68,14 @@ internal static class MeshLodPatches
                     jobs.Inputs.Add(item == null ? default : new NumericCandidate { Id = item.GetInstanceID(), Work = NumericWork.Lod,
                         Bounds = NumericalJobs.Bounds(item.boundingbox), Scale = __instance.GetLodSize(item.GetTransform()), Dynamic = item.dynamic });
                 }
-                if (!jobs.Run()) jobs = null;
+                scheduled = jobs;
+                if (!jobs.Schedule()) jobs = null;
             }
             for (int index = Math.Max(0, ___CurrentLOD); index < ___SceneLODs.Count; index++)
             {
                 CustomLOD lod = ___SceneLODs[index];
+                // First eight native LOD updates overlap worker calculation, within this same frame.
+                if (jobs != null && index - first == 8 && !jobs.CompleteResults()) jobs = null;
                 ___iterations++;
                 if (lod != null)
                 {
@@ -107,6 +111,7 @@ internal static class MeshLodPatches
             PerformanceRuntime.Logger.LogWarning($"Mesh LOD scheduler restored vanilla updates: {exception.GetBaseException().Message}");
             return true;
         }
+        finally { scheduled?.CompleteResults(); }
     }
 
     private static bool NearThreshold(float distance, NumericCandidate snapshot)

@@ -21,6 +21,8 @@ internal static class CustomLightBudgetRuntime
         public bool DirectSelected;
         public bool VolumetricSelected;
         public bool ShadowSelected;
+        public bool IndexedStatic;
+        public NumericBounds CachedBounds;
     }
 
     private readonly struct BaseState
@@ -37,6 +39,16 @@ internal static class CustomLightBudgetRuntime
 
     private static readonly List<CustomLightState> Lights = new List<CustomLightState>();
     private static readonly Dictionary<int, CustomLightState> LightsById = new Dictionary<int, CustomLightState>();
+    private static readonly Dictionary<LightLOD, CustomLightState> LightsByLod = new Dictionary<LightLOD, CustomLightState>();
+    private static readonly List<CustomLightState> DynamicLights = new List<CustomLightState>();
+    private static readonly List<CustomLightState> SelectionLights = new List<CustomLightState>();
+    private static readonly List<LightSpatialEntry> SpatialEntries = new List<LightSpatialEntry>();
+    private static readonly LightSpatialIndex SpatialIndex = new LightSpatialIndex();
+    private static readonly HashSet<int> VisibleIds = new HashSet<int>();
+    private static readonly HashSet<int> EnforceIds = new HashSet<int>();
+    private static readonly HashSet<int> SelectionTouched = new HashSet<int>();
+    private static bool _structureDirty = true;
+    private static int _auditCursor, _lastAuditFrame = -1;
     private static readonly List<CustomLightBudgetCandidate> Candidates = new List<CustomLightBudgetCandidate>();
     private static readonly CustomLightBudgetWorkspace SelectorWorkspace = new CustomLightBudgetWorkspace();
     private static readonly HashSet<int> DirectSelection = new HashSet<int>();
@@ -78,6 +90,7 @@ internal static class CustomLightBudgetRuntime
                 return;
             Lights.Remove(existing);
             LightsById.Remove(id);
+            LightsByLod.Remove(existing.Lod);
         }
 
         var state = new CustomLightState
@@ -90,6 +103,8 @@ internal static class CustomLightBudgetRuntime
         };
         Lights.Add(state);
         LightsById.Add(id, state);
+        LightsByLod[lod] = state;
+        EnforceIds.Add(id); _structureDirty = true;
         LightingRuntime.SetCustomBudgetState(lod, false, true, true, true);
         _dirty = true;
     }
@@ -101,7 +116,6 @@ internal static class CustomLightBudgetRuntime
 
         try
         {
-            PruneDestroyed();
             bool shouldApply = ShouldApplyBudget();
             if (!shouldApply)
             {
@@ -113,7 +127,8 @@ internal static class CustomLightBudgetRuntime
             _budgetActive = true;
             if (_dirty || Time.frameCount - _lastEvaluationFrame >= EvaluationIntervalFrames)
                 RebuildSelection();
-            EnforceAll(true);
+            AuditLights();
+            EnforceChanged();
         }
         catch (Exception exception)
         {
@@ -135,6 +150,7 @@ internal static class CustomLightBudgetRuntime
     public static void OnOptionsChanged()
     {
         _dirty = true;
+        foreach (var state in Lights) EnforceIds.Add(state.Id);
         if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableCustomLightBudget)
             RestoreAll();
     }
@@ -156,6 +172,9 @@ internal static class CustomLightBudgetRuntime
         RestoreAll();
         Lights.Clear();
         LightsById.Clear();
+        LightsByLod.Clear(); DynamicLights.Clear(); SelectionLights.Clear(); SpatialEntries.Clear();
+        SpatialIndex.Rebuild(SpatialEntries); EnforceIds.Clear(); VisibleIds.Clear();
+        _structureDirty = true; _auditCursor = 0;
         Candidates.Clear();
         DirectSelection.Clear();
         VolumetricSelection.Clear();
@@ -230,20 +249,31 @@ internal static class CustomLightBudgetRuntime
 
     private static void RebuildSelection()
     {
+        _dirty = false;
         for (int cameraIndex = 0; cameraIndex < _cameraCount; cameraIndex++)
             GeometryUtility.CalculateFrustumPlanes(Cameras[cameraIndex]!, FrustumPlanes[cameraIndex]);
+
+        if (_structureDirty) RebuildSpatialIndex();
+        VisibleIds.Clear(); SelectionLights.Clear();
+        for (int cameraIndex = 0; cameraIndex < _cameraCount; cameraIndex++)
+            SpatialIndex.Query(NumericalJobs.Viewer(Cameras[cameraIndex]!.transform.position,
+                Cameras[cameraIndex]!.cullingMask, FrustumPlanes[cameraIndex]), VisibleIds);
+        foreach (int id in VisibleIds)
+            if (LightsById.TryGetValue(id, out var visible)) SelectionLights.Add(visible);
+        SelectionLights.AddRange(DynamicLights);
 
         Candidates.Clear();
         InfluenceWork.Clear();
         InfluenceJobs.Begin();
-        bool prepareJobs = NumericalJobs.Enabled && Lights.Count >= JobBatchPolicy.NumericalThreshold;
+        bool prepareJobs = NumericalJobs.Enabled && SelectionLights.Count >= JobBatchPolicy.NumericalThreshold;
         if (prepareJobs)
             for (int cameraIndex = 0; cameraIndex < _cameraCount; cameraIndex++)
                 InfluenceJobs.Views.Add(NumericalJobs.Viewer(Cameras[cameraIndex]!.transform.position, Cameras[cameraIndex]!.cullingMask, FrustumPlanes[cameraIndex]));
         BaseGameSettingsScriptableObject settings = PlayerManager.Instance.instellingen.Settings;
-        for (int index = 0; index < Lights.Count; index++)
+        for (int index = 0; index < SelectionLights.Count; index++)
         {
-            CustomLightState state = Lights[index];
+            CustomLightState state = SelectionLights[index];
+            if (!Alive(state)) continue;
             BaseState baseState = EvaluateBudgetBaseState(state, settings, true, true, true);
             if (!state.Light.gameObject.activeInHierarchy ||
                 !baseState.Effective.UnityEnabled || state.Light.intensity <= 0f ||
@@ -274,7 +304,10 @@ internal static class CustomLightBudgetRuntime
 
         if (prepareJobs)
         {
-            bool ready = InfluenceJobs.Run();
+            bool ready = InfluenceJobs.Schedule();
+            // Independent maintenance and previous budget enforcement overlap native calculation.
+            AuditLights(); EnforceChanged();
+            ready = ready && InfluenceJobs.CompleteResults();
             for (int index = 0; index < InfluenceWork.Count; index++)
             {
                 LightWork item = InfluenceWork[index];
@@ -297,6 +330,8 @@ internal static class CustomLightBudgetRuntime
         }
 
         PerformanceOptions options = PerformanceRuntime.Options;
+        SelectionTouched.Clear();
+        SelectionTouched.UnionWith(DirectSelection); SelectionTouched.UnionWith(VolumetricSelection); SelectionTouched.UnionWith(ShadowSelection);
         CustomLightBudgetSelector.SelectUnique(
             Candidates,
             options.MaxCustomDirectLights,
@@ -306,12 +341,13 @@ internal static class CustomLightBudgetRuntime
             VolumetricSelection,
             ShadowSelection, SelectorWorkspace, options.EnableLightSelectionOptimization);
 
-        for (int index = 0; index < Lights.Count; index++)
+        SelectionTouched.UnionWith(DirectSelection); SelectionTouched.UnionWith(VolumetricSelection); SelectionTouched.UnionWith(ShadowSelection);
+        foreach (int id in SelectionTouched)
         {
-            CustomLightState state = Lights[index];
-            state.DirectSelected = DirectSelection.Contains(state.Id);
-            state.VolumetricSelected = VolumetricSelection.Contains(state.Id);
-            state.ShadowSelected = ShadowSelection.Contains(state.Id);
+            if (!LightsById.TryGetValue(id, out var state) || !Alive(state)) continue;
+            bool direct = DirectSelection.Contains(id), volume = VolumetricSelection.Contains(id), shadow = ShadowSelection.Contains(id);
+            if (state.DirectSelected != direct || state.VolumetricSelected != volume || state.ShadowSelected != shadow) EnforceIds.Add(id);
+            state.DirectSelected = direct; state.VolumetricSelected = volume; state.ShadowSelected = shadow;
             LightingRuntime.SetCustomBudgetState(
                 state.Lod,
                 true,
@@ -320,7 +356,6 @@ internal static class CustomLightBudgetRuntime
                 state.ShadowSelected);
         }
 
-        _dirty = false;
         _lastEvaluationFrame = Time.frameCount;
     }
 
@@ -502,6 +537,7 @@ internal static class CustomLightBudgetRuntime
 
     private static void RestoreAll()
     {
+        PruneDestroyed();
         _budgetActive = false;
         for (int index = 0; index < Lights.Count; index++)
         {
@@ -518,6 +554,7 @@ internal static class CustomLightBudgetRuntime
         ClearCameras();
         _dirty = true;
         _lastEvaluationFrame = int.MinValue;
+        EnforceIds.Clear();
     }
 
     private static void PruneDestroyed()
@@ -529,10 +566,78 @@ internal static class CustomLightBudgetRuntime
                 continue;
             Lights.RemoveAt(index);
             LightsById.Remove(state.Id);
+            LightsByLod.Remove(state.Lod!); _structureDirty = true;
             DirectSelection.Remove(state.Id);
             VolumetricSelection.Remove(state.Id);
             ShadowSelection.Remove(state.Id);
         }
+    }
+
+    public static void Notify(LightLOD lod, bool propertiesChanged = true)
+    {
+        if (lod == null || !LightsByLod.TryGetValue(lod, out var state)) return;
+        EnforceIds.Add(state.Id);
+        if (state.IndexedStatic && Alive(state)) RefreshBounds(state);
+        if (propertiesChanged) _dirty = true;
+    }
+
+    private static bool Alive(CustomLightState state) => state.CustomLight != null && state.Lod != null && state.Light != null;
+    private static bool IsStatic(CustomLightState state) => state.CustomLight.gameObject.isStatic && state.Light.gameObject.isStatic;
+    private static NumericBounds BoundsOf(CustomLightState state)
+    {
+        TryCalculateInfluence(state.Light, out var center, out float radius);
+        return NumericalJobs.Bounds(new Bounds(center, Vector3.one * (radius * 2)));
+    }
+    private static void RebuildSpatialIndex()
+    {
+        SpatialEntries.Clear(); DynamicLights.Clear();
+        foreach (var state in Lights)
+        {
+            if (!Alive(state)) continue;
+            state.IndexedStatic = IsStatic(state);
+            if (!state.IndexedStatic) { DynamicLights.Add(state); continue; }
+            state.CachedBounds = BoundsOf(state);
+            SpatialEntries.Add(new LightSpatialEntry(state.Id, state.CachedBounds));
+        }
+        SpatialIndex.Rebuild(SpatialEntries); _structureDirty = false;
+    }
+    private static void RefreshBounds(CustomLightState state)
+    {
+        var bounds = BoundsOf(state);
+        if (state.CachedBounds.Matches(bounds)) return;
+        state.CachedBounds = bounds; SpatialIndex.Update(state.Id, bounds); _dirty = true;
+    }
+    private static void AuditLights()
+    {
+        if (_lastAuditFrame == Time.frameCount) return;
+        _lastAuditFrame = Time.frameCount;
+        int count = Math.Min(64, Lights.Count);
+        for (int index = 0; index < count && Lights.Count != 0; index++)
+        {
+            if (_auditCursor >= Lights.Count) _auditCursor = 0;
+            var state = Lights[_auditCursor];
+            if (!Alive(state))
+            {
+                Lights.RemoveAt(_auditCursor); LightsById.Remove(state.Id); LightsByLod.Remove(state.Lod);
+                DirectSelection.Remove(state.Id); VolumetricSelection.Remove(state.Id); ShadowSelection.Remove(state.Id);
+                _structureDirty = true; _dirty = true; continue;
+            }
+            if (state.IndexedStatic != IsStatic(state)) { _structureDirty = true; _dirty = true; }
+            else if (state.IndexedStatic) RefreshBounds(state);
+            EnforceIds.Add(state.Id); _auditCursor++;
+        }
+    }
+    private static void EnforceChanged()
+    {
+        if (PlayerManager.Instance == null) return;
+        var settings = PlayerManager.Instance.instellingen.Settings;
+        foreach (int id in EnforceIds)
+        {
+            if (!LightsById.TryGetValue(id, out var state) || !Alive(state)) continue;
+            LightingRuntime.SetCustomBudgetState(state.Lod, true, state.DirectSelected, state.VolumetricSelected, state.ShadowSelected);
+            ApplyEffectiveState(state, EvaluateBudgetBaseState(state, settings, state.DirectSelected, state.VolumetricSelected, state.ShadowSelected));
+        }
+        EnforceIds.Clear();
     }
 
     private static void ClearCameras()

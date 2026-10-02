@@ -686,14 +686,20 @@ internal static class LightingPatches
 {
     public static void CustomLightAwakePostfix(BlockEdit_CustomLight __instance)
         => CustomLightBudgetRuntime.Register(__instance);
-    public static bool SetVolumetricsPrefix(LightLOD __instance) => LightingRuntime.SetLightLodState(__instance);
+    public static bool SetVolumetricsPrefix(LightLOD __instance)
+    { CustomLightBudgetRuntime.Notify(__instance); return LightingRuntime.SetLightLodState(__instance); }
+    public static void CustomLightChangedPostfix(BlockEdit_CustomLight __instance)
+        => CustomLightBudgetRuntime.Notify(__instance.lightLOD);
     public static bool LightUpdatePrefix(LightLOD __instance, out bool __state)
     {
         __state = LightingRuntime.BeforeLightLodUpdate(__instance);
         return __state;
     }
     public static void LightUpdatePostfix(LightLOD __instance, bool __state)
-        => LightingRuntime.AfterLightLodUpdate(__instance, __state);
+    {
+        LightingRuntime.AfterLightLodUpdate(__instance, __state);
+        if (__state) CustomLightBudgetRuntime.Notify(__instance, false);
+    }
     public static bool HxListenerUpdatePrefix(HXVolumetricListenToSettings __instance) => LightingRuntime.UpdateHxCamera(__instance);
     public static void HxListenerStartPostfix(HXVolumetricListenToSettings __instance)
         => _ = LightingRuntime.UpdateHxCamera(__instance);

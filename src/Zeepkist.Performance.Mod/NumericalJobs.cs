@@ -5,6 +5,7 @@ using Unity.Jobs;
 using UnityEngine;
 using HarmonyLib;
 using System.Linq;
+using System.Diagnostics;
 
 namespace ZeepCentraal.Optikist;
 
@@ -40,6 +41,10 @@ internal sealed class NumericalJobs
     public readonly List<NumericViewer> Views = new List<NumericViewer>();
     public readonly List<NumericResult> Results = new List<NumericResult>();
     private bool _registered;
+    private bool _ready;
+    internal static double LastPreparationMs { get; private set; }
+    internal static double LastWaitMs { get; private set; }
+    internal static int LastTimingFrame { get; private set; } = -1;
     public NumericalJobs() { }
     public static void Configure(bool validated) => _validated = validated;
     public static void ValidateContracts()
@@ -60,9 +65,13 @@ internal sealed class NumericalJobs
             !PatchContractRuntime.ValidateFields(typeof(CustomLOD)))
             throw new InvalidOperationException(PatchContractRuntime.LastError);
     }
-    public void Begin() { Inputs.Clear(); Views.Clear(); Results.Clear(); }
-    public bool Run()
+    public void Begin() { Complete(); _ready = false; Inputs.Clear(); Views.Clear(); Results.Clear(); }
+    public bool Run() => Schedule() && CompleteResults();
+    public bool Schedule()
     {
+        Complete(); _ready = false;
+        long start = Stopwatch.GetTimestamp();
+        LastTimingFrame = Time.frameCount; LastWaitMs = 0;
         if (!_registered) { Workspaces.Add(this); _registered = true; }
         _capturedGeneration = _generation; _frame = Time.frameCount;
         if (!Enabled) return false;
@@ -75,7 +84,8 @@ internal sealed class NumericalJobs
                 for (int i = 0; i < Views.Count; i++) NumericalPolicy.Accumulate(ref result, candidate, Views[i], i);
                 NumericalPolicy.Finish(ref result, candidate); Results.Add(result);
             }
-            return IsCurrent;
+            _ready = IsCurrent; LastPreparationMs = Elapsed(start); LastWaitMs = 0;
+            return _ready;
         }
         try
         {
@@ -83,9 +93,10 @@ internal sealed class NumericalJobs
             for (int i = 0; i < Inputs.Count; i++) _candidates[i] = Inputs[i];
             for (int i = 0; i < Views.Count; i++) _viewers[i] = Views[i];
             _handle = new Calculate { Candidates = _candidates, Viewers = _viewers, Results = _results, ViewerCount = Views.Count }.Schedule(Inputs.Count, 32);
-            _scheduled = true; Complete();
-            for (int i = 0; i < Inputs.Count; i++) Results.Add(_results[i]);
-            return IsCurrent;
+            _scheduled = true;
+            JobHandle.ScheduleBatchedJobs();
+            LastPreparationMs = Elapsed(start);
+            return true;
         }
         catch (Exception exception)
         {
@@ -94,6 +105,26 @@ internal sealed class NumericalJobs
             return false;
         }
     }
+    public bool CompleteResults()
+    {
+        if (_ready) return IsCurrent;
+        if (!_scheduled) return false;
+        long start = Stopwatch.GetTimestamp();
+        try
+        {
+            Complete(); LastWaitMs = Elapsed(start);
+            if (!IsCurrent) return false;
+            Results.Clear();
+            for (int index = 0; index < Inputs.Count; index++) Results.Add(_results[index]);
+            _ready = true; return true;
+        }
+        catch (Exception exception)
+        {
+            Dispose(); PerformanceRuntime.Logger.LogWarning("Numerical job completion retained synchronous evaluation: " + exception.GetBaseException().Message);
+            return false;
+        }
+    }
+    private static double Elapsed(long start) => (Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency;
     public bool IsCurrent => JobBatchPolicy.CanApply(_capturedGeneration, _generation, _frame, Time.frameCount, Enabled);
     private static void Ensure<T>(ref NativeArray<T> buffer, int count) where T : struct
     {
