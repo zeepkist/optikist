@@ -28,6 +28,7 @@ internal static class ReflectionRuntime
         public bool Force = true;
         public int RenderId = -1;
         public Vector3 VanillaPosition;
+        public ReflectionCapturePipeline? Pipeline;
         public ReflectionProbeRefreshMode OriginalRefresh;
         public ReflectionProbeTimeSlicingMode OriginalTimeSlicing;
     }
@@ -48,6 +49,10 @@ internal static class ReflectionRuntime
     private static int _lastResolution = 2048;
     private static bool _beforeRenderSubscribed;
     private static bool _cameraFollowerOperational = true;
+    private static readonly FrameTiming[] GpuTimings = new FrameTiming[1];
+    private static ReflectionLatencyBudget _latencyBudget = new ReflectionLatencyBudget();
+    internal static double LastCaptureLatencyMs { get; private set; }
+    internal static int CompletedCaptures { get; private set; }
 
     public static void Initialize()
     {
@@ -71,8 +76,9 @@ internal static class ReflectionRuntime
         ReflectionProbe? probe = GetRealtimeProbe(manager);
         if (probe != null && TryGetCameraFollowState(manager, probe, out Camera camera))
         {
-            position = camera.transform.position;
             state.CameraFollowing = true;
+            // Published origin belongs to completed cubemap. Only capture worker follows camera.
+            return false;
         }
 
         if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableReflectionStateGuards)
@@ -146,8 +152,11 @@ internal static class ReflectionRuntime
         if (probe == null)
             return;
 
-        state.VanillaPosition = probe.transform.position;
-        state.HasVanillaPosition = true;
+        if (!state.CameraFollowing)
+        {
+            state.VanillaPosition = probe.transform.position;
+            state.HasVanillaPosition = true;
+        }
         if (state.ModesCaptured)
         {
             state.OriginalRefresh = probe.refreshMode;
@@ -169,6 +178,14 @@ internal static class ReflectionRuntime
 
     public static void Tick()
     {
+        ReflectionCapturePipeline.PollRetired();
+        if (PerformanceRuntime.Active && PerformanceRuntime.Options.EnableLowLatencyReflections)
+        {
+            FrameTimingManager.CaptureFrameTimings();
+            if (FrameTimingManager.GetLatestTimings(1, GpuTimings) > 0)
+                _latencyBudget.Observe(GpuTimings[0].cpuTimePresentCalled, GpuTimings[0].gpuFrameTime,
+                    PerformanceRuntime.Options.ReflectionGpuFrameBudgetMs, Time.realtimeSinceStartup);
+        }
         if (ReflectionSuppressionApi.IsSuppressed)
         {
             ReflectionRacerProxyRuntime.Clear();
@@ -200,6 +217,7 @@ internal static class ReflectionRuntime
     {
         PerformanceRuntime.Options.Normalize();
         _cameraFollowerOperational = true;
+        _latencyBudget = new ReflectionLatencyBudget();
         ReflectionRacerProxyRuntime.Clear();
         ReflectionRacerProxyRuntime.ResetWarning();
 
@@ -216,6 +234,7 @@ internal static class ReflectionRuntime
                 continue;
 
             ManagerState state = ManagerStates.GetOrCreateValue(manager);
+            RetirePipeline(state);
             state.Force = true;
             state.RenderId = -1;
             state.Scheduler.Reset();
@@ -276,6 +295,7 @@ internal static class ReflectionRuntime
         ScriptedProbes.Clear();
         OwnedCubemaps.Clear();
         ManagerCubemaps.Clear();
+        ReflectionCapturePipeline.Shutdown();
     }
 
     public static void SetExternalSuppression(bool suppressed)
@@ -356,9 +376,6 @@ internal static class ReflectionRuntime
             return false;
         }
 
-        Vector3 cameraPosition = camera.transform.position;
-        if (probe.transform.position != cameraPosition)
-            probe.transform.position = cameraPosition;
         state.CameraFollowing = true;
         ReflectionRacerProxyRuntime.ValidateExistingCaptureLayer(manager, probe, camera);
         return true;
@@ -391,6 +408,21 @@ internal static class ReflectionRuntime
         ManagerState state,
         Camera? camera)
     {
+        if (camera != null)
+        {
+            try { TickCameraCapture(manager, probe, state, camera); }
+            catch (Exception exception)
+            {
+                RetirePipeline(state);
+                ReflectionRacerProxyRuntime.Clear();
+                RestoreCameraPosition(probe, state);
+                _cameraFollowerOperational = false;
+                PerformanceRuntime.Logger.LogWarning($"Coherent racer reflections disabled: {exception.Message}");
+                ApplyManagerModes(probe, state, false);
+            }
+            return;
+        }
+        RetirePipeline(state);
         bool canCapture = state.Throttling && probe.gameObject.activeInHierarchy &&
             !IsSplitscreen(manager) && RealtimeReflectionsEnabled();
         bool finished = !canCapture || state.RenderId < 0 || probe.IsFinishedRendering(state.RenderId);
@@ -430,13 +462,44 @@ internal static class ReflectionRuntime
         state.Force = false;
     }
 
+    private static void TickCameraCapture(SkyboxManager manager, ReflectionProbe probe, ManagerState state, Camera camera)
+    {
+        double now = Time.realtimeSinceStartup;
+        if (state.Pipeline != null && state.Pipeline.Poll(now))
+        {
+            LastCaptureLatencyMs = state.Pipeline.LastLatencyMs;
+            CompletedCaptures++;
+        }
+        if (state.Pipeline != null && state.Pipeline.Pending) return;
+        if (state.Pipeline != null && !state.Pipeline.Matches(probe)) RetirePipeline(state);
+        Vector3 origin = camera.transform.position;
+        bool due = state.Scheduler.ShouldRender(now, origin.x, origin.y, origin.z,
+            PerformanceRuntime.Options.RealtimeProbeUpdatesPerSecond,
+            PerformanceRuntime.Options.RealtimeProbeMovementThreshold,
+            state.Force || !PerformanceRuntime.Options.EnableRealtimeProbeThrottling, true);
+        if (!due) return;
+        SynchronizeReflectionSubject(manager, probe, camera);
+        if (state.Pipeline == null) state.Pipeline = new ReflectionCapturePipeline(probe);
+        var slicing = PerformanceRuntime.Options.EnableLowLatencyReflections && _latencyBudget.AllowsImmediateCapture(now)
+            ? ReflectionProbeTimeSlicingMode.NoTimeSlicing : ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+        state.Pipeline.Begin(origin, slicing, now);
+        state.Scheduler.MarkRendered(now, origin.x, origin.y, origin.z);
+        state.Force = false;
+    }
+
+    private static void RetirePipeline(ManagerState state)
+    {
+        state.Pipeline?.Retire();
+        state.Pipeline = null;
+    }
+
     private static void ApplyManagerModes(
         ReflectionProbe probe,
         ManagerState state,
         bool cameraFollowing)
     {
         bool throttling = PerformanceRuntime.Active &&
-            PerformanceRuntime.Options.EnableRealtimeProbeThrottling;
+            (PerformanceRuntime.Options.EnableRealtimeProbeThrottling || cameraFollowing);
         if (!throttling && !cameraFollowing)
         {
             RestoreRealtimeMode(probe, state);
@@ -601,6 +664,7 @@ internal static class ReflectionRuntime
 
     private static void RestoreCameraPosition(ReflectionProbe probe, ManagerState state)
     {
+        RetirePipeline(state);
         if (!state.CameraFollowing)
             return;
         if (state.HasVanillaPosition && probe.transform.position != state.VanillaPosition)
@@ -641,6 +705,7 @@ internal static class ReflectionRuntime
 
     private static void RestoreRealtimeMode(ReflectionProbe probe, ManagerState state)
     {
+        RetirePipeline(state);
         if (!state.ModesCaptured)
             return;
         if (probe.refreshMode != state.OriginalRefresh)

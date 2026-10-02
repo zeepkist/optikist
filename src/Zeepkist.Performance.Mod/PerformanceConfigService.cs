@@ -55,6 +55,8 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<float> _realtimeProbeMovementThreshold;
     private readonly ConfigEntry<bool> _enableScriptedProbeTimeSlicing;
     private readonly ConfigEntry<bool> _enableCameraOriginRacerReflections;
+    private readonly ConfigEntry<bool> _enableLowLatencyReflections;
+    private readonly ConfigEntry<float> _reflectionGpuFrameBudgetMs;
     private readonly ConfigEntry<bool> _enableStaticLevelMeshCombining;
     private readonly ConfigEntry<int> _staticMeshCombineChunkSize;
     private readonly ConfigEntry<int> _staticMeshCombineMinRenderers;
@@ -130,6 +132,10 @@ internal sealed class PerformanceConfigService : IDisposable
                 "Spread reflection updates across frames to reduce sudden slowdowns.");
             _enableCameraOriginRacerReflections = Bind(config, "Reflections", "True Reflections", true,
                 "Show your racer in reflections and follow your camera. Not available in split-screen.");
+            _enableLowLatencyReflections = Bind(config, "Reflection Updates", "Low Latency", false,
+                "Finish captures in one frame when measured GPU frame time stays below your budget. Falls back to spread updates without valid GPU timing.");
+            _reflectionGpuFrameBudgetMs = Bind(config, "Reflection Updates", "GPU Frame Budget", 8f,
+                Range("Maximum measured GPU frame time in milliseconds for Low Latency. Lower values leave more GPU headroom.", 1f, 33.3f));
             _enableStaticLevelMeshCombining = Bind(config, "Levels", "Merge Meshes", false,
                 "[EXPERIMENTAL - May cause game crashes]\n\nGroup level blocks that do not move to improve performance. Takes effect next level.");
             _staticMeshCombineChunkSize = Bind(config, "Levels", "Chunk Size", 64,
@@ -268,7 +274,9 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_enableRealtimeProbeThrottling, "Throttle Reflections")
                 .Entry(_realtimeProbeUpdatesPerSecond, "Updates per Second")
                 .Entry(_realtimeProbeMovementThreshold, "Movement Threshold")
-                .Entry(_enableScriptedProbeTimeSlicing, "Spread Probe Updates");
+                .Entry(_enableScriptedProbeTimeSlicing, "Spread Probe Updates")
+                .Entry(_enableLowLatencyReflections, "Low Latency")
+                .Entry(_reflectionGpuFrameBudgetMs, "GPU Frame Budget");
         });
         // Entry-level layouts do not mark legacy storage sections as assigned in ZeepSDK.
         // Only show the configured tabs, not a second copy of those sections underneath.
@@ -375,6 +383,8 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.RealtimeProbeMovementThreshold = _realtimeProbeMovementThreshold.Value;
         Options.EnableScriptedProbeTimeSlicing = _enableScriptedProbeTimeSlicing.Value;
         Options.EnableCameraOriginRacerReflections = _enableCameraOriginRacerReflections.Value;
+        Options.EnableLowLatencyReflections = _enableLowLatencyReflections.Value;
+        Options.ReflectionGpuFrameBudgetMs = _reflectionGpuFrameBudgetMs.Value;
         Options.EnableStaticLevelMeshCombining = _enableStaticLevelMeshCombining.Value;
         Options.StaticMeshCombineChunkSize = _staticMeshCombineChunkSize.Value;
         Options.StaticMeshCombineBuildBudgetMs = PerformanceOptions.InternalMeshBuildBudgetMs;

@@ -1,0 +1,34 @@
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Xunit;
+
+namespace ZeepCentraal.Optikist.Tests;
+
+[Collection("Runtime patches")]
+public sealed class ReflectionCapturePipelineTests
+{
+    private static ReflectionProbe Worker(ReflectionCapturePipeline pipeline) =>
+        (ReflectionProbe)typeof(ReflectionCapturePipeline).GetField("_capture", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pipeline)!;
+    [Fact]
+    public void PublishesOnlyFinishedBufferAndRetiresPendingTexturesSafely()
+    {
+        var original = new Texture();
+        var display = new ReflectionProbe { mode = ReflectionProbeMode.Realtime, customBakedTexture = original };
+        var pipeline = new ReflectionCapturePipeline(display); var worker = Worker(pipeline);
+        pipeline.Begin(new Vector3(10, 20, 30), ReflectionProbeTimeSlicingMode.AllFacesAtOnce, 0);
+        var first = worker.Target!;
+        pipeline.Begin(new Vector3(40, 0, 0), ReflectionProbeTimeSlicingMode.NoTimeSlicing, 0.1);
+        Assert.Equal(1, worker.RenderCalls); Assert.False(pipeline.Poll(0.1)); Assert.Same(original, display.customBakedTexture);
+        worker.Finished = true; Assert.True(pipeline.Poll(0.15));
+        Assert.Same(first, display.customBakedTexture); Assert.Equal(10, display.transform.position.x);
+        Assert.Equal(ReflectionProbeMode.Custom, display.mode);
+        worker.Finished = false; pipeline.Begin(new Vector3(40, 0, 0), ReflectionProbeTimeSlicingMode.NoTimeSlicing, 1);
+        var second = worker.Target!; Assert.NotSame(first, second);
+        pipeline.Retire(); Assert.Same(original, display.customBakedTexture); Assert.Equal(ReflectionProbeMode.Realtime, display.mode);
+        Assert.False(first.Destroyed); Assert.False(second.Destroyed);
+        worker.Finished = true; ReflectionCapturePipeline.PollRetired();
+        Assert.True(first.Destroyed); Assert.True(second.Destroyed); Assert.True(worker.gameObject.Destroyed);
+        Assert.Same(original, display.customBakedTexture);
+    }
+}

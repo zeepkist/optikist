@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\ReflectionRendererSync.cs" Link="ReflectionRendererSync.cs" />
+    <Compile Include="..\..\src\Zeepkist.Performance.Mod\ReflectionCapturePipeline.cs" Link="ReflectionCapturePipeline.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\FastLoadText.cs" Link="FastLoadText.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\ReceivedLevelAssemblyPattern.cs" Link="ReceivedLevelAssemblyPattern.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\ParticlePoolRuntime.cs" Link="ParticlePoolRuntime.cs" />

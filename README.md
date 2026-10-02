@@ -9,6 +9,17 @@ material property blocks at capture time. Empty overrides clear old values. Cosm
 rebuilds renderer and bone layouts; mesh and root-bone replacements refresh skinning. Stable material
 slots reuse buffers without cloning materials.
 
+Camera reflections use one capture worker and two filtered cubemap buffers. Completed texture and
+capture origin publish together; camera movement never changes metadata on an unfinished capture.
+Changing resolution, disabling Optikist, scene changes, and external reflection suppression restore
+the original probe. Pending buffers retire after capture completion. Two cubemaps add GPU memory.
+
+Low Latency is optional and defaults off. It selects `NoTimeSlicing` only after 30 distinct valid GPU
+timings below GPU Frame Budget (default 8 ms). An over-budget frame triggers a two-second cooldown;
+missing or stale timing retains `AllFacesAtOnce`. Budget measures total GPU frame time, not isolated
+reflection cost. A capture can still exceed the budget before feedback arrives. Unity's filtered
+`AllFacesAtOnce` cycle spans nine frames; Updates per Second limits starts, not completed cubemaps.
+
 ## Requirements
 
 - Zeepkist V18

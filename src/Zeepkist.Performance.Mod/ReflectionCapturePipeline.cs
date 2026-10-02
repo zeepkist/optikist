@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ZeepCentraal.Optikist;
+
+internal sealed class ReflectionCapturePipeline
+{
+    private static readonly List<ReflectionCapturePipeline> Retired = new List<ReflectionCapturePipeline>();
+    private readonly ReflectionProbe _display;
+    private readonly ReflectionProbe _capture;
+    private readonly ReflectionProbeMode _originalMode;
+    private readonly Texture _originalCustomTexture;
+    private readonly RenderTexture[] _textures = new RenderTexture[2];
+    private readonly ReflectionPublication _publication = new ReflectionPublication();
+    private int _renderId = -1;
+    private bool _retired;
+    public bool Pending => _publication.Pending;
+    public double LastLatencyMs => _publication.LatencyMs;
+
+    public ReflectionCapturePipeline(ReflectionProbe display)
+    {
+        _display = display; _originalMode = display.mode; _originalCustomTexture = display.customBakedTexture;
+        var owner = new GameObject("Optikist Reflection Capture") { hideFlags = HideFlags.HideAndDontSave };
+        _capture = owner.AddComponent<ReflectionProbe>();
+        _capture.mode = ReflectionProbeMode.Realtime;
+        _capture.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+        _capture.size = Vector3.zero; // Capture worker contributes no reflection volume.
+        try
+        {
+            RenderTextureFormat format = display.hdr ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
+            if (!SystemInfo.SupportsRenderTextureFormat(format)) throw new NotSupportedException("Reflection render texture format unavailable.");
+            for (int index = 0; index < _textures.Length; index++)
+            {
+                _textures[index] = new RenderTexture(display.resolution, display.resolution, 16, format)
+                {
+                    name = "Optikist Reflection Buffer", hideFlags = HideFlags.HideAndDontSave,
+                    dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false,
+                    filterMode = FilterMode.Trilinear,
+                };
+                if (!_textures[index].Create()) throw new InvalidOperationException("Reflection buffer creation failed.");
+            }
+        }
+        catch { Destroy(); throw; }
+    }
+
+    public bool Matches(ReflectionProbe display) => _textures[0].width == display.resolution &&
+        _textures[0].format == (display.hdr ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32);
+
+    public bool Poll(double now)
+    {
+        if (!Pending) return false;
+        if (!_publication.Complete(_capture == null || _capture.IsFinishedRendering(_renderId), now)) return false;
+        if (!_retired && _display != null)
+        {
+            _display.customBakedTexture = _textures[_publication.Front];
+            _display.transform.position = new Vector3(_publication.X, _publication.Y, _publication.Z);
+            _display.mode = ReflectionProbeMode.Custom;
+        }
+        return true;
+    }
+
+    public void Begin(Vector3 origin, ReflectionProbeTimeSlicingMode slicing, double now)
+    {
+        if (Pending || _retired) return;
+        _capture.transform.position = origin;
+        _capture.cullingMask = _display.cullingMask;
+        _capture.clearFlags = _display.clearFlags;
+        _capture.backgroundColor = _display.backgroundColor;
+        _capture.nearClipPlane = _display.nearClipPlane;
+        _capture.farClipPlane = _display.farClipPlane;
+        _capture.shadowDistance = _display.shadowDistance;
+        _capture.hdr = _display.hdr;
+        _capture.resolution = _display.resolution;
+        _capture.timeSlicingMode = slicing;
+        _renderId = _capture.RenderProbe(_textures[_publication.Back]);
+        if (_renderId < 0) throw new InvalidOperationException("Reflection capture request failed.");
+        _publication.Begin(origin.x, origin.y, origin.z, now);
+    }
+
+    public void Retire()
+    {
+        if (_retired) return;
+        _retired = true;
+        if (_display != null)
+        {
+            _display.mode = _originalMode;
+            _display.customBakedTexture = _originalCustomTexture;
+        }
+        if (Pending) Retired.Add(this); else Destroy();
+    }
+
+    public static void PollRetired()
+    {
+        for (int index = Retired.Count - 1; index >= 0; index--)
+        {
+            var pipeline = Retired[index]; pipeline.Poll(Time.realtimeSinceStartup);
+            if (pipeline.Pending) continue;
+            pipeline.Destroy(); Retired.RemoveAt(index);
+        }
+    }
+
+    public static void Shutdown()
+    {
+        // Destroy worker first. Unity defers native destruction until outstanding graphics work completes.
+        foreach (var pipeline in Retired) pipeline.Destroy();
+        Retired.Clear();
+    }
+
+    private void Destroy()
+    {
+        if (_capture != null) UnityEngine.Object.Destroy(_capture.gameObject);
+        foreach (RenderTexture texture in _textures)
+            if (texture != null) UnityEngine.Object.Destroy(texture);
+    }
+}

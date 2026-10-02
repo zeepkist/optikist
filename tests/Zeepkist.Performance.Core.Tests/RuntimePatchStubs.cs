@@ -19,16 +19,20 @@ namespace UnityEngine
             return new ParticleBase();
         }
     }
-    public class Transform { }
+    public class Transform { public Vector3 position; }
     public class GameObject : Object
     {
+        public GameObject() { }
+        public GameObject(string value) { name = value; }
         public string name = string.Empty;
+        public HideFlags hideFlags;
         public readonly Transform transform = new();
-        public T AddComponent<T>() where T : Component, new() => new T();
+        public T AddComponent<T>() where T : Component, new() => new T { gameObject = this };
     }
     public class Component : Object
     {
-        public readonly GameObject gameObject = new();
+        public GameObject gameObject = new();
+        public Transform transform => gameObject.transform;
         public bool isActiveAndEnabled = true;
         public T[] GetComponents<T>() => Array.Empty<T>();
     }
@@ -82,8 +86,51 @@ namespace UnityEngine
         public float GetBlendShapeWeight(int index) => _weights.TryGetValue(index, out float value) ? value : 0;
         public void SetBlendShapeWeight(int index, float value) => _weights[index] = value;
     }
-    public static class Time { public static int frameCount; }
+    public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } public static Vector3 zero => default; }
+    public enum HideFlags { HideAndDontSave = 61 }
+    public enum FilterMode { Trilinear }
+    public enum RenderTextureFormat { ARGBHalf, ARGB32 }
+    public enum ReflectionProbeClearFlags { Skybox, SolidColor }
+    public struct Color { }
+    public class Texture : Object { public int width; }
+    public class RenderTexture : Texture
+    {
+        public RenderTexture(int width, int height, int depth, RenderTextureFormat format) { this.width = width; this.format = format; }
+        public RenderTextureFormat format;
+        public string name = string.Empty;
+        public HideFlags hideFlags;
+        public Rendering.TextureDimension dimension;
+        public bool useMipMap, autoGenerateMips;
+        public FilterMode filterMode;
+        public bool Create() => true;
+    }
+    public class ReflectionProbe : Component
+    {
+        public Rendering.ReflectionProbeMode mode;
+        public Rendering.ReflectionProbeRefreshMode refreshMode;
+        public Rendering.ReflectionProbeTimeSlicingMode timeSlicingMode;
+        public Vector3 size;
+        public Texture customBakedTexture = null!;
+        public bool hdr, Finished;
+        public int resolution = 128, cullingMask, RenderCalls;
+        public float nearClipPlane, farClipPlane, shadowDistance;
+        public ReflectionProbeClearFlags clearFlags;
+        public Color backgroundColor;
+        public RenderTexture? Target;
+        public int RenderProbe(RenderTexture target) { Target = target; return ++RenderCalls; }
+        public bool IsFinishedRendering(int renderId) => Finished;
+    }
+    public static class SystemInfo { public static bool SupportsRenderTextureFormat(RenderTextureFormat format) => true; }
+    public static class Time { public static int frameCount; public static float realtimeSinceStartup; }
     public static class Random { public static int Range(int min, int max) => min; }
+}
+
+namespace UnityEngine.Rendering
+{
+    public enum TextureDimension { Cube }
+    public enum ReflectionProbeMode { Baked, Realtime, Custom }
+    public enum ReflectionProbeRefreshMode { OnAwake, EveryFrame, ViaScripting }
+    public enum ReflectionProbeTimeSlicingMode { AllFacesAtOnce, IndividualFaces, NoTimeSlicing }
 }
 
 public sealed class GeneralParticles : UnityEngine.Component
