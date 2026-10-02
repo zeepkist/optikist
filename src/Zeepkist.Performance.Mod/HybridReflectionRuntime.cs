@@ -38,7 +38,33 @@ internal static class HybridReflectionRuntime
     private static readonly AccessTools.FieldRef<PostProcessLayer, PostProcessResources> Resources =
         AccessTools.FieldRefAccess<PostProcessLayer, PostProcessResources>("m_Resources");
     private static bool _operational = true;
+    private static bool _installed;
     internal static string Status { get; private set; } = "disabled";
+    internal static RenderingPath CameraPath { get; private set; }
+    internal static long Invocations { get; private set; }
+    internal static int LastRenderFrame { get; private set; } = -1;
+
+    public static void ConfigureModule(bool installed) { _installed = installed; TickStatus(); }
+    public static void TickStatus()
+    {
+        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableScreenSpaceReflections) SetStatus("disabled; native settings restored");
+        else if (!_installed) SetStatus("patch unavailable; cubemap fallback");
+        else if (!_operational) SetStatus("runtime failure; cubemap fallback");
+        else if (ReflectionSuppressionApi.IsSuppressed) SetStatus("externally suppressed");
+        else if (PlayerManager.Instance == null || PlayerManager.Instance.cameraPlayer1 == null) SetStatus("waiting for gameplay camera");
+    }
+    private static void SetStatus(string value)
+    {
+        if (Status == value) return;
+        Status = value;
+        PerformanceRuntime.Logger.LogInfo("Screen reflections: " + value);
+    }
+    public static void RenderPostfix(PostProcessRenderContext context)
+    {
+        if (PlayerManager.Instance == null || !ReferenceEquals(PlayerManager.Instance.cameraPlayer1, context.camera)) return;
+        Invocations++; LastRenderFrame = Time.frameCount;
+        if (PerformanceRuntime.Options.EnableScreenSpaceReflections) SetStatus("SSR commands queued; cubemap fallback");
+    }
 
     public static void VolumePrefix(PostProcessLayer __instance)
     {
@@ -47,23 +73,16 @@ internal static class HybridReflectionRuntime
 
     public static void VolumePostfix(PostProcessLayer __instance, Camera cam)
     {
-        if (!_operational || !PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableScreenSpaceReflections || ReflectionSuppressionApi.IsSuppressed)
-        { Status = "disabled"; return; }
+        if (!_installed || !_operational || !PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableScreenSpaceReflections || ReflectionSuppressionApi.IsSuppressed)
+        { TickStatus(); return; }
         var manager = PlayerManager.Instance;
         if (manager == null || !ReferenceEquals(manager.cameraPlayer1, cam) || !cam.isActiveAndEnabled) return;
         try
         {
             var resources = Resources(__instance);
-            bool supported = resources != null && HybridReflectionPolicy.SupportsScreenSpace(
-                cam.actualRenderingPath == RenderingPath.DeferredShading,
-                SystemInfo.supportsMotionVectors, SystemInfo.supportsComputeShaders,
-                SystemInfo.copyTextureSupport != CopyTextureSupport.None,
-                resources.shaders.screenSpaceReflections != null && resources.shaders.screenSpaceReflections.isSupported,
-                resources.computeShaders.gaussianDownsample != null &&
-                    resources.computeShaders.gaussianDownsample.HasKernel("KMain") &&
-                    resources.computeShaders.gaussianDownsample.IsSupported(resources.computeShaders.gaussianDownsample.FindKernel("KMain")),
-                cam.stereoEnabled);
-            if (!supported) { Status = "unsupported; cubemap fallback"; return; }
+            CameraPath = cam.actualRenderingPath;
+            string failure = Failure(cam, resources);
+            if (failure.Length != 0) { SetStatus(failure + "; cubemap fallback"); return; }
             var settings = __instance.GetSettings<ScreenSpaceReflections>();
             if (!Overrides.TryGetValue(__instance, out var state)) Overrides[__instance] = state = new OverrideState();
             state.Settings = settings; state.Enabled = settings.enabled.value;
@@ -77,19 +96,36 @@ internal static class HybridReflectionRuntime
             settings.enabled.value = true;
             settings.preset.value = ScreenSpaceReflectionPreset.Medium;
             settings.maximumMarchDistance.value = 80;
-            Status = "SSR medium; cubemap fallback";
+            if (LastRenderFrame < Time.frameCount - 1) SetStatus("SSR configured; awaiting renderer");
         }
         catch (Exception exception)
         {
             Reset(); _operational = false;
             PerformanceRuntime.Logger.LogWarning($"Hybrid SSR disabled: {exception.Message}");
+            SetStatus("runtime failure; cubemap fallback");
         }
+    }
+
+    private static string Failure(Camera camera, PostProcessResources resources)
+    {
+        if (camera.stereoEnabled) return "stereo unsupported";
+        if (CameraPath != RenderingPath.DeferredShading) return "deferred rendering required";
+        if (!SystemInfo.supportsMotionVectors) return "motion vectors unavailable";
+        if (!SystemInfo.supportsComputeShaders) return "compute shaders unavailable";
+        if (SystemInfo.copyTextureSupport == CopyTextureSupport.None) return "texture copy unavailable";
+        if (resources == null) return "post-processing resources absent";
+        var shader = resources.shaders.screenSpaceReflections;
+        if (shader == null || !shader.isSupported || shader.passCount < 4) return "SSR shader absent or unsupported";
+        var compute = resources.computeShaders.gaussianDownsample;
+        if (compute == null || !compute.HasKernel("KMain") || !compute.IsSupported(compute.FindKernel("KMain"))) return "SSR downsample unavailable";
+        if (resources.blueNoise256 == null || resources.blueNoise256.Length == 0 || resources.blueNoise256[0] == null) return "SSR noise texture absent";
+        return string.Empty;
     }
 
     public static void Reset()
     {
         foreach (var state in Overrides.Values) state.Restore();
-        Overrides.Clear(); _operational = true; Status = "disabled";
+        Overrides.Clear(); _operational = true; SetStatus("disabled; native settings restored");
         PlanarReflectionRuntime.Reset();
     }
 }

@@ -302,6 +302,7 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_enableCameraOriginRacerReflections, "Accurate Reflections")
                 .Entry(_enableScreenSpaceReflections, "Screen Reflections")
                 .Entry(_enablePlanarReflections, "Planar Mirrors")
+                .Drawer(new ReflectionStatusDrawer())
                 .Drawer(new ZeepSettingsHeaderDrawer("Reflection Updates"))
                 .Entry(_enableRealtimeProbeThrottling, "Throttle Reflections")
                 .Entry(_realtimeProbeUpdatesPerSecond, "Updates per Second")

@@ -38,6 +38,14 @@ internal static class PlanarReflectionRuntime
     private static int _lastFrame = -1;
     private static bool _subscribed, _rendering, _failed;
     internal static int Captures { get; private set; }
+    internal static int EligibleSurfaces { get; private set; }
+    internal static string SelectedName => _captured == null ? "none" : _captured.name;
+    internal static string Status { get; private set; } = "disabled";
+    private static void SetStatus(string value)
+    {
+        if (Status == value) return;
+        Status = value; PerformanceRuntime.Logger.LogInfo("Planar mirrors: " + value);
+    }
 
     public static void Initialize()
     {
@@ -62,9 +70,18 @@ internal static class PlanarReflectionRuntime
         if (_failed || !PerformanceRuntime.Active || !PerformanceRuntime.Options.EnablePlanarReflections ||
             ReflectionSuppressionApi.IsSuppressed || PlayerManager.Instance == null ||
             !ReferenceEquals(camera, PlayerManager.Instance.cameraPlayer1) || camera.stereoEnabled)
-        { _commands?.Clear(); return; }
+        {
+            _commands?.Clear(); EligibleSurfaces = 0;
+            if (!PerformanceRuntime.Options.EnablePlanarReflections || !PerformanceRuntime.Active) SetStatus("disabled");
+            else if (_failed) SetStatus("bundle or capture failure; cubemap fallback");
+            else if (ReflectionSuppressionApi.IsSuppressed) SetStatus("externally suppressed");
+            else if (camera.stereoEnabled) SetStatus("stereo unsupported; cubemap fallback");
+            return;
+        }
         try
         {
+            EnsureShader(); // Report missing bundle even when no surfaces are registered.
+            EligibleSurfaces = 0;
             GeometryUtility.CalculateFrustumPlanes(camera, Planes);
             PlanarReflectionSurface? best = null; float distance = float.MaxValue;
             for (int index = Surfaces.Count - 1; index >= 0; index--)
@@ -81,9 +98,9 @@ internal static class PlanarReflectionRuntime
                 if (normal.sqrMagnitude < 0.5f || Vector3.Dot(delta, normal) <= 0.05f ||
                     squared > surface.MaxDistance * surface.MaxDistance || squared >= distance ||
                     surface.MaterialIndex < 0 || surface.MaterialIndex >= surface.Mesh.sharedMesh.subMeshCount) continue;
-                best = surface; distance = squared;
+                EligibleSurfaces++; best = surface; distance = squared;
             }
-            if (best == null) { _commands?.Clear(); return; }
+            if (best == null) { _commands?.Clear(); SetStatus("no eligible surfaces"); return; }
             EnsureResources(camera);
             if (_lastFrame != Time.frameCount &&
                 (!ReferenceEquals(_captured, best) || Time.realtimeSinceStartup - _lastCapture >= 1.0 / 30))
@@ -91,6 +108,7 @@ internal static class PlanarReflectionRuntime
                 Capture(camera, best); _captured = best;
                 _lastCapture = Time.realtimeSinceStartup; _lastFrame = Time.frameCount; Captures++;
             }
+            SetStatus("planar capture available");
             _commands!.Clear();
             // Reusing another surface's capture would project reflections onto the wrong plane.
             if (!ReferenceEquals(_captured, best)) return;
@@ -103,10 +121,11 @@ internal static class PlanarReflectionRuntime
         {
             Reset(); _failed = true;
             PerformanceRuntime.Logger.LogWarning($"Planar reflections disabled: {exception.Message}");
+            SetStatus(exception.Message + "; cubemap fallback");
         }
     }
 
-    private static void EnsureResources(Camera camera)
+    private static void EnsureShader()
     {
         if (_material == null)
         {
@@ -116,6 +135,10 @@ internal static class PlanarReflectionRuntime
             if (shader == null || !shader.isSupported) throw new NotSupportedException("Planar shader bundle absent or unsupported.");
             _material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         }
+    }
+    private static void EnsureResources(Camera camera)
+    {
+        EnsureShader();
         if (_mirror == null)
         {
             var owner = new GameObject("Optikist Planar Camera") { hideFlags = HideFlags.HideAndDontSave };
@@ -178,6 +201,7 @@ internal static class PlanarReflectionRuntime
         if (_bundle != null) _bundle.Unload(true);
         _mirror = null; _texture = null; _material = null; _bundle = null; _failed = false;
         _lastCapture = double.NegativeInfinity; _lastFrame = -1;
+        EligibleSurfaces = 0; SetStatus("disabled");
     }
     public static void Shutdown()
     {

@@ -123,6 +123,7 @@ internal static class PerformanceRuntime
         ParticlePoolRuntime.Tick();
         LightingRuntime.Tick();
         ReflectionRuntime.Tick();
+        HybridReflectionRuntime.TickStatus();
     }
 
     public static void LateTick()
