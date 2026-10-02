@@ -13,7 +13,8 @@ internal sealed class ReflectionCapturePipeline
     private readonly ReflectionProbeMode _originalMode;
     private readonly Texture _originalCustomTexture;
     private readonly bool _originalBoxProjection;
-    private readonly Vector3 _originalSize, _originalCenter;
+    private Vector3 _originalSize;
+    private readonly Vector3 _originalCenter;
     private readonly RenderTexture[] _textures = new RenderTexture[2];
     private readonly ReflectionPublication _publication = new ReflectionPublication();
     private int _renderId = -1;
@@ -50,6 +51,9 @@ internal sealed class ReflectionCapturePipeline
 
     public bool Matches(ReflectionProbe display) => _textures[0].width == display.resolution &&
         _textures[0].format == (display.hdr ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32);
+
+    // V18 SetToSkybox changes influence size. Restore that latest vanilla value, not old room bounds.
+    public void ObserveVanillaSize(Vector3 size) => _originalSize = size;
 
     public bool Poll(double now)
     {

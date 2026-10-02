@@ -160,9 +160,11 @@ internal static class ReflectionRuntime
         }
         if (state.ModesCaptured)
         {
-            state.OriginalRefresh = probe.refreshMode;
+            // SetToSkybox changes time slicing, never refresh mode. Current refresh mode is ours.
             state.OriginalTimeSlicing = probe.timeSlicingMode;
         }
+        state.Pipeline?.ObserveVanillaSize(probe.size);
+        RetirePipeline(state);
 
         bool cameraFollowing = TryGetCameraFollowState(manager, probe, out _);
         if (cameraFollowing)

@@ -25,7 +25,9 @@ public sealed class ReflectionCapturePipelineTests
         Assert.Equal(ReflectionProbeMode.Custom, display.mode);
         worker.Finished = false; pipeline.Begin(new Vector3(40, 0, 0), ReflectionProbeTimeSlicingMode.NoTimeSlicing, 1);
         var second = worker.Target!; Assert.NotSame(first, second);
+        pipeline.ObserveVanillaSize(new Vector3(50, 60, 70));
         pipeline.Retire(); Assert.Same(original, display.customBakedTexture); Assert.Equal(ReflectionProbeMode.Realtime, display.mode);
+        Assert.Equal(50, display.size.x); Assert.Equal(60, display.size.y); Assert.Equal(70, display.size.z);
         Assert.False(first.Destroyed); Assert.False(second.Destroyed);
         worker.Finished = true; ReflectionCapturePipeline.PollRetired();
         Assert.True(first.Destroyed); Assert.True(second.Destroyed); Assert.True(worker.gameObject.Destroyed);

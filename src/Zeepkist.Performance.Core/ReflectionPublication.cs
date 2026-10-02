@@ -38,7 +38,9 @@ public sealed class ReflectionLatencyBudget
     {
         if (timestamp == 0 || timestamp == _lastTimestamp) return;
         _lastTimestamp = timestamp;
-        if (double.IsNaN(gpuMs) || double.IsInfinity(gpuMs) || gpuMs <= 0) { _safeSamples = 0; return; }
+        if (double.IsNaN(gpuMs) || double.IsInfinity(gpuMs) || gpuMs <= 0 ||
+            double.IsNaN(budgetMs) || double.IsInfinity(budgetMs) || budgetMs <= 0) { _safeSamples = 0; return; }
+        if (now - _lastValidTime > 0.25) _safeSamples = 0;
         _lastValidTime = now;
         if (gpuMs > budgetMs) { _safeSamples = 0; _blockedUntil = now + 2; }
         else if (now >= _blockedUntil && _safeSamples < 30) _safeSamples++;

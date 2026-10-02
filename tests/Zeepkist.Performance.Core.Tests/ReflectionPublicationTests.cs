@@ -40,4 +40,15 @@ public sealed class ReflectionPublicationTests
         Assert.True(budget.AllowsImmediateCapture(3));
         budget.Observe(100, double.NaN, 8, 3); Assert.False(budget.AllowsImmediateCapture(3));
     }
+    [Fact]
+    public void InvalidBudgetAndTimingGapRequireFreshHistory()
+    {
+        var budget = new ReflectionLatencyBudget();
+        for (ulong index = 1; index <= 30; index++) budget.Observe(index, 5, 8, 0);
+        Assert.True(budget.AllowsImmediateCapture(0));
+        budget.Observe(31, 5, double.NaN, 0); Assert.False(budget.AllowsImmediateCapture(0));
+        for (ulong index = 32; index <= 61; index++) budget.Observe(index, 5, 8, 0.1);
+        Assert.True(budget.AllowsImmediateCapture(0.1));
+        budget.Observe(62, 5, 8, 1); Assert.False(budget.AllowsImmediateCapture(1));
+    }
 }
