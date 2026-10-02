@@ -21,6 +21,9 @@ public static class ReflectionCapturePolicy
     public const int FirstProxyLayer = 25;
     public const int LastProxyLayer = 31;
 
+    public static bool NeedsCaptureGeometry(bool pending, int startedFrame, int currentFrame, bool individualFaces)
+        => pending && (individualFaces || unchecked((uint)(currentFrame - startedFrame)) <= 1);
+
     internal static bool ShouldSynchronizeProxies(bool throttling, bool captureDue, bool captureInFlight)
         => !throttling || captureDue || captureInFlight;
 

@@ -29,6 +29,7 @@ internal static class ReflectionRuntime
         public int RenderId = -1;
         public Vector3 VanillaPosition;
         public ReflectionCapturePipeline? Pipeline;
+        public int CaptureStartedFrame;
         public ReflectionProbeRefreshMode OriginalRefresh;
         public ReflectionProbeTimeSlicingMode OriginalTimeSlicing;
     }
@@ -469,8 +470,15 @@ internal static class ReflectionRuntime
         {
             LastCaptureLatencyMs = state.Pipeline.LastLatencyMs;
             CompletedCaptures++;
+            ReflectionRacerProxyRuntime.SuspendCapture();
         }
-        if (state.Pipeline != null && state.Pipeline.Pending) return;
+        if (state.Pipeline != null && state.Pipeline.Pending)
+        {
+            if (ReflectionCapturePolicy.NeedsCaptureGeometry(true, state.CaptureStartedFrame, Time.frameCount, false))
+                SynchronizeReflectionSubject(manager, probe, camera);
+            else ReflectionRacerProxyRuntime.SuspendCapture();
+            return;
+        }
         if (state.Pipeline != null && !state.Pipeline.Matches(probe)) RetirePipeline(state);
         Vector3 origin = camera.transform.position;
         bool due = state.Scheduler.ShouldRender(now, origin.x, origin.y, origin.z,
@@ -483,6 +491,7 @@ internal static class ReflectionRuntime
         var slicing = PerformanceRuntime.Options.EnableLowLatencyReflections && _latencyBudget.AllowsImmediateCapture(now)
             ? ReflectionProbeTimeSlicingMode.NoTimeSlicing : ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
         state.Pipeline.Begin(origin, slicing, now);
+        state.CaptureStartedFrame = Time.frameCount;
         state.Scheduler.MarkRendered(now, origin.x, origin.y, origin.z);
         state.Force = false;
     }

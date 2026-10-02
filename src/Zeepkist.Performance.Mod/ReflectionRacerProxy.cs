@@ -108,6 +108,12 @@ internal static class ReflectionRacerProxyRuntime
 
     public static void ResetWarning() => _warnedNoLayer = false;
 
+    public static void SuspendCapture()
+    {
+        foreach (ProxyEntry entry in Proxies)
+            if (entry.Proxy != null && entry.Proxy.enabled) entry.Proxy.enabled = false;
+    }
+
     private static bool EnsureCaptureLayer(
         SkyboxManager manager,
         ReflectionProbe realtimeProbe,
@@ -243,7 +249,7 @@ internal static class ReflectionRacerProxyRuntime
             proxySkinned.rootBone = sourceSkinned.rootBone;
             proxySkinned.quality = sourceSkinned.quality;
             proxySkinned.localBounds = sourceSkinned.localBounds;
-            proxySkinned.updateWhenOffscreen = true;
+            proxySkinned.updateWhenOffscreen = false;
             proxySkinned.skinnedMotionVectors = false;
             proxy = proxySkinned;
         }
@@ -254,14 +260,12 @@ internal static class ReflectionRacerProxyRuntime
             proxy = proxyObject.AddComponent<MeshRenderer>();
         }
 
-        proxy.shadowCastingMode = source.shadowCastingMode;
+        proxy.shadowCastingMode = ShadowCastingMode.Off;
         proxy.receiveShadows = source.receiveShadows;
         proxy.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
         proxy.allowOcclusionWhenDynamic = source.allowOcclusionWhenDynamic;
         proxy.sortingLayerID = source.sortingLayerID;
         proxy.sortingOrder = source.sortingOrder;
-        proxy.lightProbeUsage = LightProbeUsage.Off;
-        proxy.reflectionProbeUsage = ReflectionProbeUsage.Off;
         proxy.enabled = false;
 
         return new ProxyEntry
@@ -287,16 +291,12 @@ internal static class ReflectionRacerProxyRuntime
                 continue;
             }
 
-            bool enabled = source.enabled && !source.forceRenderingOff;
+            bool enabled = source.enabled && !source.forceRenderingOff &&
+                source.gameObject.activeInHierarchy && source.shadowCastingMode != ShadowCastingMode.ShadowsOnly;
             if (proxy.enabled != enabled)
                 proxy.enabled = enabled;
             if (!enabled)
                 continue;
-
-            if (proxy.shadowCastingMode != source.shadowCastingMode)
-                proxy.shadowCastingMode = source.shadowCastingMode;
-            if (proxy.receiveShadows != source.receiveShadows)
-                proxy.receiveShadows = source.receiveShadows;
 
             entry.Sync.Synchronize(source, proxy);
 

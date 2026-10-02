@@ -6,6 +6,24 @@ namespace ZeepCentraal.Optikist.Tests;
 public sealed class ReflectionRendererSyncTests
 {
     [Fact]
+    public void CaptureLightingMatchesSourceWithoutDuplicateShadowCastingOrIdleSkinning()
+    {
+        var source = new SkinnedMeshRenderer
+        {
+            receiveShadows = true, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On,
+            lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.UseProxyVolume,
+            reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbes,
+            lightProbeProxyVolumeOverride = new GameObject(), probeAnchor = new Transform(), lightmapIndex = 4,
+        };
+        var proxy = new SkinnedMeshRenderer { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, updateWhenOffscreen = true };
+        new ReflectionRendererSync().Synchronize(source, proxy);
+        Assert.Equal(UnityEngine.Rendering.ShadowCastingMode.Off, proxy.shadowCastingMode);
+        Assert.True(proxy.receiveShadows); Assert.False(proxy.updateWhenOffscreen);
+        Assert.Equal(source.lightProbeUsage, proxy.lightProbeUsage); Assert.Equal(source.reflectionProbeUsage, proxy.reflectionProbeUsage);
+        Assert.Same(source.probeAnchor, proxy.probeAnchor); Assert.Same(source.lightProbeProxyVolumeOverride, proxy.lightProbeProxyVolumeOverride);
+        Assert.Equal(4, proxy.lightmapIndex);
+    }
+    [Fact]
     public void ReplacesSlotsCopiesIndexedOverridesAndClearsRemovedOverrides()
     {
         var first = new Material(); var second = new Material();

@@ -4,6 +4,15 @@ namespace ZeepCentraal.Optikist.Tests;
 
 public sealed class ReflectionPublicationTests
 {
+    [Theory]
+    [InlineData(true, 10, 10, false, true)]
+    [InlineData(true, 10, 11, false, true)]
+    [InlineData(true, 10, 12, false, false)]
+    [InlineData(true, 10, 18, true, true)]
+    [InlineData(false, 10, 10, true, false)]
+    [InlineData(true, int.MaxValue, int.MinValue, false, true)]
+    public void ProxyGeometryStopsAfterFaceRendering(bool pending, int start, int frame, bool individual, bool expected)
+        => Assert.Equal(expected, ReflectionCapturePolicy.NeedsCaptureGeometry(pending, start, frame, individual));
     [Fact]
     public void PendingCaptureCannotOverwritePublishedTextureOrOrigin()
     {

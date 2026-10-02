@@ -17,6 +17,20 @@ internal sealed class ReflectionRendererSync
 
     public void Synchronize(Renderer source, Renderer proxy)
     {
+        // Proxies never enter main-view shadow maps. Source renderer already provides those shadows.
+        if (proxy.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
+            proxy.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        if (proxy.receiveShadows != source.receiveShadows) proxy.receiveShadows = source.receiveShadows;
+        proxy.lightProbeUsage = source.lightProbeUsage;
+        proxy.reflectionProbeUsage = source.reflectionProbeUsage;
+        proxy.probeAnchor = source.probeAnchor;
+        proxy.lightProbeProxyVolumeOverride = source.lightProbeProxyVolumeOverride;
+        proxy.lightmapIndex = source.lightmapIndex;
+        proxy.lightmapScaleOffset = source.lightmapScaleOffset;
+        proxy.realtimeLightmapIndex = source.realtimeLightmapIndex;
+        proxy.realtimeLightmapScaleOffset = source.realtimeLightmapScaleOffset;
+        proxy.sortingLayerID = source.sortingLayerID;
+        proxy.sortingOrder = source.sortingOrder;
         source.GetSharedMaterials(_materials);
         bool changed = !_materialsCaptured || _materials.Count != _published.Length;
         if (!changed)
@@ -41,6 +55,7 @@ internal sealed class ReflectionRendererSync
 
         if (source is SkinnedMeshRenderer sourceSkinned && proxy is SkinnedMeshRenderer proxySkinned)
         {
+            proxySkinned.updateWhenOffscreen = false;
             if (_layoutDirty || proxySkinned.sharedMesh != sourceSkinned.sharedMesh ||
                 proxySkinned.rootBone != sourceSkinned.rootBone)
             {

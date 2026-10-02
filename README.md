@@ -20,6 +20,11 @@ missing or stale timing retains `AllFacesAtOnce`. Budget measures total GPU fram
 reflection cost. A capture can still exceed the budget before feedback arrives. Unity's filtered
 `AllFacesAtOnce` cycle spans nine frames; Updates per Second limits starts, not completed cubemaps.
 
+Racer proxies cast no shadows: original renderers already supply main-view shadows. Capture proxies
+copy source light probes, lightmaps, shadow reception and sorting. They disable offscreen skinning
+and suspend after the face-rendering window (request frame plus the next frame), remaining disabled
+during mip filtering and idle periods. Shadow-only source renderers never become visible geometry.
+
 ## Requirements
 
 - Zeepkist V18

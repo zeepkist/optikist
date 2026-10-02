@@ -46,6 +46,14 @@ namespace UnityEngine
     }
     public class Renderer : Component
     {
+        public Rendering.ShadowCastingMode shadowCastingMode;
+        public bool receiveShadows;
+        public Rendering.LightProbeUsage lightProbeUsage;
+        public Rendering.ReflectionProbeUsage reflectionProbeUsage;
+        public Transform probeAnchor = null!;
+        public GameObject lightProbeProxyVolumeOverride = null!;
+        public int lightmapIndex, realtimeLightmapIndex, sortingLayerID, sortingOrder;
+        public Vector4 lightmapScaleOffset, realtimeLightmapScaleOffset;
         public Material[] sharedMaterials = Array.Empty<Material>();
         public void GetSharedMaterials(List<Material> materials) { materials.Clear(); materials.AddRange(sharedMaterials); }
         private readonly MaterialPropertyBlock _global = new();
@@ -82,11 +90,13 @@ namespace UnityEngine
         public Transform rootBone = null!;
         public SkinQuality quality;
         public Bounds localBounds;
+        public bool updateWhenOffscreen;
         private readonly Dictionary<int, float> _weights = new();
         public float GetBlendShapeWeight(int index) => _weights.TryGetValue(index, out float value) ? value : 0;
         public void SetBlendShapeWeight(int index, float value) => _weights[index] = value;
     }
     public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } public static Vector3 zero => default; }
+    public struct Vector4 { public float x, y, z, w; }
     public enum HideFlags { HideAndDontSave = 61 }
     public enum FilterMode { Trilinear }
     public enum RenderTextureFormat { ARGBHalf, ARGB32 }
@@ -127,6 +137,9 @@ namespace UnityEngine
 
 namespace UnityEngine.Rendering
 {
+    public enum ShadowCastingMode { Off, On, TwoSided, ShadowsOnly }
+    public enum LightProbeUsage { Off, BlendProbes, UseProxyVolume }
+    public enum ReflectionProbeUsage { Off, BlendProbes, BlendProbesAndSkybox, Simple }
     public enum TextureDimension { Cube }
     public enum ReflectionProbeMode { Baked, Realtime, Custom }
     public enum ReflectionProbeRefreshMode { OnAwake, EveryFrame, ViaScripting }
