@@ -72,14 +72,16 @@ public sealed class V18AssemblyTests
 
     private static void AssertContracts(ModuleDefinition module, bool referenceAssembly = false)
     {
-        foreach (PatchMethodContract contract in PatchContracts.Methods.Where(contract => !referenceAssembly || !contract.RuntimeOnly))
+        foreach (PatchMethodContract contract in PatchContracts.Methods.Where(contract =>
+                     contract.AssemblyName == module.Assembly.Name.Name && (!referenceAssembly || !contract.RuntimeOnly)))
         {
             MethodDefinition method = Assert.Single(Type(module, contract.TypeName).Methods, method =>
                 method.Name == contract.Name && method.Parameters.Select(parameter => Name(parameter.ParameterType)).SequenceEqual(contract.Arguments));
             Assert.Equal(contract.ReturnType, Name(method.ReturnType));
             Assert.Equal(contract.IsStatic, method.IsStatic);
         }
-        foreach (PatchFieldContract contract in PatchContracts.Fields.Where(contract => !referenceAssembly || !contract.RuntimeOnly))
+        foreach (PatchFieldContract contract in PatchContracts.Fields.Where(contract =>
+                     contract.AssemblyName == module.Assembly.Name.Name && (!referenceAssembly || !contract.RuntimeOnly)))
         {
             FieldDefinition field = Assert.Single(Type(module, contract.TypeName).Fields, field => field.Name == contract.Name);
             Assert.Equal(contract.FieldType, Name(field.FieldType));
@@ -398,6 +400,12 @@ public sealed class V18AssemblyTests
     {
         using ModuleDefinition game = Game();
         AssertContracts(game);
+        foreach (string assembly in PatchContracts.Methods.Select(value => value.AssemblyName).Distinct().Where(value => value != "Zeepkist"))
+        {
+            using ModuleDefinition owner = ModuleDefinition.ReadModule(Path.Combine(
+                Environment.GetEnvironmentVariable("ZEEPKIST_V18_ASSEMBLIES")!, assembly + ".dll"));
+            AssertContracts(owner);
+        }
     }
 
     [V18Fact]

@@ -15,6 +15,9 @@ internal static class HybridReflectionRuntime
         public bool Enabled;
         public ScreenSpaceReflectionPreset Preset;
         public float Distance;
+        public int Iterations;
+        public float Thickness;
+        public ScreenSpaceReflectionResolution Resolution;
         public bool Applied;
         public Camera Camera = null!;
         public DepthTextureMode AddedFlags;
@@ -24,6 +27,9 @@ internal static class HybridReflectionRuntime
             Settings.enabled.value = Enabled;
             Settings.preset.value = Preset;
             Settings.maximumMarchDistance.value = Distance;
+            Settings.maximumIterationCount.value = Iterations;
+            Settings.thickness.value = Thickness;
+            Settings.resolution.value = Resolution;
             if (Camera != null) Camera.depthTextureMode &= ~AddedFlags;
             Applied = false;
         }
@@ -62,6 +68,8 @@ internal static class HybridReflectionRuntime
             if (!Overrides.TryGetValue(__instance, out var state)) Overrides[__instance] = state = new OverrideState();
             state.Settings = settings; state.Enabled = settings.enabled.value;
             state.Preset = settings.preset.value; state.Distance = settings.maximumMarchDistance.value;
+            state.Iterations = settings.maximumIterationCount.value; state.Thickness = settings.thickness.value;
+            state.Resolution = settings.resolution.value;
             state.Camera = cam; state.Applied = true;
             var required = DepthTextureMode.Depth | DepthTextureMode.MotionVectors;
             state.AddedFlags = required & ~cam.depthTextureMode;
