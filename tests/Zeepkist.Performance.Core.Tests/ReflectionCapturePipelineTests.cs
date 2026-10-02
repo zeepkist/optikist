@@ -22,6 +22,7 @@ public sealed class ReflectionCapturePipelineTests
         Assert.False(pipeline.Poll(0.1)); Assert.True(pipeline.Aborted); Assert.False(pipeline.Pending);
         Assert.Same(original, display.customBakedTexture); Assert.Equal(ReflectionProbeMode.Realtime, display.mode);
         Assert.Equal(7, display.transform.position.x); Assert.True(unfinished.Destroyed);
+        Assert.True(worker.gameObject.Destroyed);
         pipeline.Retire(); Assert.Same(original, display.customBakedTexture);
     }
     [Fact]

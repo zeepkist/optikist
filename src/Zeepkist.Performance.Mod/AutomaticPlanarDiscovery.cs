@@ -10,6 +10,7 @@ namespace ZeepCentraal.Optikist;
 internal sealed class PlanarCandidate
 {
     public MeshRenderer Renderer = null!;
+    public MeshFilter? Filter;
     public Mesh SourceMesh = null!, DrawMesh = null!;
     public int DrawSubmesh, MaterialIndex;
     public Vector3 LocalPoint, LocalNormal;
@@ -18,6 +19,13 @@ internal sealed class PlanarCandidate
     public float Strength => Manual == null ? 0.9f : Manual.Strength;
     public float MaxDistance => Manual == null ? 80 : Manual.MaxDistance;
     public Transform Transform => Renderer.transform;
+}
+
+// Main Unity thread. Notify after mutating shared static geometry in place.
+public static class PlanarReflectionGeometryApi
+{
+    public static void Invalidate(Mesh mesh)
+    { PlanarReflectionRuntime.Invalidate(mesh); AutomaticPlanarDiscovery.Invalidate(mesh); }
 }
 
 internal static class AutomaticPlanarDiscovery
@@ -56,6 +64,13 @@ internal static class AutomaticPlanarDiscovery
     internal static int Count { get; private set; }
 
     public static void Tick()
+    {
+        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnablePlanarReflections) { if (_master != null) Reset(); return; }
+        UnityEngine.Profiling.Profiler.BeginSample("Optikist Planar Discovery");
+        try { TickCore(); }
+        finally { UnityEngine.Profiling.Profiler.EndSample(); }
+    }
+    private static void TickCore()
     {
         if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnablePlanarReflections || ReflectionSuppressionApi.IsSuppressed)
         { if (_master != null) Reset(); return; }
@@ -144,7 +159,7 @@ internal static class AutomaticPlanarDiscovery
         for (int i = 0; i < geometry.Faces.Length; i++)
         {
             var face = geometry.Faces[i]; if (!Reflective(renderer, face.MaterialIndex)) continue;
-            var candidate = new PlanarCandidate { Renderer = renderer, SourceMesh = mesh, DrawMesh = geometry.Draw, DrawSubmesh = i,
+            var candidate = new PlanarCandidate { Renderer = renderer, Filter = filter, SourceMesh = mesh, DrawMesh = geometry.Draw, DrawSubmesh = i,
                 MaterialIndex = face.MaterialIndex, LocalPoint = new Vector3(face.Point.X, face.Point.Y, face.Point.Z),
                 LocalNormal = new Vector3(face.Normal.X, face.Normal.Y, face.Normal.Z), LocalBounds = geometry.Bounds[i] };
             record.Faces.Add(candidate); Count++;
@@ -191,7 +206,7 @@ internal static class AutomaticPlanarDiscovery
         {
             foreach (var candidate in candidates)
             {
-                if (!Seen.Add(candidate) || candidate.Renderer == null) continue;
+                if (!Seen.Add(candidate) || candidate.Renderer == null || candidate.Filter == null || candidate.Filter.sharedMesh != candidate.SourceMesh) continue;
                 var bounds = WorldBounds(candidate.Transform.localToWorldMatrix, candidate.LocalBounds);
                 if (!GeometryUtility.TestPlanesAABB(planes, bounds) || bounds.SqrDistance(camera.transform.position) > 6400) continue;
                 float score = bounds.size.sqrMagnitude / Mathf.Max(1, (bounds.center - camera.transform.position).sqrMagnitude);
@@ -227,6 +242,16 @@ internal static class AutomaticPlanarDiscovery
         }
         foreach (var face in record.Faces) Large.Remove(face);
         Count -= record.Faces.Count; Records.Remove(renderer);
+    }
+    internal static void Invalidate(Mesh mesh)
+    {
+        if (!Geometries.TryGetValue(mesh, out var geometry)) return;
+        var removed = new List<MeshRenderer>();
+        foreach (var record in Records) if (record.Value.Mesh == mesh) removed.Add(record.Key);
+        foreach (var renderer in removed) Remove(renderer);
+        if (geometry.Draw != null) UnityEngine.Object.Destroy(geometry.Draw);
+        if (ReferenceEquals(_pending, geometry)) _pending = null;
+        Geometries.Remove(mesh);
     }
     public static void Reset()
     {

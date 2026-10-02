@@ -47,6 +47,8 @@ experiments/ReflectionAssets/ProjectSettings/*
 !experiments/ReflectionAssets/ProjectSettings/ProjectVersion.txt
 experiments/ReflectionAssets/Assets/PlanarReflectionMath.cs
 experiments/ReflectionAssets/Assets/PlanarReflectionMath.cs.meta
+experiments/ReflectionAssets/Assets/Generated/
+experiments/ReflectionAssets/Assets/Generated.meta
 experiments/UpscalingHarness/Assets/UpscalingCameraCoordinator.cs
 experiments/UpscalingHarness/Assets/UpscalingCameraCoordinator.cs.meta
 experiments/UpscalingHarness/Assets/UpscalingPostProcessContract.cs

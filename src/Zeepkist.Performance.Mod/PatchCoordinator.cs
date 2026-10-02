@@ -64,8 +64,14 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(SetupGame), "OnDestroy", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.CancelPrefix))));
         PatchFastGameLoadModule(harmony, logger);
 
-        Type ssrRenderer = typeof(UnityEngine.Rendering.PostProcessing.PostProcessLayer).Assembly.GetType(
-            "UnityEngine.Rendering.PostProcessing.ScreenSpaceReflectionsRenderer", true);
+        Type? ssrRenderer = typeof(UnityEngine.Rendering.PostProcessing.PostProcessLayer).Assembly.GetType(
+            "UnityEngine.Rendering.PostProcessing.ScreenSpaceReflectionsRenderer", false);
+        if (ssrRenderer == null)
+        {
+            logger.LogWarning("Performance module 'hybrid screen-space reflections' disabled: SSR renderer type absent.");
+            HybridReflectionRuntime.ConfigureModule(false);
+        }
+        else
         HybridReflectionRuntime.ConfigureModule(PatchModuleInstaller.Install(harmony, logger, "hybrid screen-space reflections",
             new PatchSpec(typeof(UnityEngine.Rendering.PostProcessing.PostProcessLayer), "UpdateVolumeSystem", typeof(HybridReflectionRuntime),
                 prefix: nameof(HybridReflectionRuntime.VolumePrefix), postfix: nameof(HybridReflectionRuntime.VolumePostfix)),

@@ -1,5 +1,6 @@
 Shader "Hidden/Optikist/PlanarComposite"
 {
+    Properties { _MainTex ("Source", 2D) = "white" {} }
     CGINCLUDE
     #pragma target 5.0
     #include "UnityCG.cginc"

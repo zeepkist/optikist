@@ -10,6 +10,7 @@ internal sealed class ReflectionCapturePipeline
     private static readonly List<ReflectionCapturePipeline> Retired = new List<ReflectionCapturePipeline>();
     private readonly ReflectionProbe _display;
     private readonly ReflectionProbe _capture;
+    private readonly GameObject _owner;
     private readonly ReflectionProbeMode _originalMode;
     private readonly Texture _originalCustomTexture;
     private readonly bool _originalBoxProjection;
@@ -29,11 +30,11 @@ internal sealed class ReflectionCapturePipeline
         _display = display; _originalMode = display.mode; _originalCustomTexture = display.customBakedTexture;
         _originalBoxProjection = display.boxProjection; _originalSize = display.size; _originalCenter = display.center;
         _originalPosition = display.transform.position;
-        var owner = new GameObject("Optikist Reflection Capture") { hideFlags = HideFlags.HideAndDontSave };
+        _owner = new GameObject("Optikist Reflection Capture") { hideFlags = HideFlags.HideAndDontSave };
         _capture = null!;
         try
         {
-            _capture = owner.AddComponent<ReflectionProbe>();
+            _capture = _owner.AddComponent<ReflectionProbe>();
             _capture.mode = ReflectionProbeMode.Realtime;
             _capture.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
             _capture.size = Vector3.zero; // Capture worker contributes no reflection volume.
@@ -50,7 +51,7 @@ internal sealed class ReflectionCapturePipeline
                 if (!_textures[index].Create()) throw new InvalidOperationException("Reflection buffer creation failed.");
             }
         }
-        catch { if (_capture == null) UnityEngine.Object.Destroy(owner); Destroy(); throw; }
+        catch { Destroy(); throw; }
     }
 
     public bool Matches(ReflectionProbe display) => _textures[0].width == display.resolution &&
@@ -138,7 +139,7 @@ internal sealed class ReflectionCapturePipeline
 
     private void Destroy()
     {
-        if (_capture != null) UnityEngine.Object.Destroy(_capture.gameObject);
+        if (_owner != null) UnityEngine.Object.Destroy(_owner);
         foreach (RenderTexture texture in _textures)
             if (texture != null) UnityEngine.Object.Destroy(texture);
     }

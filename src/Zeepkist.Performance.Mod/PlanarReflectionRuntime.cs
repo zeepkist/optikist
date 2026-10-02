@@ -28,17 +28,25 @@ internal static class PlanarReflectionRuntime
     internal static int Captures { get; private set; }
     internal static int EligibleSurfaces { get; private set; }
     internal static double CaptureAgeMs => _readyFrame < 0 ? double.NaN : Math.Max(0, (Time.realtimeSinceStartup - _lastCapture) * 1000);
-    internal static string SelectedName => _captured == null || _captured.Renderer == null ? "none" : _captured.Renderer.name;
+    internal static string SelectedName => _readyFrame < 0 || _captured == null || _captured.Renderer == null ? "none" : _captured.Renderer.name;
+    internal static ReflectionFallbackReason FallbackReason { get; private set; } = ReflectionFallbackReason.Disabled;
     internal static string Status { get; private set; } = "disabled";
-    private static void SetStatus(string value)
+    private static void SetStatus(string value, ReflectionFallbackReason reason = ReflectionFallbackReason.None)
     {
         if (Status == value) return;
-        Status = value; PerformanceRuntime.Logger.LogInfo("Planar mirrors: " + value);
+        Status = value; FallbackReason = reason; PerformanceRuntime.Logger.LogInfo("Planar mirrors: " + value);
     }
     public static void Initialize()
     {
         if (_subscribed) return;
         Camera.onPreCull += BeforeCamera; Camera.onPreRender += BeforeRender; _subscribed = true;
+    }
+    internal static void TickStatus()
+    {
+        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnablePlanarReflections)
+        { ClearCommands(); EligibleSurfaces = 0; SetStatus("disabled", ReflectionFallbackReason.Disabled); }
+        else if (PlayerManager.Instance == null || PlayerManager.Instance.cameraPlayer1 == null || !PlayerManager.Instance.cameraPlayer1.isActiveAndEnabled)
+        { ClearCommands(); EligibleSurfaces = 0; SetStatus("waiting for gameplay camera", ReflectionFallbackReason.WaitingCamera); }
     }
     public static void Register(PlanarReflectionSurface surface)
     {
@@ -52,6 +60,10 @@ internal static class PlanarReflectionRuntime
     {
         Surfaces.RemoveAll(candidate => ReferenceEquals(candidate.Manual, surface));
         if (_captured != null && ReferenceEquals(_captured.Manual, surface)) { _captured = null; ClearCommands(); }
+    }
+    internal static void Invalidate(Mesh mesh)
+    {
+        if (_captured != null && _captured.SourceMesh == mesh) { _captured = null; ClearCommands(); }
     }
     private static void BeforeRender(Camera camera)
     {
@@ -72,12 +84,12 @@ internal static class PlanarReflectionRuntime
         if (_failed || !PerformanceRuntime.Active || !PerformanceRuntime.Options.EnablePlanarReflections || ReflectionSuppressionApi.IsSuppressed)
         {
             ClearCommands(); EligibleSurfaces = 0;
-            if (!PerformanceRuntime.Options.EnablePlanarReflections || !PerformanceRuntime.Active) SetStatus("disabled");
-            else if (!_failed) SetStatus("externally suppressed");
+            if (!PerformanceRuntime.Options.EnablePlanarReflections || !PerformanceRuntime.Active) SetStatus("disabled", ReflectionFallbackReason.Disabled);
+            else if (!_failed) SetStatus("externally suppressed", ReflectionFallbackReason.Suppressed);
             return;
         }
         if (camera.stereoEnabled || camera.actualRenderingPath != RenderingPath.DeferredShading || camera.rect != new Rect(0, 0, 1, 1))
-        { ClearCommands(); SetStatus("fullscreen deferred camera required; cubemap fallback"); return; }
+        { ClearCommands(); SetStatus("fullscreen deferred camera required; cubemap fallback", ReflectionFallbackReason.UnsupportedCamera); return; }
         if (_preparedFrame == Time.frameCount && ReferenceEquals(camera, _main)) return;
         try
         {
@@ -96,7 +108,7 @@ internal static class PlanarReflectionRuntime
                     surface.LocalNormal = surface.Manual.LocalNormal; surface.LocalPoint = surface.Manual.LocalPlanePoint;
                     surface.DrawSubmesh = surface.MaterialIndex = surface.Manual.MaterialIndex; surface.LocalBounds = surface.SourceMesh.bounds;
                 }
-                if (surface.Renderer == null || surface.DrawMesh == null || surface.SourceMesh == null || !surface.Renderer.enabled ||
+                if (surface.Renderer == null || surface.DrawMesh == null || surface.SourceMesh == null || (surface.Manual == null && (surface.Filter == null || surface.Filter.sharedMesh != surface.SourceMesh)) || !surface.Renderer.enabled ||
                     surface.Renderer.forceRenderingOff || !surface.Renderer.gameObject.activeInHierarchy ||
                     (camera.cullingMask & (1 << surface.Renderer.gameObject.layer)) == 0 ||
                     surface.DrawSubmesh < 0 || surface.DrawSubmesh >= surface.DrawMesh.subMeshCount ||
@@ -111,26 +123,26 @@ internal static class PlanarReflectionRuntime
                 if (ReferenceEquals(surface, _captured)) retainedScore = score;
                 if (score > bestScore) { bestScore = score; best = surface; }
             }
-            if (_captured != null && retainedScore > 0 && retainedScore >= bestScore * 0.8f) best = _captured;
-            if (best == null) { ClearCommands(); SetStatus("no eligible surfaces"); return; }
+            if (_captured != null && PlanarReflectionPolicy.RetainSelection(retainedScore, bestScore)) best = _captured;
+            if (best == null) { ClearCommands(); SetStatus("no eligible surfaces", ReflectionFallbackReason.NoSurfaces); return; }
             EnsureResources(camera); _preparedFrame = Time.frameCount;
             var matrix = best.Transform.localToWorldMatrix;
             PlanarReflectionMath.WorldPlane(matrix, best.LocalPoint, best.LocalNormal, out var currentPlane);
             var stableProjection = camera.nonJitteredProjectionMatrix;
             bool valid = ReferenceEquals(_captured, best) && _captureMesh == best.SourceMesh && _captureSurfaceMatrix == matrix &&
                 _capturePlane == currentPlane && _captureCameraProjection == stableProjection;
-            if (Time.frameCount != _lastFrame && Time.realtimeSinceStartup - _lastCapture >= 1.0 / 30)
+            if (PlanarReflectionPolicy.CaptureDue(Time.frameCount, _lastFrame, Time.realtimeSinceStartup, _lastCapture))
             {
                 Capture(camera, best, currentPlane); _captured = best; _captureMesh = best.SourceMesh; _captureSurfaceMatrix = matrix;
                 _capturePlane = currentPlane; _captureCameraProjection = stableProjection;
                 _lastCapture = Time.realtimeSinceStartup; _lastFrame = Time.frameCount; Captures++; valid = true;
             }
-            if (!valid) { ClearCommands(); SetStatus("awaiting capture; cubemap fallback"); return; }
+            if (!valid) { ClearCommands(); SetStatus("awaiting capture; cubemap fallback", ReflectionFallbackReason.WaitingCapture); return; }
             QueueComposition(camera, best, currentPlane); SetStatus("planar capture available");
         }
         catch (Exception exception)
         {
-            Reset(); _failed = true; SetStatus(exception.Message + "; cubemap fallback");
+            Reset(); _failed = true; SetStatus(exception.Message + "; cubemap fallback", exception is NotSupportedException && exception.Message.StartsWith("reflection bundle", StringComparison.Ordinal) ? ReflectionFallbackReason.MissingBundle : ReflectionFallbackReason.RuntimeFailure);
         }
     }
     private static void EnsureShaders()
@@ -202,7 +214,9 @@ internal static class PlanarReflectionRuntime
         mirror.CopyFrom(source); mirror.enabled = false; mirror.targetTexture = _texture; mirror.rect = new Rect(0, 0, 1, 1);
         mirror.useOcclusionCulling = false; mirror.depthTextureMode = DepthTextureMode.None;
         mirror.clearFlags = source.clearFlags;
-        var sky = mirror.GetComponent<Skybox>() ?? mirror.gameObject.AddComponent<Skybox>(); var originalSky = source.GetComponent<Skybox>();
+        var sky = mirror.GetComponent<Skybox>();
+        if (sky == null) sky = mirror.gameObject.AddComponent<Skybox>();
+        var originalSky = source.GetComponent<Skybox>();
         sky.material = originalSky != null && originalSky.enabled ? originalSky.material : RenderSettings.skybox;
         mirror.transform.position = reflection.MultiplyPoint(source.transform.position);
         mirror.worldToCameraMatrix = source.worldToCameraMatrix * reflection;
@@ -213,13 +227,17 @@ internal static class PlanarReflectionRuntime
         bool previousCulling = GL.invertCulling, previousHidden = surface.Renderer.forceRenderingOff;
         try
         {
+            UnityEngine.Profiling.Profiler.BeginSample("Optikist Planar Capture");
             _rendering = true; if (surface.Manual != null) surface.Renderer.forceRenderingOff = true;
             GL.invertCulling = !previousCulling; mirror.Render(); _texture!.GenerateMips();
         }
-        finally { GL.invertCulling = previousCulling; surface.Renderer.forceRenderingOff = previousHidden; _rendering = false; }
+        finally { GL.invertCulling = previousCulling; surface.Renderer.forceRenderingOff = previousHidden; _rendering = false; UnityEngine.Profiling.Profiler.EndSample(); }
     }
     private static void ClearCommands()
-    { _prepare?.Clear(); _fallback?.Clear(); _readyFrame = -1; Shader.SetGlobalFloat("_OptikistPlanarReady", 0); }
+    {
+        if (_readyFrame < 0 && _preparedFrame < 0) return;
+        _prepare?.Clear(); _fallback?.Clear(); _readyFrame = _preparedFrame = -1; Shader.SetGlobalFloat("_OptikistPlanarReady", 0);
+    }
     private static void DetachCommands()
     {
         if (_main != null)
@@ -238,7 +256,8 @@ internal static class PlanarReflectionRuntime
         if (_material != null) UnityEngine.Object.Destroy(_material);
         if (_bundle != null) _bundle.Unload(true);
         _mirror = null; _texture = _mask = null; _material = null; _hybridShader = null; _bundle = null; _failed = false;
-        _lastCapture = double.NegativeInfinity; _lastFrame = _preparedFrame = -1; EligibleSurfaces = 0; SetStatus("disabled");
+        // Keep global capture budget through toggles, camera changes and scene resets.
+        _preparedFrame = -1; EligibleSurfaces = 0; SetStatus("disabled", ReflectionFallbackReason.Disabled);
     }
     public static void Shutdown()
     {

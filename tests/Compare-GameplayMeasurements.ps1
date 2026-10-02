@@ -14,7 +14,7 @@ $baselineMetadata = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($Baseli
 $optikistMetadata = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($Optikist, '.json')) -Raw | ConvertFrom-Json
 if ($baselineMetadata.Mode -ne 'vanilla' -or $optikistMetadata.Mode -ne 'optikist') { throw 'Expected clean vanilla baseline and active Optikist capture.' }
 foreach ($session in @($baselineMetadata, $optikistMetadata)) {
-    if ($session.SchemaVersion -ne 1 -or !$session.Completed -or !$session.StableConditions) { throw 'Session incomplete, unstable, or unsupported schema.' }
+    if ($session.SchemaVersion -notin @(1, 2) -or !$session.Completed -or !$session.StableConditions) { throw 'Session incomplete, unstable, or unsupported schema.' }
     if ($session.ReplaySha256.Length -ne 64 -or $session.LevelSha256.Length -ne 64) { throw 'Replay and level content fingerprints required.' }
 }
 foreach ($field in @('Scenario','Scene','LevelSha256','ReplaySha256','GameSettingsSha256','UnityVersion','GameVersion',
@@ -109,6 +109,13 @@ $options = $optikistMetadata.OptionsJson | ConvertFrom-Json
     MeanGcBytesPerFrame = @{ Vanilla = if ($baselineGc.Count) { ($baselineGc | Measure-Object -Average).Average } else { $null }; Optikist = if ($optikistGc.Count) { ($optikistGc | Measure-Object -Average).Average } else { $null } }
     MeanDrawCalls = @{ Vanilla = if ($baselineDraw.Count) { ($baselineDraw | Measure-Object -Average).Average } else { $null }; Optikist = if ($optikistDraw.Count) { ($optikistDraw | Measure-Object -Average).Average } else { $null } }
     ReflectionLatencyMs = @{ Vanilla = (Statistics $baselineRows 'reflection_latency_ms'); Optikist = (Statistics $optikistRows 'reflection_latency_ms') }
+    ReflectionSubmissions = @{
+        SsrInvocations = if ((Values $optikistRows 'ssr_invocations').Count) { ((Values $optikistRows 'ssr_invocations') | Measure-Object -Sum).Sum } else { $null }
+        PlanarCaptures = if ((Values $optikistRows 'planar_captures').Count) { ((Values $optikistRows 'planar_captures') | Measure-Object -Sum).Sum } else { $null }
+        PlanarAgeMs = (Statistics $optikistRows 'planar_age_ms' $true)
+        SsrFallbackFrames = @($optikistRows | Where-Object { $_.ssr_fallback_reason -and (Number $_.ssr_fallback_reason) -ne 0 } | Group-Object ssr_fallback_reason | Select-Object Name, Count)
+        PlanarFallbackFrames = @($optikistRows | Where-Object { $_.planar_fallback_reason -and (Number $_.planar_fallback_reason) -ne 0 } | Group-Object planar_fallback_reason | Select-Object Name, Count)
+    }
     LastJobBatchPreparationMs = (Statistics $optikistRows 'job_prepare_ms' $true)
     LastJobBatchWaitMs = (Statistics $optikistRows 'job_wait_ms' $true)
     CameraMaximumDifferenceMetres = $maxPosition; CameraMaximumDifferenceDegrees = $maxAngle

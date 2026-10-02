@@ -1,11 +1,12 @@
 param(
     [Parameter(Mandatory = $true)][string]$GameDirectory,
-    [string]$ModPath = (Join-Path $PSScriptRoot '..\src\Zeepkist.Performance.Mod\bin\Release\net472\ZeepCentraal.Optikist.dll')
+    [string]$ModPath = (Join-Path $PSScriptRoot '..\src\Zeepkist.Performance.Mod\bin\Release\net472\ZeepCentraal.Optikist.dll'),
+    [switch]$IsolatedWorker
 )
 $ErrorActionPreference = 'Stop'
 # HarmonyX 2.7 targets Unity Mono/.NET Framework, not the .NET 8 test host.
-if ($PSVersionTable.PSEdition -ne 'Desktop') {
-    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File $PSCommandPath -GameDirectory $GameDirectory -ModPath $ModPath
+if (!$IsolatedWorker) {
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -GameDirectory $GameDirectory -ModPath $ModPath -IsolatedWorker
     if ($LASTEXITCODE -ne 0) { throw 'Harmony runtime checks failed.' }
     exit
 }
@@ -50,6 +51,28 @@ try {
     $rewritten = @($transpiler.Invoke($null, (, $code)))
     if ($rewritten.Count -ne $code.Count - 18 -or $rewritten[0].opcode -ne [Reflection.Emit.OpCodes]::Ldarg_2 -or
         $rewritten[1].operand.Name -ne 'Assemble') { throw 'Packet transpiler replacement failed.' }
-    Write-Host "Harmony checks passed: six typed accessor initializers; actual V18 packet loop rewritten ($($code.Count) to $($rewritten.Count) instructions)."
+    $contracts = $mod.GetType('ZeepCentraal.Optikist.PatchContractRuntime').GetMethod('Method')
+    $processing = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Unity.Postprocessing.Runtime.dll'))
+    $hybrid = $mod.GetType('ZeepCentraal.Optikist.HybridReflectionRuntime')
+    $lighting = $mod.GetType('ZeepCentraal.Optikist.LightingPatches')
+    $camera = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityEngine.CoreModule.dll')).GetType('UnityEngine.Camera')
+    $command = $camera.Assembly.GetType('UnityEngine.Rendering.CommandBuffer')
+    $targets = @(
+        @{ Type = $processing.GetType('UnityEngine.Rendering.PostProcessing.PostProcessLayer'); Name = 'UpdateVolumeSystem'; Arguments = [Type[]]@($camera, $command);
+            Prefix = $hybrid.GetMethod('VolumePrefix'); Postfix = $hybrid.GetMethod('VolumePostfix'); Finalizer = $null },
+        @{ Type = $processing.GetType('UnityEngine.Rendering.PostProcessing.ScreenSpaceReflectionsRenderer'); Name = 'Render'; Arguments = [Type[]]@($processing.GetType('UnityEngine.Rendering.PostProcessing.PostProcessRenderContext'));
+            Prefix = $hybrid.GetMethod('RenderPrefix'); Postfix = $hybrid.GetMethod('RenderPostfix'); Finalizer = $hybrid.GetMethod('RenderFinalizer') },
+        @{ Type = $game.GetType('BlockEdit_CustomLight'); Name = 'UpdateLight'; Arguments = [Type[]]@([bool]);
+            Prefix = $null; Postfix = $lighting.GetMethod('CustomLightChangedPostfix'); Finalizer = $null }
+    )
+    # Unity ECall bodies cannot compile in CLR. Validate injection here; install/uninstall SSR hooks in native Editor fixtures.
+    $validate = $mod.GetType('ZeepCentraal.Optikist.PatchContractRuntime').GetMethod('ValidateInjection')
+    foreach ($target in $targets) {
+        $method = $contracts.Invoke($null, @($target.Type, $target.Name, $target.Arguments))
+        if (!$method) { throw "Missing runtime contract: $($target.Type.FullName).$($target.Name)" }
+        $patches = [Reflection.MethodInfo[]]@($target.Prefix, $target.Postfix, $target.Finalizer)
+        [void]$validate.Invoke($null, @($method, $patches))
+    }
+    Write-Host "Harmony checks passed: six typed accessor initializers; V18 packet loop rewritten; SSR volume, SSR renderer and custom-light contracts/injections validated. No Unity methods executed. Native SSR installation/cleanup is tested in Unity fixtures."
 }
 finally { [AppDomain]::CurrentDomain.remove_AssemblyResolve($resolver) }

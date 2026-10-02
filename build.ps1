@@ -1,6 +1,7 @@
 param(
     [string]$ZeepkistPath,
     [string]$LoadingSourceAssets,
+    [string]$ReflectionTestGameDirectory,
     [switch]$BuildReflectionAssets,
     [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe'
 )
@@ -27,7 +28,8 @@ if ($LoadingSourceAssets) {
     & (Join-Path $root 'build-loading-ui.ps1') -SourceAssets $LoadingSourceAssets -UnityPath $UnityPath
 }
 if ($BuildReflectionAssets) {
-    & (Join-Path $root 'build-reflections.ps1') -UnityPath $UnityPath
+    $reflectionGame = if ($ReflectionTestGameDirectory) { $ReflectionTestGameDirectory } else { $ZeepkistPath }
+    & (Join-Path $root 'build-reflections.ps1') -UnityPath $UnityPath -GameDirectory $reflectionGame
 }
 
 Invoke-ModDotNet $dotnet @('build', $plugin, '--configuration', 'Release', '--no-restore')
@@ -50,11 +52,17 @@ if (Test-Path $loadingBundle) {
 $reflectionBundle = Join-Path $root 'experiments\ReflectionAssets\Build\ZeepCentraal.Optikist.reflections'
 if (Test-Path -LiteralPath $reflectionBundle) {
     $reflectionLog = Join-Path $root 'experiments\ReflectionAssets\Build\unity-reflections-build.log'
-    if (!(Select-String -LiteralPath $reflectionLog -SimpleMatch 'Reflection AssetBundle validated:')) {
+    if (!(Select-String -LiteralPath $reflectionLog -SimpleMatch 'Reflection AssetBundle validated:') -or
+        !(Select-String -LiteralPath $reflectionLog -SimpleMatch 'Reflection render regressions passed:')) {
         throw 'Reflection bundle exists but has not passed validation.'
     }
     Copy-Item -LiteralPath $reflectionBundle -Destination $artifactOutput -Force
     $installFiles += $reflectionBundle
+    $noticeDirectory = Join-Path $artifactOutput 'ThirdParty\UnityPostProcessing'
+    New-Item -ItemType Directory -Force -Path $noticeDirectory | Out-Null
+    foreach ($notice in @('LICENSE.md', 'SOURCE.md')) {
+        Copy-Item -LiteralPath (Join-Path $root ('experiments\ReflectionAssets\Assets\Vendor\' + $notice)) -Destination $noticeDirectory -Force
+    }
 }
 Write-Host "Built performance mod artifacts in $artifactOutput"
 

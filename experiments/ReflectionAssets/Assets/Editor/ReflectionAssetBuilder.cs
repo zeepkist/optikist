@@ -38,6 +38,7 @@ public static class ReflectionAssetBuilder
         }
         finally { bundle.Unload(true); }
         Debug.Log("Reflection AssetBundle validated: Unity=" + Application.unityVersion);
+        ReflectionRenderRegression.Begin(Path.Combine(output, build.assetBundleName));
     }
 
     private static void ValidateCoordinates()

@@ -24,6 +24,15 @@ public sealed class PatchContractRuntimeTests
     }
 
     [Fact]
+    public void UnregisteredTargetsNeverInstallSilently()
+    {
+        Assert.Null(PatchContractRuntime.Method(FakeType("UnregisteredReflectionTarget"), "Update"));
+        Assert.Null(PatchContractRuntime.Method(FakeType("UnityEngine.Rendering.PostProcessing.PostProcessLayer", methodName: "UpdateVolumeSystem", arguments: new[] { typeof(UnityEngine.Camera) }), "UpdateVolumeSystem"));
+        Assert.NotNull(PatchContractRuntime.Method(FakeType("BlockEdit_CustomLight", methodName: "UpdateLight", arguments: new[] { typeof(bool) }), "UpdateLight"));
+        Assert.Null(PatchContractRuntime.Method(FakeType("BlockEdit_CustomLight", methodName: "UpdateLight", arguments: new[] { typeof(int) }), "UpdateLight"));
+    }
+
+    [Fact]
     public void AcceptsCompleteContractAndRejectsChangedArgumentsReturnAndStaticness()
     {
         Type valid = FakeType("Extensions", methodName: "FastCSVSplit", returnType: typeof(string[]), arguments: new[] { typeof(string) }, isStatic: true);

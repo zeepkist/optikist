@@ -19,4 +19,3 @@ public sealed class PlanarReflectionSurface : MonoBehaviour
     }
     private void OnDisable() => PlanarReflectionRuntime.Unregister(this);
 }
-

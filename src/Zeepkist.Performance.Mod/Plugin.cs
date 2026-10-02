@@ -124,6 +124,7 @@ internal static class PerformanceRuntime
         LightingRuntime.Tick();
         ReflectionRuntime.Tick();
         HybridReflectionRuntime.TickStatus();
+        PlanarReflectionRuntime.TickStatus();
         AutomaticPlanarDiscovery.Tick();
     }
 

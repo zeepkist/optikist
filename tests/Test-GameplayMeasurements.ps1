@@ -1,5 +1,6 @@
+param([string]$CoreAssembly = (Join-Path $PSScriptRoot '..\src\Zeepkist.Performance.Core\bin\Release\netstandard2.0\Zeepkist.Performance.Core.dll'))
 $ErrorActionPreference = 'Stop'
-$core = Join-Path $PSScriptRoot '..\src\Zeepkist.Performance.Core\bin\Release\netstandard2.0\Zeepkist.Performance.Core.dll'
+$core = $CoreAssembly
 [void][Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $core))
 $testRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot ('Zeepkist.Performance.Core.Tests\obj\measurement-check-' + [Guid]::NewGuid().ToString('N'))))
 New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
@@ -17,10 +18,15 @@ function WriteCapture([string]$mode, [double]$frameMs, [double]$cameraOffset = 0
             $sample.CpuMs = [double]::NaN; $sample.GpuMs = [double]::NaN
             $sample.MainThreadMs = [double]::NaN; $sample.GcBytes = [double]::NaN; $sample.DrawCalls = [double]::NaN
             $sample.ReflectionLatencyMs = [double]::NaN; $sample.JobPreparationMs = [double]::NaN; $sample.JobWaitMs = [double]::NaN
+            $sample.SsrInvocations = if ($mode -eq 'optikist') { 1 } else { [double]::NaN }
+            $sample.PlanarCaptures = if ($mode -eq 'optikist' -and $index % 3 -eq 0) { 1 } elseif ($mode -eq 'optikist') { 0 } else { [double]::NaN }
+            $sample.PlanarAgeMs = if ($mode -eq 'optikist') { 12 } else { [double]::NaN }
+            $sample.SsrFallbackReason = if ($mode -eq 'optikist') { 0 } else { [double]::NaN }
+            $sample.PlanarFallbackReason = if ($mode -eq 'optikist') { 7 } else { [double]::NaN }
             $sample.WriteCsv($writer)
         }
     } finally { $writer.Dispose() }
-    $metadata = @{ SchemaVersion = 1; Mode = $mode; Completed = $true; StableConditions = $true; Frames = $count;
+    $metadata = @{ SchemaVersion = 2; Mode = $mode; Completed = $true; StableConditions = $true; Frames = $count;
         Scenario = 'LargeTrack'; Scene = 'GameScene'; LevelSha256 = 'a' * 64; ReplaySha256 = 'b' * 64;
         GameSettingsSha256 = 'c' * 64; UnityVersion = 'test'; GameVersion = 'test'; PluginVersion = 'test';
         GraphicsApi = 'test'; Gpu = 'test'; Cpu = 'test'; OtherMods = ''; Width = 1920; Height = 1080;
@@ -38,20 +44,24 @@ function ExpectFailure([string]$pattern, [scriptblock]$action) {
 try {
     $baseline = WriteCapture 'vanilla' 20
     $optikist = WriteCapture 'optikist' 10
-    $result = & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist | ConvertFrom-Json
+    $result = & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist -CoreAssembly $core | ConvertFrom-Json
     if ([Math]::Abs($result.MeanFps.GainPercent - 100) -gt 0.00001 -or $null -ne $result.GpuMs.Vanilla -or $null -ne $result.GpuMs.Optikist) {
         throw 'Known FPS ratio or unavailable GPU metric validation failed.'
+    }
+    if ($result.ReflectionSubmissions.SsrInvocations -ne 1000 -or $result.ReflectionSubmissions.PlanarCaptures -ne 333 -or
+        $result.ReflectionSubmissions.PlanarAgeMs.MeanMs -ne 12 -or $result.ReflectionSubmissions.PlanarFallbackFrames[0].Name -ne '7') {
+        throw 'Reflection invocation, capture, age or fallback measurement failed.'
     }
     $metadataPath = [IO.Path]::ChangeExtension($optikist, '.json')
     $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
     $metadata.ReplaySha256 = 'd' * 64
     $metadata | ConvertTo-Json | Set-Content -LiteralPath $metadataPath -Encoding UTF8
-    ExpectFailure 'Session mismatch: ReplaySha256' { & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist }
+    ExpectFailure 'Session mismatch: ReplaySha256' { & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist -CoreAssembly $core }
     $optikist = WriteCapture 'optikist' 10 5
-    ExpectFailure 'Camera trajectory mismatch:*' { & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist }
+    ExpectFailure 'Camera trajectory mismatch:*' { & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist -CoreAssembly $core }
     $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json; $metadata.Completed = $false
     $metadata | ConvertTo-Json | Set-Content -LiteralPath $metadataPath -Encoding UTF8
-    ExpectFailure 'Session incomplete*' { & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist }
+    ExpectFailure 'Session incomplete*' { & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist -CoreAssembly $core }
     Write-Host 'Gameplay comparison checks passed: FPS ratio, missing GPU timing, replay mismatch, camera mismatch, incomplete session.'
 } finally {
     $resolved = [IO.Path]::GetFullPath($testRoot)

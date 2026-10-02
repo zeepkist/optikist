@@ -28,18 +28,8 @@ internal static class HybridReflectionRuntime
         if (__state.Resources != null) __state.Resources.shaders.screenSpaceReflections = __state.Original;
         return __exception;
     }
-    private sealed class OverrideState
+    private sealed class OverrideState : NativeSsrOverride
     {
-        public ScreenSpaceReflections Settings = null!;
-        public bool Enabled;
-        public ScreenSpaceReflectionPreset Preset;
-        public float Distance;
-        public int Iterations;
-        public float Thickness;
-        public ScreenSpaceReflectionResolution Resolution;
-        public bool Applied;
-        public Camera Camera = null!;
-        public DepthTextureMode AddedFlags;
         public Camera? CapabilityCamera;
         public PostProcessResources? CapabilityResources;
         public Shader? CapabilityShader;
@@ -50,18 +40,6 @@ internal static class HybridReflectionRuntime
         public GraphicsDeviceType CapabilityDevice;
         public double CapabilityCheckedAt = double.NegativeInfinity;
         public string CapabilityFailure = string.Empty;
-        public void Restore()
-        {
-            if (!Applied || Settings == null) return;
-            Settings.enabled.value = Enabled;
-            Settings.preset.value = Preset;
-            Settings.maximumMarchDistance.value = Distance;
-            Settings.maximumIterationCount.value = Iterations;
-            Settings.thickness.value = Thickness;
-            Settings.resolution.value = Resolution;
-            if (Camera != null) Camera.depthTextureMode &= ~AddedFlags;
-            Applied = false;
-        }
     }
     private static readonly Dictionary<PostProcessLayer, OverrideState> Overrides = new Dictionary<PostProcessLayer, OverrideState>();
     private static readonly AccessTools.FieldRef<PostProcessLayer, PostProcessResources> Resources =
@@ -69,6 +47,7 @@ internal static class HybridReflectionRuntime
     private static bool _operational = true;
     private static bool _installed;
     internal static string Status { get; private set; } = "disabled";
+    internal static ReflectionFallbackReason FallbackReason { get; private set; } = ReflectionFallbackReason.Disabled;
     internal static RenderingPath CameraPath { get; private set; }
     internal static long Invocations { get; private set; }
     internal static int LastRenderFrame { get; private set; } = -1;
@@ -76,16 +55,16 @@ internal static class HybridReflectionRuntime
     public static void ConfigureModule(bool installed) { _installed = installed; TickStatus(); }
     public static void TickStatus()
     {
-        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableScreenSpaceReflections) SetStatus("disabled; native settings restored");
-        else if (!_installed) SetStatus("patch unavailable; cubemap fallback");
-        else if (!_operational) SetStatus("runtime failure; cubemap fallback");
-        else if (ReflectionSuppressionApi.IsSuppressed) SetStatus("externally suppressed");
-        else if (PlayerManager.Instance == null || PlayerManager.Instance.cameraPlayer1 == null) SetStatus("waiting for gameplay camera");
+        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableScreenSpaceReflections) SetStatus("disabled; native settings restored", ReflectionFallbackReason.Disabled);
+        else if (!_installed) SetStatus("patch unavailable; cubemap fallback", ReflectionFallbackReason.PatchUnavailable);
+        else if (!_operational) SetStatus("runtime failure; cubemap fallback", ReflectionFallbackReason.RuntimeFailure);
+        else if (ReflectionSuppressionApi.IsSuppressed) SetStatus("externally suppressed", ReflectionFallbackReason.Suppressed);
+        else if (PlayerManager.Instance == null || PlayerManager.Instance.cameraPlayer1 == null) SetStatus("waiting for gameplay camera", ReflectionFallbackReason.WaitingCamera);
     }
-    private static void SetStatus(string value)
+    private static void SetStatus(string value, ReflectionFallbackReason reason = ReflectionFallbackReason.None)
     {
         if (Status == value) return;
-        Status = value;
+        Status = value; FallbackReason = reason;
         PerformanceRuntime.Logger.LogInfo("Screen reflections: " + value);
     }
     public static void RenderPostfix(PostProcessRenderContext context)
@@ -112,26 +91,16 @@ internal static class HybridReflectionRuntime
             CameraPath = cam.actualRenderingPath;
             if (!Overrides.TryGetValue(__instance, out var state)) Overrides[__instance] = state = new OverrideState();
             string failure = CachedFailure(state, cam, resources);
-            if (failure.Length != 0) { SetStatus(failure + "; cubemap fallback"); return; }
+            if (failure.Length != 0) { SetStatus(failure + "; cubemap fallback", cam.stereoEnabled || CameraPath != RenderingPath.DeferredShading ? ReflectionFallbackReason.UnsupportedCamera : ReflectionFallbackReason.MissingCapability); return; }
             var settings = __instance.GetSettings<ScreenSpaceReflections>();
-            state.Settings = settings; state.Enabled = settings.enabled.value;
-            state.Preset = settings.preset.value; state.Distance = settings.maximumMarchDistance.value;
-            state.Iterations = settings.maximumIterationCount.value; state.Thickness = settings.thickness.value;
-            state.Resolution = settings.resolution.value;
-            state.Camera = cam; state.Applied = true;
-            var required = DepthTextureMode.Depth | DepthTextureMode.MotionVectors;
-            state.AddedFlags = required & ~cam.depthTextureMode;
-            cam.depthTextureMode |= required;
-            settings.enabled.value = true;
-            settings.preset.value = ScreenSpaceReflectionPreset.Medium;
-            settings.maximumMarchDistance.value = 80;
-            if (LastRenderFrame < Time.frameCount - 1) SetStatus("SSR configured; awaiting renderer");
+            state.Apply(settings, cam);
+            if (LastRenderFrame < Time.frameCount - 1) SetStatus("SSR configured; awaiting renderer", ReflectionFallbackReason.WaitingCapture);
         }
         catch (Exception exception)
         {
             Reset(); _operational = false;
             PerformanceRuntime.Logger.LogWarning($"Hybrid SSR disabled: {exception.Message}");
-            SetStatus("runtime failure; cubemap fallback");
+            SetStatus("runtime failure; cubemap fallback", ReflectionFallbackReason.RuntimeFailure);
         }
     }
 
@@ -143,6 +112,7 @@ internal static class HybridReflectionRuntime
         if (!SystemInfo.supportsComputeShaders) return "compute shaders unavailable";
         if (SystemInfo.copyTextureSupport == CopyTextureSupport.None) return "texture copy unavailable";
         if (resources == null) return "post-processing resources absent";
+        if (resources.shaders == null || resources.computeShaders == null) return "post-processing shader resources absent";
         var shader = resources.shaders.screenSpaceReflections;
         if (shader == null || !shader.isSupported || shader.passCount < 4) return "SSR shader absent or unsupported";
         var compute = resources.computeShaders.gaussianDownsample;
@@ -153,8 +123,8 @@ internal static class HybridReflectionRuntime
 
     private static string CachedFailure(OverrideState state, Camera camera, PostProcessResources? resources)
     {
-        Shader? shader = resources == null ? null : resources.shaders.screenSpaceReflections;
-        ComputeShader? compute = resources == null ? null : resources.computeShaders.gaussianDownsample;
+        Shader? shader = resources == null || resources.shaders == null ? null : resources.shaders.screenSpaceReflections;
+        ComputeShader? compute = resources == null || resources.computeShaders == null ? null : resources.computeShaders.gaussianDownsample;
         Texture? noise = resources == null || resources.blueNoise256 == null || resources.blueNoise256.Length == 0 ? null : resources.blueNoise256[0];
         double now = Time.realtimeSinceStartup; var device = SystemInfo.graphicsDeviceType;
         if (!ReferenceEquals(state.CapabilityCamera, camera) || !ReferenceEquals(state.CapabilityResources, resources) ||
@@ -173,7 +143,7 @@ internal static class HybridReflectionRuntime
     public static void Reset()
     {
         foreach (var state in Overrides.Values) state.Restore();
-        Overrides.Clear(); _operational = true; SetStatus("disabled; native settings restored");
+        Overrides.Clear(); _operational = true; SetStatus("disabled; native settings restored", ReflectionFallbackReason.Disabled);
         PlanarReflectionRuntime.Reset();
     }
 }
