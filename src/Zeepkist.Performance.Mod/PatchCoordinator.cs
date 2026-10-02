@@ -70,7 +70,8 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(UnityEngine.Rendering.PostProcessing.PostProcessLayer), "UpdateVolumeSystem", typeof(HybridReflectionRuntime),
                 prefix: nameof(HybridReflectionRuntime.VolumePrefix), postfix: nameof(HybridReflectionRuntime.VolumePostfix)),
             new PatchSpec(ssrRenderer, "Render", typeof(HybridReflectionRuntime),
-                postfix: nameof(HybridReflectionRuntime.RenderPostfix))));
+                prefix: nameof(HybridReflectionRuntime.RenderPrefix), postfix: nameof(HybridReflectionRuntime.RenderPostfix),
+                finalizer: nameof(HybridReflectionRuntime.RenderFinalizer))));
 
         Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);
         Patch(harmony, logger, "legacy CSV parser", gameExtensions, "FastCSVSplit",

@@ -9,6 +9,25 @@ namespace ZeepCentraal.Optikist;
 
 internal static class HybridReflectionRuntime
 {
+    internal struct ShaderLease
+    {
+        public PostProcessResources? Resources;
+        public Shader? Original;
+    }
+    public static void RenderPrefix(PostProcessRenderContext context, out ShaderLease __state)
+    {
+        __state = default;
+        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnablePlanarReflections || ReflectionSuppressionApi.IsSuppressed) return;
+        var shader = PlanarReflectionRuntime.PrepareForSsr(context.camera);
+        if (shader == null || context.resources == null) return;
+        __state = new ShaderLease { Resources = context.resources, Original = context.resources.shaders.screenSpaceReflections };
+        context.resources.shaders.screenSpaceReflections = shader;
+    }
+    public static Exception? RenderFinalizer(Exception? __exception, ShaderLease __state)
+    {
+        if (__state.Resources != null) __state.Resources.shaders.screenSpaceReflections = __state.Original;
+        return __exception;
+    }
     private sealed class OverrideState
     {
         public ScreenSpaceReflections Settings = null!;
