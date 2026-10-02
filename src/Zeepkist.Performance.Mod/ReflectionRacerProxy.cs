@@ -15,7 +15,7 @@ internal static class ReflectionRacerProxyRuntime
         public MeshFilter? ProxyMeshFilter;
         public SkinnedMeshRenderer? SourceSkinned;
         public SkinnedMeshRenderer? ProxySkinned;
-        public readonly MaterialPropertyBlock PropertyBlock = new MaterialPropertyBlock();
+        public readonly ReflectionRendererSync Sync = new ReflectionRendererSync();
     }
 
     private const string ProxyName = "ZeepCentraal Reflection Racer Proxy";
@@ -254,7 +254,6 @@ internal static class ReflectionRacerProxyRuntime
             proxy = proxyObject.AddComponent<MeshRenderer>();
         }
 
-        proxy.sharedMaterials = source.sharedMaterials;
         proxy.shadowCastingMode = source.shadowCastingMode;
         proxy.receiveShadows = source.receiveShadows;
         proxy.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
@@ -299,9 +298,7 @@ internal static class ReflectionRacerProxyRuntime
             if (proxy.receiveShadows != source.receiveShadows)
                 proxy.receiveShadows = source.receiveShadows;
 
-            entry.PropertyBlock.Clear();
-            source.GetPropertyBlock(entry.PropertyBlock);
-            proxy.SetPropertyBlock(entry.PropertyBlock);
+            entry.Sync.Synchronize(source, proxy);
 
             if (entry.SourceMeshFilter != null &&
                 entry.ProxyMeshFilter != null &&
@@ -310,27 +307,6 @@ internal static class ReflectionRacerProxyRuntime
                 entry.ProxyMeshFilter.sharedMesh = entry.SourceMeshFilter.sharedMesh;
             }
 
-            if (entry.SourceSkinned != null && entry.ProxySkinned != null)
-                SynchronizeSkinnedMesh(entry.SourceSkinned, entry.ProxySkinned);
-        }
-    }
-
-    private static void SynchronizeSkinnedMesh(
-        SkinnedMeshRenderer source,
-        SkinnedMeshRenderer proxy)
-    {
-        if (proxy.sharedMesh != source.sharedMesh)
-            proxy.sharedMesh = source.sharedMesh;
-        proxy.localBounds = source.localBounds;
-
-        Mesh mesh = source.sharedMesh;
-        if (mesh == null)
-            return;
-        for (int index = 0; index < mesh.blendShapeCount; index++)
-        {
-            float weight = source.GetBlendShapeWeight(index);
-            if (proxy.GetBlendShapeWeight(index) != weight)
-                proxy.SetBlendShapeWeight(index, weight);
         }
     }
 

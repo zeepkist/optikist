@@ -4,6 +4,11 @@ BepInEx 5 / ZeepSDK plugin for Zeepkist V18. Reduces avoidable CPU work, managed
 physics simulation, level-list parsing, and reflection/volumetric resource retention. Most defaults
 preserve vanilla output; custom-light budgets deliberately bound excessive light rendering.
 
+Racer reflection proxies synchronize shared material slots, renderer property blocks, and indexed
+material property blocks at capture time. Empty overrides clear old values. Cosmetic invalidation
+rebuilds renderer and bone layouts; mesh and root-bone replacements refresh skinning. Stable material
+slots reuse buffers without cloning materials.
+
 ## Requirements
 
 - Zeepkist V18

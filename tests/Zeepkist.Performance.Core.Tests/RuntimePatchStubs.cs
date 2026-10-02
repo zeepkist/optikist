@@ -42,6 +42,16 @@ namespace UnityEngine
     }
     public class Renderer : Component
     {
+        public Material[] sharedMaterials = Array.Empty<Material>();
+        public void GetSharedMaterials(List<Material> materials) { materials.Clear(); materials.AddRange(sharedMaterials); }
+        private readonly MaterialPropertyBlock _global = new();
+        private readonly Dictionary<int, MaterialPropertyBlock> _indexed = new();
+        public void GetPropertyBlock(MaterialPropertyBlock block) => block.Copy(_global);
+        public void GetPropertyBlock(MaterialPropertyBlock block, int index)
+        { if (_indexed.TryGetValue(index, out var stored)) block.Copy(stored); else block.Clear(); }
+        public void SetPropertyBlock(MaterialPropertyBlock? block) { if (block == null) _global.Clear(); else _global.Copy(block); }
+        public void SetPropertyBlock(MaterialPropertyBlock? block, int index)
+        { if (block == null) _indexed.Remove(index); else { if (!_indexed.TryGetValue(index, out var stored)) _indexed[index] = stored = new(); stored.Copy(block); } }
         private Material? _material = new();
         public int Assignments;
         [System.Diagnostics.CodeAnalysis.AllowNull]
@@ -49,6 +59,29 @@ namespace UnityEngine
         public Material material => _material!;
     }
     public class MeshRenderer : Renderer { }
+    public class MaterialPropertyBlock
+    {
+        private readonly Dictionary<int, float> _values = new();
+        public bool isEmpty => _values.Count == 0;
+        public void Clear() => _values.Clear();
+        public void Copy(MaterialPropertyBlock other) { Clear(); foreach (var pair in other._values) _values.Add(pair.Key, pair.Value); }
+        public void SetFloat(int id, float value) => _values[id] = value;
+        public float GetFloat(int id) => _values.TryGetValue(id, out float value) ? value : 0;
+    }
+    public struct Bounds { public int Value; public static bool operator ==(Bounds left, Bounds right) => left.Value == right.Value; public static bool operator !=(Bounds left, Bounds right) => !(left == right); public override bool Equals(object? other) => other is Bounds bounds && this == bounds; public override int GetHashCode() => Value; }
+    public class Mesh : Object { public int blendShapeCount; }
+    public enum SkinQuality { Auto, Bone1, Bone2, Bone4 }
+    public class SkinnedMeshRenderer : Renderer
+    {
+        public Mesh sharedMesh = null!;
+        public Transform[] bones = Array.Empty<Transform>();
+        public Transform rootBone = null!;
+        public SkinQuality quality;
+        public Bounds localBounds;
+        private readonly Dictionary<int, float> _weights = new();
+        public float GetBlendShapeWeight(int index) => _weights.TryGetValue(index, out float value) ? value : 0;
+        public void SetBlendShapeWeight(int index, float value) => _weights[index] = value;
+    }
     public static class Time { public static int frameCount; }
     public static class Random { public static int Range(int min, int max) => min; }
 }
