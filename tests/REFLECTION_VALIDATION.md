@@ -3,16 +3,17 @@
 Run Release build, managed tests, V18 compatibility checks, and CLR Harmony contract checks:
 
 ```powershell
-dotnet build Zeepkist.Performance.Mod.sln --configuration Release
 $env:ZEEPKIST_V18_ASSEMBLIES = 'path/to/Zeepkist/Zeepkist_Data/Managed'
-$env:OPTIKIST_ASSEMBLY = (Resolve-Path 'src/Zeepkist.Performance.Mod/bin/Release/net472/ZeepCentraal.Optikist.dll').Path
-dotnet test tests/Zeepkist.Performance.Core.Tests --configuration Release --no-build
+./build.ps1
+$env:OPTIKIST_ASSEMBLY = (Resolve-Path 'artifacts/performance-mod/ZeepCentraal.Optikist.dll').Path
 ./tests/Test-HarmonyRuntime.ps1 -GameDirectory 'path/to/Zeepkist' -ModPath $env:OPTIKIST_ASSEMBLY
-./tests/Test-GameplayMeasurements.ps1
 ```
 
-If another process locks default outputs, pass a workspace `-p:BaseOutputPath=...` to build/test and
-point `OPTIKIST_ASSEMBLY`, `-ModPath`, and measurement `-CoreAssembly` at corresponding new outputs.
+`build.ps1` includes managed/V18 tests, gameplay comparison checks and DLL isolation regressions.
+Each run uses fresh temporary outputs, even when an older interactive shell locks default `bin`
+outputs. Measurement scripts release their assemblies when child PowerShell processes exit.
+For direct `dotnet` commands with locked default outputs, pass a workspace `-p:BaseOutputPath=...`
+to build/test and point `OPTIKIST_ASSEMBLY`, `-ModPath`, and measurement `-CoreAssembly` at those outputs.
 
 Run shader/bundle validation and real GPU fixtures with licensed Unity 2021.3.10f1:
 

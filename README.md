@@ -374,6 +374,13 @@ ZeepCentraal.Optikist.dll
 ZeepCentraal.Optikist.loading  (when built; required for consolidated loading)
 ```
 
+`build.ps1` builds and tests fresh Release outputs under a temporary `artifacts\build-<id>`
+directory, then removes that directory. V18 checks inspect the fresh plugin DLL. Existing locks
+on default `bin` outputs do not block this build. Gameplay comparison scripts run in child
+PowerShell processes, so repeated checks neither lock DLLs in the caller nor reuse old assemblies.
+An older terminal that already loaded a DLL must exit before direct `dotnet build` can overwrite
+that default output. No terminal is stopped automatically.
+
 Manual installation: copy the DLL and available bundles into:
 
 ```text

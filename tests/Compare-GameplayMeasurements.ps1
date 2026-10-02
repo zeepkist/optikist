@@ -3,9 +3,19 @@ param(
     [Parameter(Mandatory = $true)][string]$Optikist,
     [double]$PositionToleranceMetres = 1,
     [double]$AngleToleranceDegrees = 2,
-    [string]$CoreAssembly = (Join-Path $PSScriptRoot '..\src\Zeepkist.Performance.Core\bin\Release\netstandard2.0\Zeepkist.Performance.Core.dll')
+    [string]$CoreAssembly = (Join-Path $PSScriptRoot '..\src\Zeepkist.Performance.Core\bin\Release\netstandard2.0\Zeepkist.Performance.Core.dll'),
+    [switch]$IsolatedWorker
 )
 $ErrorActionPreference = 'Stop'
+if (!$IsolatedWorker) {
+    . (Join-Path $PSScriptRoot '..\build-common.ps1')
+    Invoke-ModPowerShellWorker $PSCommandPath @{
+        Baseline = $Baseline; Optikist = $Optikist; CoreAssembly = $CoreAssembly;
+        PositionToleranceMetres = $PositionToleranceMetres; AngleToleranceDegrees = $AngleToleranceDegrees;
+        IsolatedWorker = $true
+    }
+    return
+}
 if ($PositionToleranceMetres -lt 0 -or $AngleToleranceDegrees -lt 0 -or
     [double]::IsNaN($PositionToleranceMetres) -or [double]::IsInfinity($PositionToleranceMetres) -or
     [double]::IsNaN($AngleToleranceDegrees) -or [double]::IsInfinity($AngleToleranceDegrees)) { throw 'Trajectory tolerances must be finite and non-negative.' }

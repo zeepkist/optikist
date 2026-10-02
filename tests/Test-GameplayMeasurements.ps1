@@ -1,5 +1,13 @@
-param([string]$CoreAssembly = (Join-Path $PSScriptRoot '..\src\Zeepkist.Performance.Core\bin\Release\netstandard2.0\Zeepkist.Performance.Core.dll'))
+param(
+    [string]$CoreAssembly = (Join-Path $PSScriptRoot '..\src\Zeepkist.Performance.Core\bin\Release\netstandard2.0\Zeepkist.Performance.Core.dll'),
+    [switch]$IsolatedWorker
+)
 $ErrorActionPreference = 'Stop'
+if (!$IsolatedWorker) {
+    . (Join-Path $PSScriptRoot '..\build-common.ps1')
+    Invoke-ModPowerShellWorker $PSCommandPath @{ CoreAssembly = $CoreAssembly; IsolatedWorker = $true }
+    return
+}
 $core = $CoreAssembly
 [void][Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $core))
 $testRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot ('Zeepkist.Performance.Core.Tests\obj\measurement-check-' + [Guid]::NewGuid().ToString('N'))))
