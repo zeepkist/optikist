@@ -7,6 +7,9 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\FastLoadText.cs" Link="FastLoadText.cs" />
+    <Compile Include="..\..\src\Zeepkist.Performance.Mod\ReceivedLevelAssemblyPattern.cs" Link="ReceivedLevelAssemblyPattern.cs" />
+    <Compile Include="..\..\src\Zeepkist.Performance.Mod\ParticlePoolRuntime.cs" Link="ParticlePoolRuntime.cs" />
+    <Compile Include="..\..\src\Zeepkist.Performance.Mod\MaterialLifetimePatches.cs" Link="MaterialLifetimePatches.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\PatchContracts.cs" Link="PatchContracts.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\PatchContractRuntime.cs" Link="PatchContractRuntime.cs" />
     <ProjectReference Include="..\..\src\Zeepkist.Performance.Core\Zeepkist.Performance.Core.csproj" />

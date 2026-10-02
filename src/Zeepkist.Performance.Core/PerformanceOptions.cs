@@ -48,7 +48,7 @@ public sealed class PerformanceOptions
     public float WheelPhysicsLodStartDistance = 32f;
     public int DistantWheelRaycastInterval = 4;
     public bool EnableRealtimeProbeThrottling = true;
-    public int RealtimeProbeUpdatesPerSecond = 10;
+    public int RealtimeProbeUpdatesPerSecond = 60;
     public float RealtimeProbeMovementThreshold = 1f;
     public bool EnableScriptedProbeTimeSlicing = true;
     public bool EnableCameraOriginRacerReflections = true;

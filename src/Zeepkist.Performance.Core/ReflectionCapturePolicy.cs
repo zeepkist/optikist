@@ -21,6 +21,9 @@ public static class ReflectionCapturePolicy
     public const int FirstProxyLayer = 25;
     public const int LastProxyLayer = 31;
 
+    internal static bool ShouldSynchronizeProxies(bool throttling, bool captureDue, bool captureInFlight)
+        => !throttling || captureDue || captureInFlight;
+
     public static bool ShouldFollowCamera(
         bool pluginEnabled,
         bool optionEnabled,

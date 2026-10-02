@@ -207,7 +207,24 @@ public sealed class V18AssemblyTests
         Assert.Contains(method.Body.Instructions, instruction => instruction.Operand is FieldReference field &&
             field.Name == "EnableLightSelectionOptimization");
         Assert.Contains(method.Body.Instructions, instruction => instruction.Operand is MethodReference target &&
-            target.Name == "Select" && target.Parameters.Count == 9);
+            target.DeclaringType.FullName == "ZeepCentraal.Optikist.CustomLightBudgetSelector" &&
+            target.Name == "SelectUnique" && target.Parameters.Count == 9);
+    }
+
+    [V18Fact]
+    public void WheelAndLightHotPathsAvoidBoxingAndReflectionValueAccess()
+    {
+        using ModuleDefinition mod = Mod();
+        foreach (var target in new[] {
+            ("GhostRuntime", "UpdateWheel"), ("GhostRuntime", "CommitWheelHit"), ("GhostRuntime", "ApplyWheelVisuals"),
+            ("LightingRuntime", "BeforeLightLodUpdate"), ("LightingRuntime", "AfterLightLodUpdate"),
+            ("LightingRuntime", "SetLightLodState"), ("ParticlePoolRuntime", "BeforeUpdate"), ("ParticlePoolRuntime", "Tick") })
+        {
+            MethodDefinition method = Method(mod, "ZeepCentraal.Optikist." + target.Item1, target.Item2);
+            Assert.DoesNotContain(method.Body.Instructions, instruction => instruction.OpCode.Code == Code.Box);
+            Assert.DoesNotContain(method.Body.Instructions, instruction => instruction.Operand is MethodReference call &&
+                call.DeclaringType.FullName == "System.Reflection.FieldInfo" && (call.Name == "GetValue" || call.Name == "SetValue"));
+        }
     }
 
     [V18Fact]

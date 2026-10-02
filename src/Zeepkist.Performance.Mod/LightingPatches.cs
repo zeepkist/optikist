@@ -25,6 +25,34 @@ internal static class LightingRuntime
         public bool VolumetricBudgetAllowed = true;
         public bool ShadowBudgetAllowed = true;
         public int Phase;
+        public bool SyncDirty = true;
+        public LightSyncSnapshot Synced;
+    }
+
+    private readonly struct LightSyncSnapshot
+    {
+        private readonly int _flags;
+        private readonly LightShadows _shadows;
+        private readonly float _distance, _shadowDistance, _previousDistance;
+
+        public LightSyncSnapshot(LightLOD lod, BaseGameSettingsScriptableObject settings,
+            bool categoryEnabled, bool onlineAllowed, float distance, float shadowDistance,
+            LightShadows shadows, bool volumetrics, bool volumetricShadows, bool checksDistance,
+            float previousDistance)
+        {
+            _flags = (categoryEnabled ? 1 : 0) | (onlineAllowed ? 2 : 0) |
+                (volumetrics ? 4 : 0) | (volumetricShadows ? 8 : 0) | (checksDistance ? 16 : 0) |
+                (settings.graphics_volumetric_light ? 32 : 0) | (settings.shadows_volumetric ? 64 : 0) |
+                (GlobalShadowsEnabled(settings) ? 128 : 0) | (lod.overrideDisableVolumetric ? 256 : 0) |
+                (lod.thisLightType == LightLOD.LightLODEnumThing.Directional ? 512 : 0);
+            _shadows = shadows;
+            _distance = distance; _shadowDistance = shadowDistance; _previousDistance = previousDistance;
+        }
+
+        public bool Matches(LightSyncSnapshot other)
+            => _flags == other._flags && _shadows == other._shadows &&
+               _distance.Equals(other._distance) && _shadowDistance.Equals(other._shadowDistance) &&
+               _previousDistance.Equals(other._previousDistance);
     }
 
     private sealed class CameraState
@@ -64,11 +92,11 @@ internal static class LightingRuntime
     private static readonly HashSet<LampBrightness> Lamps = new HashSet<LampBrightness>();
     private static readonly HashSet<SkyboxManager> DirectionalManagers = new HashSet<SkyboxManager>();
 
-    private static readonly FieldInfo DoThisLightField = RequireField(typeof(LightLOD), "doThisLight");
-    private static readonly FieldInfo CheckDistanceField = RequireField(typeof(LightLOD), "checkForDistance");
-    private static readonly FieldInfo TurnOffDistanceField = RequireField(typeof(LightLOD), "turnOffDistance");
-    private static readonly FieldInfo PreviousDistanceField = RequireField(typeof(LightLOD), "previousDistance");
-    private static readonly FieldInfo OverrideUpdateField = RequireField(typeof(LightLOD), "overrideUpdateThisRound");
+    private static readonly AccessTools.FieldRef<LightLOD, bool> DoThisLight = AccessTools.FieldRefAccess<LightLOD, bool>("doThisLight");
+    private static readonly AccessTools.FieldRef<LightLOD, bool> CheckDistance = AccessTools.FieldRefAccess<LightLOD, bool>("checkForDistance");
+    private static readonly AccessTools.FieldRef<LightLOD, float> TurnOffDistance = AccessTools.FieldRefAccess<LightLOD, float>("turnOffDistance");
+    private static readonly AccessTools.FieldRef<LightLOD, float> PreviousDistance = AccessTools.FieldRefAccess<LightLOD, float>("previousDistance");
+    private static readonly AccessTools.FieldRef<LightLOD, bool> OverrideUpdate = AccessTools.FieldRefAccess<LightLOD, bool>("overrideUpdateThisRound");
     private static int _nextLightPhase;
 
     public static bool SetLightLodState(LightLOD lod)
@@ -79,6 +107,7 @@ internal static class LightingRuntime
             return false;
 
         LightLodState state = GetLightState(lod);
+        state.SyncDirty = true;
         BaseGameSettingsScriptableObject settings = PlayerManager.Instance.instellingen.Settings;
         GetCategorySettings(
             lod,
@@ -93,11 +122,11 @@ internal static class LightingRuntime
             out bool checksDistance);
 
         bool allowed = categoryEnabled && onlineAllowed && state.LogicEnabled;
-        DoThisLightField.SetValue(lod, allowed);
-        CheckDistanceField.SetValue(lod, checksDistance);
-        TurnOffDistanceField.SetValue(lod, distance);
+        DoThisLight(lod) = allowed;
+        CheckDistance(lod) = checksDistance;
+        TurnOffDistance(lod) = distance;
 
-        float previousDistance = (float)PreviousDistanceField.GetValue(lod);
+        float previousDistance = PreviousDistance(lod);
         LightShadows effectiveShadows = GlobalShadowsEnabled(settings) &&
                                         (!checksDistance || previousDistance < shadowDistance)
             ? shadows
@@ -124,7 +153,7 @@ internal static class LightingRuntime
         return false;
     }
 
-    public static void AfterLightLodUpdate(LightLOD lod)
+    public static void AfterLightLodUpdate(LightLOD lod, bool originalRan = true)
     {
         if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableVolumetricStateSync || PlayerManager.Instance == null)
             return;
@@ -141,7 +170,11 @@ internal static class LightingRuntime
             out bool volumetrics,
             out bool volumetricShadows,
             out bool checksDistance);
-        float previousDistance = (float)PreviousDistanceField.GetValue(lod);
+        float previousDistance = PreviousDistance(lod);
+        var snapshot = new LightSyncSnapshot(lod, settings, categoryEnabled, onlineAllowed,
+            distance, shadowDistance, shadows, volumetrics, volumetricShadows, checksDistance, previousDistance);
+        // Read managed settings even on skipped phases, so live edits still invalidate immediately.
+        if (!originalRan && !state.SyncDirty && state.Synced.Matches(snapshot)) return;
         LightShadows effectiveShadows = GlobalShadowsEnabled(settings) &&
                                         (!checksDistance || previousDistance < shadowDistance)
             ? shadows
@@ -162,6 +195,8 @@ internal static class LightingRuntime
             state.Light,
             effective.UnityShadows ? effectiveShadows : LightShadows.None);
         SyncVolumetric(state, settings, lod, volumetrics, effective);
+        state.Synced = snapshot;
+        state.SyncDirty = false;
     }
 
     public static bool BeforeLightLodUpdate(LightLOD lod)
@@ -169,14 +204,14 @@ internal static class LightingRuntime
         if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.EnableLightLodScheduler)
             return true;
         LightLodState state = GetLightState(lod);
-        bool forced = (bool)OverrideUpdateField.GetValue(lod);
-        float previousDistance = (float)PreviousDistanceField.GetValue(lod);
-        float turnOffDistance = (float)TurnOffDistanceField.GetValue(lod);
+        bool forced = OverrideUpdate(lod);
+        float previousDistance = PreviousDistance(lod);
+        float turnOffDistance = TurnOffDistance(lod);
         if (forced || previousDistance < turnOffDistance)
             return true;
         if (!FrameSchedulers.ShouldRunPhase(Time.frameCount, state.Phase, PerformanceRuntime.Options.LightLodIntervalFrames, false))
             return false;
-        OverrideUpdateField.SetValue(lod, true);
+        OverrideUpdate(lod) = true;
         return true;
     }
 
@@ -188,6 +223,7 @@ internal static class LightingRuntime
     public static void SetLogicEnabled(LightLOD lod, bool enabled)
     {
         LightLodState state = GetLightState(lod);
+        state.SyncDirty |= state.LogicEnabled != enabled;
         state.LogicEnabled = enabled;
     }
 
@@ -199,6 +235,8 @@ internal static class LightingRuntime
         bool shadowAllowed)
     {
         LightLodState state = GetLightState(lod);
+        state.SyncDirty |= state.CustomBudgetActive != active || state.DirectBudgetAllowed != directAllowed ||
+            state.VolumetricBudgetAllowed != volumetricAllowed || state.ShadowBudgetAllowed != shadowAllowed;
         state.CustomBudgetActive = active;
         state.DirectBudgetAllowed = directAllowed;
         state.VolumetricBudgetAllowed = volumetricAllowed;
@@ -206,7 +244,7 @@ internal static class LightingRuntime
     }
 
     public static float GetPreviousDistance(LightLOD lod)
-        => (float)PreviousDistanceField.GetValue(lod);
+        => PreviousDistance(lod);
 
     public static bool UpdateHxCamera(HXVolumetricListenToSettings listener)
     {
@@ -560,9 +598,6 @@ internal static class LightingRuntime
         }
     }
 
-    private static FieldInfo RequireField(Type type, string name)
-        => type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic) ??
-           throw new MissingFieldException(type.FullName, name);
 }
 
 internal static class LogicLightRuntime
@@ -652,8 +687,13 @@ internal static class LightingPatches
     public static void CustomLightAwakePostfix(BlockEdit_CustomLight __instance)
         => CustomLightBudgetRuntime.Register(__instance);
     public static bool SetVolumetricsPrefix(LightLOD __instance) => LightingRuntime.SetLightLodState(__instance);
-    public static bool LightUpdatePrefix(LightLOD __instance) => LightingRuntime.BeforeLightLodUpdate(__instance);
-    public static void LightUpdatePostfix(LightLOD __instance) => LightingRuntime.AfterLightLodUpdate(__instance);
+    public static bool LightUpdatePrefix(LightLOD __instance, out bool __state)
+    {
+        __state = LightingRuntime.BeforeLightLodUpdate(__instance);
+        return __state;
+    }
+    public static void LightUpdatePostfix(LightLOD __instance, bool __state)
+        => LightingRuntime.AfterLightLodUpdate(__instance, __state);
     public static bool HxListenerUpdatePrefix(HXVolumetricListenToSettings __instance) => LightingRuntime.UpdateHxCamera(__instance);
     public static void HxListenerStartPostfix(HXVolumetricListenToSettings __instance)
         => _ = LightingRuntime.UpdateHxCamera(__instance);

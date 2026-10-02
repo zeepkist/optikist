@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Runtime.CompilerServices;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
@@ -76,20 +76,20 @@ internal static class GhostRuntime
     private static readonly HashSet<UnityParticleCustomEmitter> Emitters = new HashSet<UnityParticleCustomEmitter>();
     private static readonly HashSet<FakeRagdollManagerOnline> Ragdolls = new HashSet<FakeRagdollManagerOnline>();
 
-    private static readonly FieldInfo ParticlePopulatingField = RequireField(typeof(GeneralParticles), "isPopulatingPool");
-    private static readonly FieldInfo ParticleCurrentIndexField = RequireField(typeof(GeneralParticles), "populatingPoolCurrentI");
-    private static readonly FieldInfo ParticleHolderField = RequireField(typeof(GeneralParticles), "particleGameObject");
-    private static readonly FieldInfo ParticleFreeListField = RequireField(typeof(GeneralParticles), "freeParticles");
-    private static readonly FieldInfo ParticlePreviousPositionField = RequireField(typeof(GeneralParticles), "previousPosition");
-    private static readonly FieldInfo WheelHitField = RequireField(typeof(Ghost_AnimateWheel_v16), "hit");
-    private static readonly FieldInfo WheelGroundedField = RequireField(typeof(Ghost_AnimateWheel_v16), "isGrounded");
-    private static readonly FieldInfo WheelPosXField = RequireField(typeof(Ghost_AnimateWheel_v16), "posX");
-    private static readonly FieldInfo WheelPosZField = RequireField(typeof(Ghost_AnimateWheel_v16), "posZ");
-    private static readonly FieldInfo WheelOriginalDistanceField = RequireField(typeof(Ghost_AnimateWheel_v16), "originalPositionDistance");
-    private static readonly FieldInfo WheelRotationField = RequireField(typeof(Ghost_AnimateWheel_v16), "rotation");
-    private static readonly FieldInfo WheelRpsField = RequireField(typeof(Ghost_AnimateWheel_v16), "rps");
-    private static readonly FieldInfo WheelPhysicsSceneField = RequireField(typeof(Ghost_AnimateWheel_v16), "physicsScene");
-    private static readonly FieldInfo WheelPreviousPowerupField = RequireField(typeof(Ghost_AnimateWheel_v16), "previousPowerup");
+    private static readonly AccessTools.FieldRef<GeneralParticles, bool> ParticlePopulating = AccessTools.FieldRefAccess<GeneralParticles, bool>("isPopulatingPool");
+    private static readonly AccessTools.FieldRef<GeneralParticles, int> ParticleCurrentIndex = AccessTools.FieldRefAccess<GeneralParticles, int>("populatingPoolCurrentI");
+    private static readonly AccessTools.FieldRef<GeneralParticles, GameObject?> ParticleHolder = AccessTools.FieldRefAccess<GeneralParticles, GameObject?>("particleGameObject");
+    private static readonly AccessTools.FieldRef<GeneralParticles, List<int>> ParticleFreeList = AccessTools.FieldRefAccess<GeneralParticles, List<int>>("freeParticles");
+    private static readonly AccessTools.FieldRef<GeneralParticles, Vector3> ParticlePreviousPosition = AccessTools.FieldRefAccess<GeneralParticles, Vector3>("previousPosition");
+    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, RaycastHit> WheelHit = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, RaycastHit>("hit");
+    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, bool> WheelGrounded = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, bool>("isGrounded");
+    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelPosX = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("posX");
+    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelPosZ = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("posZ");
+    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelOriginalDistance = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("originalPositionDistance");
+    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, Vector3> WheelRotation = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, Vector3>("rotation");
+    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelRps = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("rps");
+    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, PhysicsScene> WheelPhysicsScene = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, PhysicsScene>("physicsScene");
+    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, byte> WheelPreviousPowerup = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, byte>("previousPowerup");
     private static int _nextWheelPhase;
 
     public static void BeforeGhostModelSetup(NetworkedZeepkistGhost ghost)
@@ -294,12 +294,12 @@ internal static class GhostRuntime
         if (PlayerManager.Instance == null || wheel.daGhost == null)
             return true;
 
-        var previousPowerup = (byte)WheelPreviousPowerupField.GetValue(wheel);
+        byte previousPowerup = WheelPreviousPowerup(wheel);
         bool powerupChanged = previousPowerup != wheel.daGhost.zeepkistPowerUp;
         if (powerupChanged)
         {
             wheel.wheelPosition.SetWheelState(wheel.daGhost.zeepkistPowerUp);
-            WheelPreviousPowerupField.SetValue(wheel, wheel.daGhost.zeepkistPowerUp);
+            WheelPreviousPowerup(wheel) = wheel.daGhost.zeepkistPowerUp;
         }
 
         float maximumDistance = wheel.suspensionLength + wheel.wheelRadius;
@@ -313,7 +313,7 @@ internal static class GhostRuntime
             originalDistance = wheel.offroadOriginalDistance;
             wheel.axle.wheel = wheel.offroadWheelModel;
         }
-        WheelOriginalDistanceField.SetValue(wheel, originalDistance);
+        WheelOriginalDistance(wheel) = originalDistance;
 
         WheelState state = WheelStates.GetOrCreateValue(wheel);
         if (!state.Initialized)
@@ -323,9 +323,9 @@ internal static class GhostRuntime
             state.LastRaycastPosition = wheel.transform.position;
         }
 
-        float distance = DistanceToViewOrPlayer(wheel.transform.position);
-        bool nearby = distance < PerformanceRuntime.Options.WheelPhysicsLodStartDistance;
-        bool teleported = Vector3.SqrMagnitude(wheel.transform.position - state.LastRaycastPosition) > 25f;
+        bool distantLod = PerformanceRuntime.Options.EnableDistantWheelPhysicsLod;
+        bool nearby = distantLod && DistanceToViewOrPlayer(wheel.transform.position) < PerformanceRuntime.Options.WheelPhysicsLodStartDistance;
+        bool teleported = distantLod && Vector3.SqrMagnitude(wheel.transform.position - state.LastRaycastPosition) > 25f;
         bool physicsDisabled = PlayerManager.Instance.instellingen.Settings.online_disable_physics;
         bool physicsSettingChanged = state.HasRaycast && state.LastPhysicsDisabled != physicsDisabled;
         state.LastPhysicsDisabled = physicsDisabled;
@@ -333,11 +333,11 @@ internal static class GhostRuntime
             Time.frameCount,
             state.Phase,
             PerformanceRuntime.Options.DistantWheelRaycastInterval,
-            !PerformanceRuntime.Options.EnableDistantWheelPhysicsLod || nearby || teleported || powerupChanged || physicsSettingChanged || !state.HasRaycast);
+            !distantLod || nearby || teleported || powerupChanged || physicsSettingChanged || !state.HasRaycast);
 
         if (!physicsDisabled && scheduled)
         {
-            PhysicsScene physicsScene = (PhysicsScene)WheelPhysicsSceneField.GetValue(wheel);
+            PhysicsScene physicsScene = WheelPhysicsScene(wheel);
             if (RemoteWheelJobs.Enabled)
             {
                 RemoteWheelJobs.Enqueue(wheel, state, physicsScene, maximumDistance, radius, originalDistance);
@@ -351,13 +351,13 @@ internal static class GhostRuntime
                 wheel.raymask);
             state.LastRaycastPosition = wheel.transform.position;
             state.HasRaycast = true;
-            WheelHitField.SetValue(wheel, state.Hit);
-            WheelGroundedField.SetValue(wheel, state.Grounded);
+            WheelHit(wheel) = state.Hit;
+            WheelGrounded(wheel) = state.Grounded;
         }
         else if (physicsDisabled)
         {
             state.Grounded = false;
-            WheelGroundedField.SetValue(wheel, false);
+            WheelGrounded(wheel) = false;
         }
 
         ApplyWheelVisuals(wheel, state, radius, originalDistance);
@@ -367,15 +367,15 @@ internal static class GhostRuntime
     internal static void CommitWheelHit(Ghost_AnimateWheel_v16 wheel, WheelState state, RaycastHit hit, bool grounded, Vector3 origin)
     {
         state.Hit = hit; state.Grounded = grounded; state.HasRaycast = true; state.LastRaycastPosition = origin;
-        WheelHitField.SetValue(wheel, hit); WheelGroundedField.SetValue(wheel, grounded);
+        WheelHit(wheel) = hit; WheelGrounded(wheel) = grounded;
     }
 
     internal static void ResetWheel(Ghost_AnimateWheel_v16 wheel) => WheelStates.Remove(wheel);
 
     internal static void ApplyWheelVisuals(Ghost_AnimateWheel_v16 wheel, WheelState state, float radius, float originalDistance)
     {
-        float posX = (float)WheelPosXField.GetValue(wheel);
-        float posZ = (float)WheelPosZField.GetValue(wheel);
+        float posX = WheelPosX(wheel);
+        float posZ = WheelPosZ(wheel);
         if (state.Grounded)
         {
             wheel.wheelModel.transform.position = state.Hit.point + wheel.daGhost.ghostModel.transform.up * wheel.wheelRadius;
@@ -399,8 +399,8 @@ internal static class GhostRuntime
         Vector3 rotation = wheel.rotationAxis * rps;
         if (float.IsInfinity(rotation.z) || float.IsNaN(rotation.z))
             rotation = Vector3.zero;
-        WheelRpsField.SetValue(wheel, rps);
-        WheelRotationField.SetValue(wheel, rotation);
+        WheelRps(wheel) = rps;
+        WheelRotation(wheel) = rotation;
 
         if (wheel.daGhost.zeepkistPowerUp == 2)
             wheel.offroadWheelModel.Rotate(rotation * Time.deltaTime);
@@ -565,13 +565,14 @@ internal static class GhostRuntime
                 Object.Destroy(particle.gameObject);
         }
         particles.particlesPool.Clear();
-        ((List<int>)ParticleFreeListField.GetValue(particles)).Clear();
-        var holder = (GameObject?)ParticleHolderField.GetValue(particles);
+        ParticleFreeList(particles).Clear();
+        GameObject? holder = ParticleHolder(particles);
         if (holder != null)
             Object.Destroy(holder);
-        ParticleHolderField.SetValue(particles, null);
-        ParticlePopulatingField.SetValue(particles, false);
-        ParticleCurrentIndexField.SetValue(particles, 0);
+        ParticleHolder(particles) = null;
+        ParticlePopulating(particles) = false;
+        ParticleCurrentIndex(particles) = 0;
+        ParticlePoolRuntime.RefreshWarmup(particles);
         state.Suspended = true;
     }
 
@@ -583,10 +584,11 @@ internal static class GhostRuntime
         particles.poolSize = Mathf.RoundToInt(state.OriginalPoolSize * PlayerManager.Instance.instellingen.Settings.particle_multiplier);
         var holder = new GameObject(particles.name);
         holder.transform.SetParent(null);
-        ParticleHolderField.SetValue(particles, holder);
-        ParticleCurrentIndexField.SetValue(particles, 0);
-        ParticlePopulatingField.SetValue(particles, true);
-        ParticlePreviousPositionField.SetValue(particles, particles.transform.position);
+        ParticleHolder(particles) = holder;
+        ParticleCurrentIndex(particles) = 0;
+        ParticlePopulating(particles) = true;
+        ParticlePreviousPosition(particles) = particles.transform.position;
+        ParticlePoolRuntime.RefreshWarmup(particles);
     }
 
     private static void UpdateEmitterEnabled(UnityParticleCustomEmitter emitter, EmitterState state)
@@ -729,9 +731,6 @@ internal static class GhostRuntime
             Object.Destroy(material);
     }
 
-    private static FieldInfo RequireField(Type type, string name)
-        => type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic) ??
-           throw new MissingFieldException(type.FullName, name);
 }
 
 public sealed class FadeMaterialOwner : MonoBehaviour

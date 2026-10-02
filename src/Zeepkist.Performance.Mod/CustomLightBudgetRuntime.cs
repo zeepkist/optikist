@@ -297,7 +297,7 @@ internal static class CustomLightBudgetRuntime
         }
 
         PerformanceOptions options = PerformanceRuntime.Options;
-        CustomLightBudgetSelector.Select(
+        CustomLightBudgetSelector.SelectUnique(
             Candidates,
             options.MaxCustomDirectLights,
             options.MaxCustomVolumetricLights,

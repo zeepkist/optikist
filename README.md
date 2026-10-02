@@ -77,15 +77,17 @@ Photo mode and other scenes bypass budgets. Lamp mesh emission remains visible w
 volumetrics, or shadows exceed budget. Disable **Limit Lights** for vanilla light
 counts.
 
-## Experimental options
+## Scheduling and optional tradeoffs
 
-Experimental options default off:
+Reflection throttling, scripted probe time slicing, camera-origin racer reflections, and far-light
+scheduling default on. Distant-wheel LOD and static mesh combining default off:
 
-- Distant remote suspension raycasts use deterministic frame phases after 40 m. Wheel rotation stays
+- Distant remote suspension raycasts use deterministic frame phases after 32 m. Wheel rotation stays
   per-frame; near/camera-followed ghosts, power-up changes, settings changes, and teleports update
   immediately.
 - Realtime reflection probe switches from `EveryFrame` to `ViaScripting`, renders immediately after
-  activation/settings/movement, then caps at 10 Hz. Unfinished renders are never duplicated.
+  activation/settings changes, then uses a 60 Hz interval by default. Movement past the configured
+  threshold bypasses that interval. Unfinished renders are never duplicated.
 - Scripted reflection probes can use `IndividualFaces` time slicing.
 - Camera-origin racer reflections move the actual realtime probe and its influence volume to the
   active player camera. Capture uses `AllFacesAtOnce` so every cubemap face shares one origin.
@@ -98,6 +100,14 @@ Experimental options default off:
   preserving source colliders and scripts. Original renderers restore on disable, failure, unload,
   or plugin shutdown.
 - Far-light distance checks can use deterministic phases instead of random polling.
+
+Completed particle pools leave the warmup queue. Racer reflection proxies synchronize only when a
+capture is due or unfinished, or every frame when throttling is disabled. Custom-light runtime
+selection sorts only admitted lights; public selector ordering and duplicate-ID handling stay unchanged.
+
+Unity job thresholds remain 32 due wheel queries and 128 numerical candidates. Native buffer copying,
+scheduling, and immediate completion costs need gameplay profiling before changing these thresholds.
+Pure Core benchmarks do not establish FPS gains or a Unity job crossover point.
 
 Camera-origin racer reflections preserve vanilla behavior when disabled and bypass split-screen.
 Enabling them adds one racer's geometry to every rendered cubemap face. Other online racers remain
@@ -260,6 +270,11 @@ native jobs, disk/resource capture, and GPU work are excluded.
 | 2,000 unique lights, budgets 48/12/12, 1,000 iterations | 0.6864 | 0.3199 | 192 | 0 |
 | Drain 4,096 free-particle indices, 1,000 iterations | 0.3594 | 0.0175 | 0 | 0 |
 
+On 2026-10-02, the same 2,000-light workload took 0.4114 ms with the public bounded selector
+and 0.0639 ms with the internal unique-ID runtime selector. Both allocated zero managed bytes
+after warmup. The runtime path avoids sorting rejected candidates; selection matches the legacy
+policy across randomized budgets, ties, eligibility, face costs, and retention flags.
+
 For 2,048 LOD candidates and two viewers, the same numerical kernel took 0.1346 ms serially
 and 0.0303 ms with managed `Parallel.For` (2,291 calling-thread bytes). This tests the pure
 kernel's parallel suitability; the Mod uses reusable Unity job buffers, whose native scheduling
@@ -270,9 +285,12 @@ Dispatch to a bounded worker took 0.0020 ms on the calling thread; total complet
 Worker preparation moves this work off the main thread; it does not reduce its total elapsed cost.
 Snapshot acquisition, waiting during cancellation, and native mesh creation are excluded.
 
-Final managed validation: 292 tests pass in both Debug and Release, including opt-in Cecil audits
-against the supplied V18 assemblies; both Performance solution builds have zero warnings/errors.
-No playable Zeepkist session was available. Live launch/Skip Intro, browsing, local/Adventure/Workshop
+Current managed validation: 318 tests pass in Release, including opt-in Cecil audits against the
+installed V18 assemblies; the Performance solution builds with zero warnings/errors. Managed
+stand-ins test particle warmup lifecycle and material restoration without executing Unity native code.
+`tests/Test-HarmonyRuntime.ps1 -GameDirectory '<Zeepkist>'` checks typed accessors against real fields
+and rewrites the actual V18 packet loop through installed Harmony, without launching the game.
+Gameplay remains outside this static validation. Live launch/Skip Intro, browsing, local/Adventure/Workshop
 and received online loading, ghosts, lighting/reflections, mesh combining and disable/unload
 restoration remain unverified. Game frame-time, CPU, memory, and GPU measurements remain unavailable.
 

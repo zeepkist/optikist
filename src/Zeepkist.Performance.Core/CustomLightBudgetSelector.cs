@@ -79,6 +79,21 @@ public static class CustomLightBudgetSelector
         int maxVolumetricLights, int maxShadowFaces, HashSet<int> directSelection,
         HashSet<int> volumetricSelection, HashSet<int> shadowSelection,
         CustomLightBudgetWorkspace workspace, bool optimized = true)
+        => Select(candidates, maxDirectLights, maxVolumetricLights, maxShadowFaces,
+            directSelection, volumetricSelection, shadowSelection, workspace, optimized, false);
+
+    // Runtime registry supplies unique IDs and does not consume the final input order.
+    internal static void SelectUnique(List<CustomLightBudgetCandidate> candidates, int maxDirectLights,
+        int maxVolumetricLights, int maxShadowFaces, HashSet<int> directSelection,
+        HashSet<int> volumetricSelection, HashSet<int> shadowSelection,
+        CustomLightBudgetWorkspace workspace, bool optimized = true)
+        => Select(candidates, maxDirectLights, maxVolumetricLights, maxShadowFaces,
+            directSelection, volumetricSelection, shadowSelection, workspace, optimized, true);
+
+    private static void Select(List<CustomLightBudgetCandidate> candidates, int maxDirectLights,
+        int maxVolumetricLights, int maxShadowFaces, HashSet<int> directSelection,
+        HashSet<int> volumetricSelection, HashSet<int> shadowSelection,
+        CustomLightBudgetWorkspace workspace, bool optimized, bool uniqueRuntimeInput)
     {
         if (candidates == null) throw new ArgumentNullException(nameof(candidates));
         if (directSelection == null) throw new ArgumentNullException(nameof(directSelection));
@@ -89,7 +104,7 @@ public static class CustomLightBudgetSelector
         workspace.Admitted.Clear();
         workspace.Seen.Clear();
         bool unique = true;
-        if (optimized)
+        if (optimized && !uniqueRuntimeInput)
             foreach (CustomLightBudgetCandidate candidate in candidates)
                 if (!workspace.Seen.Add(candidate.Id)) { unique = false; break; }
         if (!optimized || !unique || ReferenceEquals(directSelection, volumetricSelection) ||
@@ -133,11 +148,18 @@ public static class CustomLightBudgetSelector
             }
         }
         foreach (CustomLightBudgetCandidate candidate in heap) directSelection.Add(candidate.Id);
-        // Existing callers can observe the final shadow-sorted input list.
-        candidates.Sort(ShadowComparison);
-        foreach (CustomLightBudgetCandidate candidate in candidates)
-            if (directSelection.Contains(candidate.Id)) workspace.Admitted.Add(candidate);
-        // Already in shadow order, so budgeting needs no further sort.
+        if (uniqueRuntimeInput)
+        {
+            workspace.Admitted.AddRange(heap);
+            workspace.Admitted.Sort(ShadowComparison);
+        }
+        else
+        {
+            // Existing callers can observe the final shadow-sorted input list.
+            candidates.Sort(ShadowComparison);
+            foreach (CustomLightBudgetCandidate candidate in candidates)
+                if (directSelection.Contains(candidate.Id)) workspace.Admitted.Add(candidate);
+        }
         foreach (CustomLightBudgetCandidate candidate in workspace.Admitted)
         {
             if (faces <= 0) break;

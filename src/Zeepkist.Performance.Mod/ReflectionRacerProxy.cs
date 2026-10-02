@@ -67,10 +67,16 @@ internal static class ReflectionRacerProxyRuntime
             ReferenceEquals(_maskProbe, realtimeProbe) &&
             ReflectionCapturePolicy.IsProxyLayer(_proxyLayer))
         {
-            realtimeProbe.cullingMask = ReflectionCapturePolicy.AddLayerToMask(
-                realtimeProbe.cullingMask,
-                _proxyLayer);
+            int current = realtimeProbe.cullingMask;
+            int desired = ReflectionCapturePolicy.AddLayerToMask(current, _proxyLayer);
+            if (current != desired) realtimeProbe.cullingMask = desired;
         }
+    }
+
+    public static void ValidateExistingCaptureLayer(SkyboxManager manager, ReflectionProbe realtimeProbe, Camera camera)
+    {
+        // Proxies remain alive between captures. Keep them hidden if a camera mask changes while idle.
+        if (_maskAdded) EnsureCaptureLayer(manager, realtimeProbe, camera);
     }
 
     public static void InvalidateLocalPlayer(SetupCar setup)

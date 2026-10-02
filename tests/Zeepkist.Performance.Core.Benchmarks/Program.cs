@@ -33,6 +33,10 @@ var direct = new HashSet<int>(); var volumetric = new HashSet<int>(); var shadow
 Action<bool> select = optimized => { work.Clear(); work.AddRange(candidates); CustomLightBudgetSelector.Select(work,48,12,12,direct,volumetric,shadow,workspace,optimized); };
 Measure("Light selector / baseline", 1000, () => select(false));
 Measure("Light selector / bounded", 1000, () => select(true));
+Measure("Light selector / unique runtime", 1000, () => {
+    work.Clear(); work.AddRange(candidates);
+    CustomLightBudgetSelector.SelectUnique(work,48,12,12,direct,volumetric,shadow,workspace);
+});
 int[] indices = Enumerable.Range(0,4096).ToArray();
 var freeList = new List<int>(4096); var fifo=new IndexedFifo<int>(); int queueChecksum=0;
 Measure("Particle free queue / front removal", 1000, () => { freeList.Clear(); freeList.AddRange(indices); int total=0; while(freeList.Count!=0) { total+=freeList[0]; freeList.RemoveAt(0); } queueChecksum=total; });

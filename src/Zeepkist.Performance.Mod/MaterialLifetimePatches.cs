@@ -17,14 +17,20 @@ internal sealed class MaterialLifetimeOwner : MonoBehaviour
     public CheckpointGlowController? Checkpoint;
     private static readonly FieldInfo Altered = AccessTools.Field(typeof(CheckpointGlowController), "alteredMaterial");
     private static readonly FieldInfo Base = AccessTools.Field(typeof(CheckpointGlowController), "baseMaterial");
+    private static readonly Func<Material, Material> Clone = material => new Material(material);
+    private static readonly Action<Material, Material> Refresh = (owned, original) =>
+    { owned.shader = original.shader; owned.CopyPropertiesFromMaterial(original); };
+    private Action<Material>? _retire;
+    private Material? _retirementSource;
 
     public Material Acquire(Material source)
     {
-        Material? previousSource = Slot.Source;
-        return Slot.Acquire(source, material => new Material(material),
-            (owned, original) => { owned.shader = original.shader; owned.CopyPropertiesFromMaterial(original); },
-            old => Retire(old, previousSource));
+        _retirementSource = Slot.Source;
+        try { return Slot.Acquire(source, Clone, Refresh, _retire ?? (_retire = RetireOwned)); }
+        finally { _retirementSource = null; }
     }
+
+    private void RetireOwned(Material owned) => Retire(owned, _retirementSource);
 
     private void Retire(Material owned, Material? source)
     {
@@ -47,8 +53,9 @@ internal sealed class MaterialLifetimeOwner : MonoBehaviour
 
     public void RestoreParticle()
     {
-        Material? source = Slot.Source;
-        Slot.Release(owned => Retire(owned, source));
+        _retirementSource = Slot.Source;
+        Slot.Release(_retire ?? (_retire = RetireOwned));
+        _retirementSource = null;
     }
 
     private void LateUpdate()
@@ -90,14 +97,15 @@ internal static class MaterialLifetimePatches
     public static Material ParticleMaterial(Renderer renderer, ParticleBase particle)
     {
         if (!Enabled) return renderer.material;
-        Material material = Owner(particle).Acquire(renderer.sharedMaterial);
-        renderer.sharedMaterial = material;
+        Material source = renderer.sharedMaterial;
+        Material material = Owner(particle).Acquire(source);
+        if (source != material) renderer.sharedMaterial = material;
         return material;
     }
 
     public static void ParticleDestroyPrefix(ParticleBase __instance)
     {
-        if (ByConsumer.TryGetValue(__instance, out MaterialLifetimeOwner owner) && owner != null)
+        if (ByConsumer.TryGetValue(__instance, out var owner) && owner != null)
             owner.RestoreParticle();
     }
 

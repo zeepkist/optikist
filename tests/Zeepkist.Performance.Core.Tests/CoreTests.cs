@@ -112,6 +112,27 @@ public sealed class CoreTests
     public void CameraOriginRacerReflectionsDefaultOn()
         => Assert.True(new PerformanceOptions().EnableCameraOriginRacerReflections);
 
+    [Fact]
+    public void ReflectionRateMatchesRuntimeDefaultWithoutChangingSavedValues()
+    {
+        Assert.Equal(60, new PerformanceOptions().RealtimeProbeUpdatesPerSecond);
+        var options = new PerformanceOptions { RealtimeProbeUpdatesPerSecond = 10 };
+        options.Normalize();
+        Assert.Equal(10, options.RealtimeProbeUpdatesPerSecond);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, true, true, true)]
+    [InlineData(false, false, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, true, true)]
+    [InlineData(false, true, true, true)]
+    public void ProxySynchronizationTracksCaptureLifetime(bool throttling, bool due, bool inFlight, bool expected)
+        => Assert.Equal(expected, ReflectionCapturePolicy.ShouldSynchronizeProxies(throttling, due, inFlight));
+
     [Theory]
     [InlineData(true, true, true, false, true, true, true)]
     [InlineData(false, true, true, false, true, true, false)]

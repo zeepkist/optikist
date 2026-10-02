@@ -16,15 +16,16 @@ internal static class ParticlePoolRuntime
         public GeneralParticles Owner = null!;
         public List<int> Native = null!;
         public readonly IndexedFifo<int> Free = new IndexedFifo<int>();
-        public bool Managed, Failed;
+        public bool Managed, Failed, Warming;
         public int LastWarmFrame = -1;
     }
     private static readonly Dictionary<GeneralParticles, Entry> Entries = new Dictionary<GeneralParticles, Entry>();
-    private static readonly List<Entry> Ordered = new List<Entry>();
+    private static readonly List<Entry> Warming = new List<Entry>();
     private static readonly FieldInfo FreeField = AccessTools.Field(typeof(GeneralParticles), "freeParticles");
-    private static readonly FieldInfo Populating = AccessTools.Field(typeof(GeneralParticles), "isPopulatingPool");
-    private static readonly FieldInfo Current = AccessTools.Field(typeof(GeneralParticles), "populatingPoolCurrentI");
-    private static readonly FieldInfo Root = AccessTools.Field(typeof(GeneralParticles), "particleGameObject");
+    private static readonly AccessTools.FieldRef<GeneralParticles, List<int>> FreeList = AccessTools.FieldRefAccess<GeneralParticles, List<int>>("freeParticles");
+    private static readonly AccessTools.FieldRef<GeneralParticles, bool> Populating = AccessTools.FieldRefAccess<GeneralParticles, bool>("isPopulatingPool");
+    private static readonly AccessTools.FieldRef<GeneralParticles, int> Current = AccessTools.FieldRefAccess<GeneralParticles, int>("populatingPoolCurrentI");
+    private static readonly AccessTools.FieldRef<GeneralParticles, GameObject> Root = AccessTools.FieldRefAccess<GeneralParticles, GameObject>("particleGameObject");
     private static readonly ParticleWarmupBudget Budget = new ParticleWarmupBudget();
     private static int _cursor;
     private static bool _validated;
@@ -33,47 +34,75 @@ internal static class ParticlePoolRuntime
 
     private static Entry Get(GeneralParticles owner)
     {
-        if (!Entries.TryGetValue(owner, out Entry entry))
+        if (!Entries.TryGetValue(owner, out var entry))
         {
-            entry = new Entry { Owner = owner, Native = (List<int>)FreeField.GetValue(owner) };
+            entry = new Entry { Owner = owner, Native = FreeList(owner) };
             Entries.Add(owner, entry);
-            Ordered.Add(entry);
         }
         if (!entry.Managed) { entry.Free.Capture(entry.Native); entry.Managed = true; }
         return entry;
     }
 
-    public static int Count(GeneralParticles owner) => Enabled ? Get(owner).Free.Count : ((List<int>)FreeField.GetValue(owner)).Count;
-    public static int Peek(GeneralParticles owner, int index) => Enabled ? Get(owner).Free.Peek(index) : ((List<int>)FreeField.GetValue(owner))[index];
+    public static int Count(GeneralParticles owner) => Enabled ? Get(owner).Free.Count : FreeList(owner).Count;
+    public static int Peek(GeneralParticles owner, int index) => Enabled ? Get(owner).Free.Peek(index) : FreeList(owner)[index];
     public static void Add(GeneralParticles owner, int index)
     {
-        if (Enabled) Get(owner).Free.Add(index); else ((List<int>)FreeField.GetValue(owner)).Add(index);
+        if (Enabled) Get(owner).Free.Add(index); else FreeList(owner).Add(index);
     }
     public static void RemoveAt(GeneralParticles owner, int index)
     {
-        if (Enabled) Get(owner).Free.RemoveAt(index); else ((List<int>)FreeField.GetValue(owner)).RemoveAt(index);
+        if (Enabled) Get(owner).Free.RemoveAt(index); else FreeList(owner).RemoveAt(index);
     }
     public static void Clear(GeneralParticles owner)
     {
-        if (Entries.TryGetValue(owner, out Entry entry)) entry.Free.Clear();
-        ((List<int>)FreeField.GetValue(owner)).Clear();
+        if (Entries.TryGetValue(owner, out var entry)) entry.Free.Clear();
+        FreeList(owner).Clear();
     }
 
     public static void RestoreQueue(GeneralParticles owner)
     {
-        if (Entries.TryGetValue(owner, out Entry entry) && entry.Managed)
+        if (Entries.TryGetValue(owner, out var entry) && entry.Managed)
         { entry.Free.Restore(entry.Native); entry.Managed = false; }
     }
 
     public static void AwakePostfix(GeneralParticles __instance)
     {
-        if (Enabled) Get(__instance).Failed = false;
+        if (!Enabled) return;
+        Entry entry = Get(__instance);
+        entry.Failed = false;
+        RefreshWarmup(entry, Populating(__instance));
+    }
+
+    public static void RefreshWarmup(GeneralParticles owner)
+    {
+        if (!Enabled)
+        {
+            if (Entries.TryGetValue(owner, out var existing)) RemoveWarmup(existing);
+            return;
+        }
+        Entry entry = Get(owner);
+        RefreshWarmup(entry, Populating(owner));
+    }
+
+    private static void RefreshWarmup(Entry entry, bool populating)
+    {
+        if (entry.Failed || !populating) RemoveWarmup(entry);
+        else if (!entry.Warming) { entry.Warming = true; Warming.Add(entry); }
+    }
+
+    private static void RemoveWarmup(Entry entry)
+    {
+        if (!entry.Warming) return;
+        int index = Warming.IndexOf(entry);
+        Warming.RemoveAt(index);
+        if (index < _cursor) _cursor--;
+        entry.Warming = false;
     }
 
     public static void DestroyPrefix(GeneralParticles __instance)
     {
         RestoreQueue(__instance);
-        if (Entries.TryGetValue(__instance, out Entry entry)) Ordered.Remove(entry);
+        if (Entries.TryGetValue(__instance, out var entry)) RemoveWarmup(entry);
         Entries.Remove(__instance);
     }
 
@@ -81,34 +110,37 @@ internal static class ParticlePoolRuntime
     {
         if (!Enabled) return true;
         Entry entry = Get(owner);
-        return entry.Failed || (!(bool)Populating.GetValue(owner) && entry.LastWarmFrame != Time.frameCount);
+        bool populating = Populating(owner);
+        RefreshWarmup(entry, populating);
+        return entry.Failed || (!populating && entry.LastWarmFrame != Time.frameCount);
     }
 
     public static void Tick()
     {
-        if (!Enabled) return;
+        if (!Enabled || Warming.Count == 0) return;
         double Now() => Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency;
         double started = Now();
         Budget.Begin(Time.frameCount, started);
         int missed = 0;
-        while (Ordered.Count != 0 && missed < Ordered.Count && Now() - started < ParticleWarmupBudget.Milliseconds)
+        while (Warming.Count != 0 && missed < Warming.Count && Now() - started < ParticleWarmupBudget.Milliseconds)
         {
-            if (_cursor >= Ordered.Count) _cursor = 0;
-            Entry entry = Ordered[_cursor++];
+            if (_cursor >= Warming.Count) _cursor = 0;
+            Entry entry = Warming[_cursor++];
             GeneralParticles owner = entry.Owner;
-            if (owner == null) { Entries.Remove(owner!); Ordered.Remove(entry); _cursor--; continue; }
+            if (owner == null) { Entries.Remove(owner!); RemoveWarmup(entry); continue; }
+            if (entry.Failed || !Populating(owner)) { RemoveWarmup(entry); continue; }
             bool disabled = PlayerManager.Instance != null && (!PlayerManager.Instance.instellingen.Settings.particles ||
                 (owner.particleType == GeneralParticles.ParticleType.OnlineGhost &&
                  PlayerManager.Instance.instellingen.Settings.disable_otherplayer_particles));
-            if (entry.Failed || !owner.isActiveAndEnabled || disabled || !(bool)Populating.GetValue(owner) ||
+            if (!owner.isActiveAndEnabled || disabled ||
                 !Budget.TryTake(owner.GetInstanceID(), Now())) { missed++; continue; }
             missed = 0;
             entry.LastWarmFrame = Time.frameCount;
             try
             {
-                int index = (int)Current.GetValue(owner);
-                if (index >= owner.poolSize) { Populating.SetValue(owner, false); continue; }
-                var root = (GameObject)Root.GetValue(owner);
+                int index = Current(owner);
+                if (index >= owner.poolSize) { Populating(owner) = false; RemoveWarmup(entry); continue; }
+                GameObject root = Root(owner);
                 ParticleBase particle = UnityEngine.Object.Instantiate(
                     owner.particlePrefabs[UnityEngine.Random.Range(0, owner.particlePrefabs.Count)], root.transform);
                 owner.particlesPool.Add(particle);
@@ -116,12 +148,13 @@ internal static class ParticlePoolRuntime
                 particle.poolIndex = index;
                 particle.particleSpawner = owner;
                 particle.DisableParticle();
-                Current.SetValue(owner, index + 1);
-                if (index + 1 >= owner.poolSize) Populating.SetValue(owner, false);
+                Current(owner) = index + 1;
+                if (index + 1 >= owner.poolSize) { Populating(owner) = false; RemoveWarmup(entry); }
             }
             catch (Exception exception)
             {
                 entry.Failed = true;
+                RemoveWarmup(entry);
                 RestoreQueue(owner);
                 PerformanceRuntime.Logger.LogWarning($"Particle warmup restored vanilla processing: {exception.GetBaseException().Message}");
             }
@@ -130,14 +163,20 @@ internal static class ParticlePoolRuntime
 
     public static void OnOptionsChanged()
     {
-        if (Enabled) return;
-        foreach (Entry entry in Ordered) RestoreQueue(entry.Owner);
+        if (Enabled)
+        {
+            foreach (Entry entry in Entries.Values)
+                if (entry.Owner != null) RefreshWarmup(entry, Populating(entry.Owner));
+            return;
+        }
+        foreach (Entry entry in Entries.Values) { RestoreQueue(entry.Owner); entry.Warming = false; }
+        Warming.Clear(); _cursor = 0;
     }
 
     public static void Shutdown()
     {
-        foreach (Entry entry in Ordered) RestoreQueue(entry.Owner);
-        Entries.Clear(); Ordered.Clear(); _cursor = 0; _validated = false;
+        foreach (Entry entry in Entries.Values) RestoreQueue(entry.Owner);
+        Entries.Clear(); Warming.Clear(); _cursor = 0; _validated = false;
     }
 
     public static IEnumerable<CodeInstruction> QueueTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
@@ -159,7 +198,7 @@ internal static class ParticlePoolRuntime
         {
             if (instruction.LoadsField(FreeField))
                 yield return new CodeInstruction(OpCodes.Nop).MoveLabelsFrom(instruction).MoveBlocksFrom(instruction);
-            else if (instruction.operand is MethodInfo method && replacements.TryGetValue(method, out string name))
+            else if (instruction.operand is MethodInfo method && replacements.TryGetValue(method, out var name))
             {
                 replaced++;
                 yield return CodeInstruction.Call(typeof(ParticlePoolRuntime), name).MoveLabelsFrom(instruction).MoveBlocksFrom(instruction);
