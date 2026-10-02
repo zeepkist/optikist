@@ -18,17 +18,19 @@ public sealed class PlanarReflectionSurface : MonoBehaviour
     private void OnEnable()
     {
         Surface = GetComponent<MeshRenderer>(); Mesh = GetComponent<MeshFilter>();
-        if (Surface != null && Mesh != null) PlanarReflectionRuntime.Register(this);
+        if (Surface != null && Mesh != null && Mesh.sharedMesh != null) PlanarReflectionRuntime.Register(this);
     }
     private void OnDisable() => PlanarReflectionRuntime.Unregister(this);
 }
 
 internal static class PlanarReflectionRuntime
 {
-    private static readonly List<PlanarReflectionSurface> Surfaces = new List<PlanarReflectionSurface>(16);
+    private static readonly List<PlanarCandidate> Surfaces = new List<PlanarCandidate>(16);
+    private static readonly List<PlanarCandidate> Candidates = new List<PlanarCandidate>(32);
+    private static readonly List<PlanarCandidate> Automatic = new List<PlanarCandidate>(16);
     private static readonly Plane[] Planes = new Plane[6];
     private static Camera? _main, _mirror;
-    private static PlanarReflectionSurface? _captured;
+    private static PlanarCandidate? _captured;
     private static RenderTexture? _texture;
     private static Material? _material;
     private static AssetBundle? _bundle;
@@ -39,7 +41,7 @@ internal static class PlanarReflectionRuntime
     private static bool _subscribed, _rendering, _failed;
     internal static int Captures { get; private set; }
     internal static int EligibleSurfaces { get; private set; }
-    internal static string SelectedName => _captured == null ? "none" : _captured.name;
+    internal static string SelectedName => _captured == null || _captured.Renderer == null ? "none" : _captured.Renderer.name;
     internal static string Status { get; private set; } = "disabled";
     private static void SetStatus(string value)
     {
@@ -54,14 +56,16 @@ internal static class PlanarReflectionRuntime
     }
     public static void Register(PlanarReflectionSurface surface)
     {
-        if (Surfaces.Contains(surface)) return;
+        if (Surfaces.Exists(candidate => ReferenceEquals(candidate.Manual, surface))) return;
         if (Surfaces.Count >= 16) { PerformanceRuntime.Logger.LogWarning("Planar mirror limit reached (16)."); return; }
-        Surfaces.Add(surface);
+        Surfaces.Add(new PlanarCandidate { Manual = surface, Renderer = surface.Surface!, SourceMesh = surface.Mesh!.sharedMesh,
+            DrawMesh = surface.Mesh.sharedMesh, LocalNormal = surface.LocalNormal, MaterialIndex = surface.MaterialIndex,
+            DrawSubmesh = surface.MaterialIndex, LocalBounds = surface.Mesh.sharedMesh.bounds });
     }
     public static void Unregister(PlanarReflectionSurface surface)
     {
-        Surfaces.Remove(surface);
-        if (ReferenceEquals(_captured, surface)) { _captured = null; _commands?.Clear(); }
+        Surfaces.RemoveAll(candidate => ReferenceEquals(candidate.Manual, surface));
+        if (_captured != null && ReferenceEquals(_captured.Manual, surface)) { _captured = null; _commands?.Clear(); }
     }
 
     private static void BeforeCamera(Camera camera)
@@ -83,22 +87,29 @@ internal static class PlanarReflectionRuntime
             EnsureShader(); // Report missing bundle even when no surfaces are registered.
             EligibleSurfaces = 0;
             GeometryUtility.CalculateFrustumPlanes(camera, Planes);
-            PlanarReflectionSurface? best = null; float distance = float.MaxValue;
-            for (int index = Surfaces.Count - 1; index >= 0; index--)
+            Candidates.Clear(); Automatic.Clear();
+            Candidates.AddRange(Surfaces); AutomaticPlanarDiscovery.Collect(camera, Planes, Automatic); Candidates.AddRange(Automatic);
+            PlanarCandidate? best = null; float distance = float.MaxValue;
+            for (int index = Candidates.Count - 1; index >= 0; index--)
             {
-                var surface = Surfaces[index];
-                if (surface == null) { Surfaces.RemoveAt(index); continue; }
-                if (surface.Surface == null || surface.Mesh == null || surface.Mesh.sharedMesh == null ||
-                    !surface.isActiveAndEnabled || !surface.Surface.enabled || surface.Surface.forceRenderingOff ||
-                    (camera.cullingMask & (1 << surface.gameObject.layer)) == 0 ||
-                    !GeometryUtility.TestPlanesAABB(Planes, surface.Surface.bounds)) continue;
-                Vector3 normal = surface.transform.TransformDirection(surface.LocalNormal).normalized;
-                Vector3 delta = camera.transform.position - surface.transform.position;
+                var surface = Candidates[index];
+                if (surface.Manual != null)
+                {
+                    if (!surface.Manual.isActiveAndEnabled || surface.Manual.Mesh == null || surface.Manual.Mesh.sharedMesh == null) continue;
+                    surface.DrawMesh = surface.SourceMesh = surface.Manual.Mesh.sharedMesh;
+                    surface.LocalNormal = surface.Manual.LocalNormal; surface.DrawSubmesh = surface.MaterialIndex = surface.Manual.MaterialIndex;
+                    surface.LocalBounds = surface.SourceMesh.bounds;
+                }
+                if (surface.Renderer == null || surface.DrawMesh == null || !surface.Renderer.enabled || surface.Renderer.forceRenderingOff ||
+                    !surface.Renderer.gameObject.activeInHierarchy || (camera.cullingMask & (1 << surface.Renderer.gameObject.layer)) == 0 ||
+                    !GeometryUtility.TestPlanesAABB(Planes, AutomaticPlanarDiscovery.WorldBounds(surface.Transform.localToWorldMatrix, surface.LocalBounds))) continue;
+                Vector3 normal = surface.Transform.TransformDirection(surface.LocalNormal).normalized;
+                Vector3 delta = camera.transform.position - surface.Transform.TransformPoint(surface.LocalPoint);
                 float squared = delta.sqrMagnitude;
                 if (normal.sqrMagnitude < 0.5f || Vector3.Dot(delta, normal) <= 0.05f ||
-                    squared > surface.MaxDistance * surface.MaxDistance || squared >= distance ||
-                    surface.MaterialIndex < 0 || surface.MaterialIndex >= surface.Mesh.sharedMesh.subMeshCount) continue;
-                EligibleSurfaces++; best = surface; distance = squared;
+                    squared > surface.MaxDistance * surface.MaxDistance ||
+                    surface.DrawSubmesh < 0 || surface.DrawSubmesh >= surface.DrawMesh.subMeshCount) continue;
+                EligibleSurfaces++; if (squared < distance) { best = surface; distance = squared; }
             }
             if (best == null) { _commands?.Clear(); SetStatus("no eligible surfaces"); return; }
             EnsureResources(camera);
@@ -115,7 +126,7 @@ internal static class PlanarReflectionRuntime
             _material!.SetTexture("_MainTex", _texture);
             _material.SetMatrix("_PlanarViewProjection", _projection);
             _material.SetFloat("_Strength", Mathf.Clamp01(best.Strength));
-            _commands.DrawMesh(best.Mesh!.sharedMesh, best.transform.localToWorldMatrix, _material, best.MaterialIndex, 0);
+            _commands.DrawMesh(best.DrawMesh, best.Transform.localToWorldMatrix, _material, best.DrawSubmesh, 0);
         }
         catch (Exception exception)
         {
@@ -163,11 +174,11 @@ internal static class PlanarReflectionRuntime
         }
     }
 
-    private static void Capture(Camera source, PlanarReflectionSurface surface)
+    private static void Capture(Camera source, PlanarCandidate surface)
     {
         var mirror = _mirror!;
-        Vector3 normal = surface.transform.TransformDirection(surface.LocalNormal).normalized;
-        Vector3 point = surface.transform.position;
+        Vector3 normal = surface.Transform.TransformDirection(surface.LocalNormal).normalized;
+        Vector3 point = surface.Transform.TransformPoint(surface.LocalPoint);
         var plane = new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, point));
         Matrix4x4 reflection = PlanarReflectionMath.ReflectionMatrix(plane);
         mirror.CopyFrom(source); mirror.enabled = false; mirror.targetTexture = _texture;
@@ -182,13 +193,13 @@ internal static class PlanarReflectionRuntime
         Vector3 viewNormal = mirror.worldToCameraMatrix.MultiplyVector(normal).normalized;
         mirror.projectionMatrix = source.CalculateObliqueMatrix(new Vector4(viewNormal.x, viewNormal.y, viewNormal.z, -Vector3.Dot(viewPoint, viewNormal)));
         _projection = GL.GetGPUProjectionMatrix(mirror.projectionMatrix, true) * mirror.worldToCameraMatrix;
-        bool previousCulling = GL.invertCulling; bool previousHidden = surface.Surface!.forceRenderingOff;
+        bool previousCulling = GL.invertCulling; bool previousHidden = surface.Renderer.forceRenderingOff;
         try
         {
-            _rendering = true; surface.Surface.forceRenderingOff = true;
+            _rendering = true; if (surface.Manual != null) surface.Renderer.forceRenderingOff = true;
             GL.invertCulling = !previousCulling; mirror.Render();
         }
-        finally { GL.invertCulling = previousCulling; surface.Surface.forceRenderingOff = previousHidden; _rendering = false; }
+        finally { GL.invertCulling = previousCulling; surface.Renderer.forceRenderingOff = previousHidden; _rendering = false; }
     }
 
     public static void Reset()

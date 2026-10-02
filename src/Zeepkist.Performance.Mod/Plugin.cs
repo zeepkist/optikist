@@ -124,6 +124,7 @@ internal static class PerformanceRuntime
         LightingRuntime.Tick();
         ReflectionRuntime.Tick();
         HybridReflectionRuntime.TickStatus();
+        AutomaticPlanarDiscovery.Tick();
     }
 
     public static void LateTick()
@@ -150,6 +151,7 @@ internal static class PerformanceRuntime
         LightingRuntime.OnOptionsChanged();
         ReflectionRuntime.OnOptionsChanged();
         HybridReflectionRuntime.Reset();
+        AutomaticPlanarDiscovery.Reset();
     }
 
     public static void SceneUnloaded(Scene scene)
@@ -164,6 +166,7 @@ internal static class PerformanceRuntime
         ReflectionRuntime.SceneUnloaded();
         HybridReflectionRuntime.Reset();
         ReflectionVolumeApi.Clear();
+        AutomaticPlanarDiscovery.Reset();
         CustomLightBudgetRuntime.SceneUnloaded();
         MaterialLifetimePatches.OnOptionsChanged();
         GhostRuntime.PruneDestroyed();
@@ -189,6 +192,7 @@ internal static class PerformanceRuntime
         ReflectionRuntime.Shutdown();
         HybridReflectionRuntime.Reset();
         PlanarReflectionRuntime.Shutdown();
+        AutomaticPlanarDiscovery.Reset();
         ReflectionVolumeApi.Clear();
         ReflectionSuppressionApi.Shutdown();
         _logger = null;
