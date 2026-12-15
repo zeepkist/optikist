@@ -49,7 +49,6 @@ public sealed class PerformanceSettingPresetsTests
     {
         var options = new PerformanceOptions();
         options.Normalize();
-        Assert.Equal(50, options.LevelLoadBudgetMs);
         Assert.Equal(50, options.StaticMeshCombineBuildBudgetMs);
         Assert.True(options.EnableRealtimeProbeThrottling);
         Assert.True(options.EnableScriptedProbeTimeSlicing);

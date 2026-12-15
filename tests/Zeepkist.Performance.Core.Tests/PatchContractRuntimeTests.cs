@@ -34,15 +34,15 @@ public sealed class PatchContractRuntimeTests
     [Fact]
     public void AcceptsCompleteContractAndRejectsChangedArgumentsReturnAndStaticness()
     {
-        Type valid = FakeType("Extensions", methodName: "FastCSVSplit", returnType: typeof(string[]), arguments: new[] { typeof(string) }, isStatic: true);
+        Type valid = FakeType("BlockEdit_CustomLight", methodName: "UpdateLight", returnType: typeof(void), arguments: new[] { typeof(bool) });
         // Method is inspected only; no generated or game method is executed.
-        Assert.NotNull(PatchContractRuntime.Method(valid, "FastCSVSplit", new[] { typeof(string) }));
-        Assert.Null(PatchContractRuntime.Method(valid, "FastCSVSplit", new[] { typeof(int) }));
-        Assert.Null(PatchContractRuntime.Method(FakeType("Extensions", methodName: "FastCSVSplit", returnType: typeof(int),
-            arguments: new[] { typeof(string) }, isStatic: true), "FastCSVSplit"));
-        Assert.Null(PatchContractRuntime.Method(FakeType("Extensions", methodName: "FastCSVSplit", returnType: typeof(string[]),
-            arguments: new[] { typeof(string) }), "FastCSVSplit"));
-        Assert.Contains("Extensions.FastCSVSplit", PatchContractRuntime.LastError);
+        Assert.NotNull(PatchContractRuntime.Method(valid, "UpdateLight", new[] { typeof(bool) }));
+        Assert.Null(PatchContractRuntime.Method(valid, "UpdateLight", new[] { typeof(int) }));
+        Assert.Null(PatchContractRuntime.Method(FakeType("BlockEdit_CustomLight", methodName: "UpdateLight", returnType: typeof(int),
+            arguments: new[] { typeof(bool) }), "UpdateLight"));
+        Assert.Null(PatchContractRuntime.Method(FakeType("BlockEdit_CustomLight", methodName: "UpdateLight", returnType: typeof(void),
+            arguments: new[] { typeof(bool) }, isStatic: true), "UpdateLight"));
+        Assert.Contains("BlockEdit_CustomLight.UpdateLight", PatchContractRuntime.LastError);
     }
 
     [Fact]

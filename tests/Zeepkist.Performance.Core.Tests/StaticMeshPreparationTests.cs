@@ -70,7 +70,7 @@ public sealed class StaticMeshPreparationTests
     {
         var input = Enumerable.Range(0, 2000).Reverse().Select(i => Source(i, i, 1000 + i % 1000, i % 7 - 3)).ToArray();
         PreparedMeshGroup[] serial = StaticMeshPreparation.Prepare(input, 4, 64, default);
-        var workers = new FastLoadWorkers(8);
+        var workers = new MeshPreparationWorkers(8);
         PreparedMeshGroup[] parallel = await workers.RunAsync(() => StaticMeshPreparation.Prepare(input, 4, 64, default), default);
         Assert.Equal(serial.Select(group => group.Key), parallel.Select(group => group.Key));
         for (int i=0; i<serial.Length; i++)
@@ -85,7 +85,7 @@ public sealed class StaticMeshPreparationTests
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         using var cancellation = new CancellationTokenSource();
-        var workers = new FastLoadWorkers(2);
+        var workers = new MeshPreparationWorkers(2);
         Task<PreparedMeshGroup[]> work = workers.RunAsync(() => {
             entered.Set(); release.Wait();
             return StaticMeshPreparation.Prepare(new[] { Source(0, 1, 10) }, 2, 64, cancellation.Token);
@@ -104,7 +104,7 @@ public sealed class StaticMeshPreparationTests
         Assert.True(options.EnableFanScratch); Assert.True(options.EnableReceivedLevelBuilder);
         Assert.True(options.EnableMaterialLifetime); Assert.True(options.EnableMeshLodOptimization);
         Assert.True(options.EnableLightSelectionOptimization); Assert.True(options.EnableParticlePoolOptimization);
-        Assert.True(options.EnableThumbnailOptimization); Assert.True(options.EnableSelectedLevelPreparation);
+        Assert.True(options.EnableThumbnailOptimization);
         Assert.True(options.EnableRemoteWheelJobs); Assert.True(options.EnableNumericalJobs); Assert.True(options.EnableThreadedMeshPreparation);
         Assert.False(options.EnableStaticLevelMeshCombining);
     }

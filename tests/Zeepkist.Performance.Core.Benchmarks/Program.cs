@@ -65,7 +65,7 @@ var sources = Enumerable.Range(0,10000).Select(i => new StaticMeshSourceSnapshot
     SourceIndex=i, RendererId=10000-i, VertexCount=1000, Key=new StaticMeshGroupKey(i%11, i%7, 1,0,0,"Untagged",default),
     Transform=new NumericMatrix {M00=1,M11=1,M22=1,M33=1,M03=i} }).ToArray();
 Measure("Mesh preparation / synchronous", 30, () => GC.KeepAlive(StaticMeshPreparation.Prepare(sources,4,64,default)));
-var workers = new FastLoadWorkers(Environment.ProcessorCount);
+var workers = new MeshPreparationWorkers(Environment.ProcessorCount);
 for(int i=0;i<10;i++) workers.RunAsync(()=>StaticMeshPreparation.Prepare(sources,4,64,default),default).GetAwaiter().GetResult();
 double dispatch=0, total=0;
 for(int i=0;i<30;i++) {

@@ -66,22 +66,6 @@ and startup logging aligned with the assembly release version.
 
 ## Default optimizations
 
-- Fast game load replaces coarse boot and catalog work with async boot-scene activation, accurate
-  staged progress, 4 ms main-thread slices, one bounded sequential disk/parser worker, and
-  transactional catalog commit. It covers folder migration, progression, replay conversion, cosmetics,
-  Adventure metadata, local levels, Workshop metadata, vanilla backup maintenance, sorting, cache persistence, and launcher cars.
-- Boot scene loading uses High priority and overlaps audio readiness; activation waits for audio and
-  Steam initialization and V18's ordered manager preloads with their configured frame delays. Previous
-  loading priority restores after the transition. Adventure JSON loads on demand through V18's native
-  level loader. Progression, replay preparation, and catalog work overlap, while Unity work shares
-  one 4 ms frame budget. Progress tracks concurrent work independently; loading labels remain one line
-  and at most 26 Unicode text elements including compact counters. Menu entry does not wait for the
-  progress animation to catch up. Loading-screen animation can be less smooth at High priority.
-- Persistent schema-v3 local and Workshop metadata cache, invalidated by level/index/Workshop
-  fingerprints and game assembly MVID. V18 indexes use per-level path hashes in the central
-  `LevelIndexes` directory. Older level fingerprints rebuild; compatible Workshop entries remain usable.
-- Workshop detail requests use batches of at most 50 with no more than two requests in flight and a
-  15-second soft timeout. Valid cached metadata remains usable when Steam is slow or offline.
 - Received level packets use linear string assembly; **Efficient Packet Assembly** is enabled by default.
 - **Manage Material Lifetimes** reuses particle clones and owns checkpoint clones. Supplied materials remain untouched; active checkpoint clones retain cleanup ownership across plugin unload.
 - **Optimize Mesh LOD** preserves the initial pass and distance thresholds, then limits steady-state work to 201 entries / 2 ms per frame. Shadow state is verified on revisits at least every four frames.
@@ -89,13 +73,10 @@ and startup logging aligned with the assembly release version.
 - **Optimize Particle Pools** preserves FIFO recycling and coordinates pool warmup across emitters within 2 ms per frame, with at most ten creations per emitter.
 - **Optimize Thumbnail Browsing** uses V18’s native asynchronous importer and 256 MiB cache, deduplicates requests, invalidates changed files, and protects displayed images. The next-level browser rejects stale page results and avoids repeated global asset cleanup.
 - Thumbnail cache internals are runtime-only V18 contracts: the supplied game exposes newer cache bookkeeping than the NuGet reference assembly. A mismatch disables the complete thumbnail module.
-- **Prepare Levels Asynchronously** reads selected files and prepares JSON using at most two workers, including online, Adventure and test levels. Unity resources, warnings and gameplay handoff remain on the main thread; stale requests are discarded and started work drains before fallback. Custom global JSON serializers retain vanilla loading.
 - Remote wheels batch 32 due physics queries at a time with V18 PhysicsScene-aware Unity jobs (one hit per ray). Jobs complete in LateUpdate before visual application; smaller batches use the original scene query. The independent switch defaults on and does not enable distant-wheel LOD. Disable, owner destruction, and scene teardown complete jobs before releasing buffers.
 - Numerical LOD distances and custom-light influence use reusable Unity job buffers for 128 or more candidates. Bounds, cameras, frustum planes, masks, identifiers, and settings are captured on the main thread. Jobs complete before decisions. Existing LOD thresholds, light ranking, and parent feature defaults are preserved.
 - Static mesh combining prepares groups, partitions, relative transforms, and lightmap offsets on bounded workers after both stability observations. Worker snapshots contain identifiers and values only. Sources are revalidated before mesh creation and atomic activation; cancellation drains preparation before vanilla handoff. The independent preparation switch defaults on; static mesh combining retains its existing default.
-- v14/v15 block loading batched to an internal 50 ms main-thread budget.
 - Reusable per-fan collider scratch storage, controlled by **Reuse Fan Scratch** (enabled by default).
-- Allocation-reduced legacy CSV parsing with vanilla fallback for unsupported or malformed rows.
 - Cached faded material arrays and transition-only renderer assignments.
 - Remote particle pool suspension while vanilla other-player particles are disabled.
 - Remote ragdoll bodies made kinematic and non-colliding while vanilla online physics is disabled.
@@ -210,7 +191,7 @@ Open ZeepSDK's in-game mod settings panel and select **Optikist**.
 Five tabs group related settings into categories:
 
 - **General:** Mod; Game Launch; Physics; Materials; Particles; Parallel Calculations; Diagnostics.
-- **Levels:** Loading; Browsing; Mesh LOD; Mesh Combining.
+- **Levels:** Browsing; Mesh LOD; Mesh Combining.
 - **Online:** Level Transfer; Remote Soapboxes; Wheel Suspension.
 - **Lights:** Light Updates; Custom Light Limits; Distant Light Updates.
 - **Reflections:** Sky Reflections; Reflection Updates.
@@ -244,67 +225,11 @@ Settings persist in:
 BepInEx\config\zeepcentraal.optikist.cfg
 ```
 
-Level metadata cache:
-
-```text
-BepInEx\config\ZeepCentraalPerformance\level-metadata-cache.json
-```
-
-Deleting that file forces a cold metadata scan. Corrupt, stale, incompatible, failed, and blank-UID
-entries are treated as misses. **Fast Game Load** defaults on and is latched when launch loading
-starts; changing it applies on next game launch. Disabling it restores vanilla startup/catalog
-loading. **Fast Level Load** controls block construction when entering an individual level.
-Its 50 ms frame budget and the 50 ms mesh-building budget are internal, not user settings. Legacy CSV acceleration is automatic while
-plugin is enabled and falls back to vanilla parsing for unsupported rows.
-
-**Skip Intro** (General / Game Launch) requires Fast Game Load and applies next launch.
-With the optional validated loading UI bundle present, the vanilla-style loading panel is
-available before IntroScene2 is requested and stays through the entire staged load. IntroScene2
-still creates the required managers/assets/input. Loading then runs there, rather than waiting
-for IntroScene3. Skip Intro enters the main menu (or pending friend lobby) without loading
-IntroScene3. With Skip Intro off, IntroScene3 runs presentation only; its catalog, replay,
-progression, and cosmetic registration are not repeated. Input assignment is preserved on both routes.
-
-The UI-only prefab reuses the exported orange bar, GameIcon handle, ComicHelvetic Heavy Shadow
-font/material, and original slider anchors/colours. Concurrent stages display stable rows;
-labels use compact counters such as `Adventure (24/120)`. Completed and zero-work rows disappear
-immediately, without completion text. Serial stages use
-one label. Waiting stages remain visible without fabricated progress. The overall bar retains
-completed weights when rows disappear: boot occupies 0–25%, staged work 25–95%, and the destination
-transition 95–100%. These weights are presentation estimates, not estimated remaining time.
-
-Missing/incompatible UI assets retain the previous vanilla scene/single-label loading route.
-Coordinator failure drains background work and restores vanilla loading. No scene is loaded just
-to copy its panel. UI requests are asynchronous, and all owned UI/bundle resources are released
-on destination arrival, unexpected scene changes, fallback, or unload.
-
-Scene-request timing is logged separately from readiness and activation. Peak slices include
-the active work label. Native scene loading exposes aggregate progress, not individual asset
-names. This does not promise faster native loading or UI before Unity can render its first frame.
-
-Mod-owned loading messages use built-in English text, capped at 26 Unicode text elements
-on one line. They do not query nonexistent I2 translation keys. Existing game/catalog
-translations are unchanged.
+**Skip Intro** (General / Game Launch) skips the video after normal loading. The game handles menu and friend lobby selection.
 
 ## Build and install
 
-Requirements: Windows .NET 8 SDK. Building the optional loading UI also requires Unity
-2021.3.10f1, matching Zeepkist's runtime exactly.
-
-To build the consolidated UI locally from your own v18 AssetRipper export:
-
-```powershell
-./build.ps1 -LoadingSourceAssets 'X:\Unity Asset Ripper\v18_2\Zeepkist\ExportedProject\Assets'
-```
-
-Extracted art/fonts, generated prefab, and bundle stay Git-ignored. **Verify redistribution
-permission before publishing these game assets.** No such permission is assumed by this repo.
-The UI bundle retains the original English font glyphs; unrelated localization fallback fonts
-are excluded. Game/catalog translations are unchanged. For an editor-rendered UI preview:
-
-```powershell
-./build-loading-ui.ps1 -SourceAssets 'X:\Unity Asset Ripper\v18_2\Zeepkist\ExportedProject\Assets' -Preview
-```
+Requirements: Windows .NET 8 SDK.
 
 ```powershell
 ./build.ps1 -ZeepkistPath 'D:\SteamLibrary\steamapps\common\Zeepkist'
@@ -314,7 +239,6 @@ Without `-ZeepkistPath`, artifacts are written to `artifacts\performance-mod`:
 
 ```text
 ZeepCentraal.Optikist.dll
-ZeepCentraal.Optikist.loading  (when built; required for consolidated loading)
 ```
 
 `build.ps1` builds and tests fresh Release outputs under a temporary `artifacts\build-<id>`
@@ -524,9 +448,7 @@ GameLibs exposes some private game members publicly for compilation. Runtime acc
 uses cached reflection or delegates. The opt-in V18 IL audit rejects direct access to non-public game
 fields and methods, including Adventure UID registration and thumbnail menu redraw.
 
-Harmony targets are resolved independently. Fast game load validates its complete launch contract
-and rejects foreign prefixes/transpilers on launch targets before taking ownership; mismatch restores
-vanilla loading. Other missing methods or mismatched transpiler patterns disable only affected module
+Harmony targets are resolved independently. Missing methods or mismatched transpiler patterns disable only the affected module
 and leave vanilla code active. Plugin unload restores patched methods, renderer
 materials, rigidbody flags, Hx state, probe modes, and callbacks where Unity object still exists.
 

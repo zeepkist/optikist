@@ -1,13 +1,9 @@
 using System;
-using System.Collections;
-using System.IO;
 using System.Reflection;
-using System.Threading.Tasks;
 using System.Linq;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
-using UnityEngine.Events;
 
 namespace ZeepCentraal.Optikist;
 
@@ -55,28 +51,9 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(SelectNextLevelMenu), "ReloadImages", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.ReloadPrefix)),
             new PatchSpec(typeof(SelectNextLevelMenu), "LoadImageAsync", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.ImagePrefix)),
             new PatchSpec(typeof(SelectNextLevelMenu), "Begin", typeof(ThumbnailPatches), transpiler: nameof(ThumbnailPatches.BeginTranspiler))));
-        SelectedLevelRuntime.Configure(PatchModuleInstaller.Install(harmony, logger, "selected level preparation",
-            new PatchSpec(typeof(SetupGame), "LoadOfflineLevel", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.OfflinePrefix), fieldTypes: new[] { typeof(LevelManager) }),
-            new PatchSpec(typeof(SetupGame), "TryToPrimeOnlineLevel", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.OnlinePrefix)),
-            new PatchSpec(typeof(SetupGame), "OnLevelDataReceived", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.ReceivedPrefix)),
-            new PatchSpec(typeof(SetupGame), "FinishLoading", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.FinishPrefix), transpiler: nameof(SelectedLevelRuntime.FinishTranspiler)),
-            new PatchSpec(typeof(SetupGame), "OnDisable", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.CancelPrefix)),
-            new PatchSpec(typeof(SetupGame), "OnDestroy", typeof(SelectedLevelRuntime), prefix: nameof(SelectedLevelRuntime.CancelPrefix))));
-        PatchFastGameLoadModule(harmony, logger);
 
-        Type gameExtensions = typeof(GeneralLevelLoader).Assembly.GetType("Extensions", true);
-        Patch(harmony, logger, "legacy CSV parser", gameExtensions, "FastCSVSplit",
-            new[] { typeof(string) }, prefix: Method(typeof(LoadingPatches), nameof(LoadingPatches.FastCsvPrefix)));
-        Patch(harmony, logger, "metadata raw cache", typeof(GeneralLevelLoadStatic), nameof(GeneralLevelLoadStatic.LoadLevelMetadataScriptableObject),
-            new[] { typeof(FileInfo) }, prefix: Method(typeof(LoadingPatches), nameof(LoadingPatches.MetadataPrefix)), postfix: Method(typeof(LoadingPatches), nameof(LoadingPatches.MetadataPostfix)));
-        Patch(harmony, logger, "metadata warm level path", typeof(LevelManager), nameof(LevelManager.LoadLevel),
-            new[] { typeof(FileInfo), typeof(bool), typeof(string) }, prefix: Method(typeof(LoadingPatches), nameof(LoadingPatches.LoadLevelPrefix)));
-        Patch(harmony, logger, "level loader prime", typeof(GeneralLevelLoader), "PrimeGeneric",
-            new[] { typeof(string) }, postfix: Method(typeof(LoadingPatches), nameof(LoadingPatches.PrimeGenericPostfix)));
-        Patch(harmony, logger, "v14 load budget", typeof(GeneralLevelLoader), nameof(GeneralLevelLoader.DoLoad_v14),
-            Type.EmptyTypes, transpiler: Method(typeof(LoadingPatches), nameof(LoadingPatches.LevelBudgetTranspiler)));
-        Patch(harmony, logger, "v15 load budget", typeof(GeneralLevelLoader), nameof(GeneralLevelLoader.DoLoad_v15),
-            Type.EmptyTypes, transpiler: Method(typeof(LoadingPatches), nameof(LoadingPatches.LevelBudgetTranspiler)));
+        Patch(harmony, logger, "skip intro", typeof(PressAnyKeyToStartGame), "Start",
+            Type.EmptyTypes, prefix: Method(typeof(SkipIntroPatch), nameof(SkipIntroPatch.Prefix)));
 
         PatchFadeModule(harmony, logger);
         Patch(harmony, logger, "remote particle initialization", typeof(GeneralParticles), "Awake",
@@ -140,112 +117,6 @@ internal static class PatchCoordinator
             postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.ModelCarSetupPostfix)));
 
         PatchStaticMeshCombinerModule(harmony, logger);
-    }
-
-    private static void PatchFastGameLoadModule(Harmony harmony, ManualLogSource logger)
-    {
-        MethodInfo? gameLoader = PatchContractRuntime.Method(typeof(GameLoader), "BeginLoading", Type.EmptyTypes);
-        MethodInfo? parallelLoader = PatchContractRuntime.Method(typeof(GameLoader), "BeginParallelLoading", Type.EmptyTypes);
-        MethodInfo? catalog = PatchContractRuntime.Method(
-            typeof(LevelManager), nameof(LevelManager.LoadAllLevels), new[] { typeof(UnityAction<float, string>) });
-        MethodInfo? intro = PatchContractRuntime.Method(typeof(LoadIntroScene2), "Update", Type.EmptyTypes);
-        MethodInfo? folders = PatchContractRuntime.Method(typeof(OnStartupCopyZeepkistFolder), "Awake", Type.EmptyTypes);
-        MethodInfo? playerAwake = PatchContractRuntime.Method(typeof(PlayerManager), "Awake", Type.EmptyTypes);
-        MethodInfo? playerStartDelayed = PatchContractRuntime.Method(typeof(PlayerManager), "StartDelayed", Type.EmptyTypes);
-        MethodInfo? progressionLoad = PatchContractRuntime.Method(
-            typeof(ProgressionManager), nameof(ProgressionManager.LoadProgression), Type.EmptyTypes);
-        string[] gameLoaderFields = { "Status", "ProgressSlider", "LoadingPanel", "listenToLoading" };
-        string[] levelManagerFields =
-        {
-            "LevelDictionary", "OverviewDirectory", "AdventureDirectory", "LocalDirectory",
-            "WorkshopDirectory", "WorkshopAuthorDirectory", "AuthorDirectories", "globalWorkshopDir",
-            "AllAdventureLevels",
-        };
-        string[] cosmeticFields =
-        {
-            "display_zeepkists_index", "display_hats_index", "display_colors_index",
-            "display_glasses_index", "display_wheel_index", "display_paraglider_index",
-            "display_horn_index",
-        };
-        bool valid = gameLoader != null && gameLoader.ReturnType == typeof(void) &&
-                     parallelLoader != null && parallelLoader.ReturnType == typeof(void) &&
-                     PatchContractRuntime.ValidateFields(typeof(GameLoader), typeof(LevelManager), typeof(LoadIntroScene2),
-                         typeof(WorkshopManager), typeof(ReplayManager), typeof(ProgressionManager), typeof(CosmeticWardrobe)) &&
-                     PatchContractRuntime.Method(typeof(BackupPruner), "RunBackupPrune", new[] { typeof(Action<long>) }) != null &&
-                     PatchContractRuntime.Method(typeof(BackupPruner), "FormatBytesShort", new[] { typeof(long) }) != null &&
-                     PatchContractRuntime.Method(typeof(LevelManager), "GetOrLoadAdventureLevel", new[] { typeof(string) }) != null &&
-                     PatchContractRuntime.Method(typeof(GameLoader), "OnLevelLoadingProgress",
-                         new[] { typeof(float), typeof(string) }) is MethodInfo progressMethod &&
-                     progressMethod.ReturnType == typeof(void) &&
-                     catalog != null && catalog.ReturnType == typeof(Task) &&
-                     intro != null && intro.ReturnType == typeof(void) &&
-                     folders != null && folders.ReturnType == typeof(void) &&
-                     playerAwake != null && playerAwake.ReturnType == typeof(void) &&
-                     playerStartDelayed != null && playerStartDelayed.ReturnType == typeof(IEnumerator) &&
-                     progressionLoad != null && progressionLoad.ReturnType == typeof(void) &&
-                     gameLoaderFields.All(name => AccessTools.Field(typeof(GameLoader), name) != null) &&
-                     levelManagerFields.All(name => AccessTools.Field(typeof(LevelManager), name) != null) &&
-                     AccessTools.Field(typeof(WorkshopManager), "WorkshopInfoDictionary") != null &&
-                     AccessTools.Field(typeof(ReplayManager), "ReplayDirectory") != null &&
-                     AccessTools.Field(typeof(ReplayManager), "Replays") != null &&
-                     AccessTools.Field(typeof(ProgressionManager), "ProgressionFile") != null &&
-                     AccessTools.Field(typeof(ProgressionManager), "progFileExtension") != null &&
-                     AccessTools.Field(typeof(ProgressionManager), "Progression") != null &&
-                     PatchContractRuntime.Method(
-                         typeof(ProgressionManager), "GenerateNewAdventureCosmetic", Type.EmptyTypes) != null &&
-                     cosmeticFields.All(name => AccessTools.Field(typeof(CosmeticWardrobe), name) != null);
-        if (!valid)
-        {
-            FastGameLoadRuntime.ConfigureModule(false);
-            logger.LogWarning($"Performance module 'fast game load' disabled: {PatchContractRuntime.LastError}.");
-            return;
-        }
-
-        MethodInfo[] guarded = { gameLoader!, parallelLoader!, catalog!, intro!, folders!, playerStartDelayed!, progressionLoad!, playerAwake! };
-        if (guarded.Any(HasForeignLaunchPatch))
-        {
-            FastGameLoadRuntime.ConfigureModule(false);
-            logger.LogWarning(
-                "Performance module 'fast game load' disabled: another mod prefixes or transpiles a launch-loading target.");
-            return;
-        }
-
-        try
-        {
-            harmony.Patch(gameLoader!, prefix: new HarmonyMethod(Method(
-                typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.GameLoaderPrefix))));
-            harmony.Patch(parallelLoader!, prefix: new HarmonyMethod(Method(
-                typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.GameLoaderPrefix))));
-            harmony.Patch(catalog!, prefix: new HarmonyMethod(Method(
-                typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.LevelCatalogPrefix))));
-            harmony.Patch(intro!, prefix: new HarmonyMethod(Method(
-                typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.IntroSceneUpdatePrefix))));
-            harmony.Patch(folders!, prefix: new HarmonyMethod(Method(
-                typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.StartupFoldersPrefix))));
-            harmony.Patch(playerAwake!, postfix: new HarmonyMethod(Method(
-                typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.PlayerManagerAwakePostfix))));
-            harmony.Patch(playerStartDelayed!, postfix: new HarmonyMethod(Method(
-                typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.PlayerStartDelayedPostfix))));
-            harmony.Patch(progressionLoad!, prefix: new HarmonyMethod(Method(
-                typeof(FastGameLoadPatches), nameof(FastGameLoadPatches.ProgressionLoadPrefix))));
-            FastGameLoadRuntime.ConfigureModule(true);
-        }
-        catch (Exception exception)
-        {
-            foreach (MethodInfo target in guarded) harmony.Unpatch(target, HarmonyPatchType.All, harmony.Id);
-            FastGameLoadRuntime.ConfigureModule(false);
-            logger.LogWarning(
-                $"Performance module 'fast game load' disabled: {exception.GetBaseException().Message}");
-        }
-    }
-
-    private static bool HasForeignLaunchPatch(MethodInfo method)
-    {
-        Patches? patches = Harmony.GetPatchInfo(method);
-        if (patches == null)
-            return false;
-        return patches.Prefixes.Any(patch => patch.owner != Plugin.PluginGuid) ||
-               patches.Transpilers.Any(patch => patch.owner != Plugin.PluginGuid);
     }
 
     private static void PatchStaticMeshCombinerModule(Harmony harmony, ManualLogSource logger)

@@ -5,13 +5,11 @@ namespace ZeepCentraal.Optikist;
 [Serializable]
 public sealed class PerformanceOptions
 {
-    public const int InternalLevelLoadBudgetMs = 50;
     public const int InternalMeshBuildBudgetMs = 50;
     public bool Enabled = true;
     public bool EnableThreadedMeshPreparation = true;
     public bool EnableNumericalJobs = true;
     public bool EnableRemoteWheelJobs = true;
-    public bool EnableSelectedLevelPreparation = true;
     public bool EnableThumbnailOptimization = true;
     public bool EnableParticlePoolOptimization = true;
     public bool EnableLightSelectionOptimization = true;
@@ -20,10 +18,7 @@ public sealed class PerformanceOptions
     public bool EnableReceivedLevelBuilder = true;
     public bool EnableFanScratch = true;
 
-    public bool EnableFastGameLoad = true;
     public bool SkipIntro = true;
-    public bool EnableLevelLoadBatching = true;
-    public int LevelLoadBudgetMs = InternalLevelLoadBudgetMs;
 
     // Legacy configuration compatibility; V18 owns allocation-free interpolation.
     public bool EnableInterpolationPooling = true;
@@ -71,7 +66,6 @@ public sealed class PerformanceOptions
 
     public void Normalize()
     {
-        LevelLoadBudgetMs = Clamp(LevelLoadBudgetMs, 1, 50);
         WheelPhysicsLodStartDistance = Clamp(WheelPhysicsLodStartDistance, 5f, 500f);
         DistantWheelRaycastInterval = Clamp(DistantWheelRaycastInterval, 2, 30);
         RealtimeProbeUpdatesPerSecond = Clamp(RealtimeProbeUpdatesPerSecond, 1, 60);

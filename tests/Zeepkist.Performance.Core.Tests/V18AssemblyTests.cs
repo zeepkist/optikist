@@ -177,7 +177,6 @@ public sealed class V18AssemblyTests
         Assert.Equal(service.Fields.Where(field => field.FieldType.Name == "ConfigEntry`1")
             .Select(field => field.Name).OrderBy(name => name), entries.Keys.OrderBy(name => name));
         Assert.Equal("General/Game Launch", entries["_skipIntro"]);
-        Assert.Equal("Levels/Loading", entries["_enableSelectedLevelPreparation"]);
         Assert.Equal("Levels/Mesh Combining", entries["_threadedMeshPreparation"]);
         Assert.Equal("Online/Level Transfer", entries["_enableReceivedLevelBuilder"]);
         Assert.Equal("Online/Wheel Suspension", entries["_remoteWheelJobs"]);
@@ -292,45 +291,6 @@ public sealed class V18AssemblyTests
             (target.Name == "ReadAllBytes" || target.Name == "Compress" || target.Name == "UnloadUnusedAssets"));
         Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.ThumbnailRuntime", "LevelPrefix"),
             "ZeepCentraal.Optikist.InFlightRequests`2<System.String,UnityEngine.Texture2D>", "GetOrStart"));
-    }
-
-    [V18Fact]
-    public void SelectedLevelHandoffInjectsBothV15PrimeCallsIncludingTestLevels()
-    {
-        using ModuleDefinition game = Game();
-        Assert.Equal(2, Calls(Method(game, "SetupGame", "FinishLoading"), "GeneralLevelLoader", "PrimeForGameplay_v15"));
-        using ModuleDefinition mod = Mod();
-        MethodDefinition worker = Method(mod, "ZeepCentraal.Optikist.SelectedLevelRuntime", "Prepare");
-        Assert.DoesNotContain(worker.Body.Instructions, instruction => instruction.Operand is MethodReference target &&
-            target.DeclaringType.FullName.StartsWith("UnityEngine.", StringComparison.Ordinal));
-        MethodDefinition snapshot = Method(mod, "ZeepCentraal.Optikist.SelectedLevelRuntime", "Capture");
-        Assert.Equal(1, Calls(snapshot, "UnityEngine.Resources", "Load"));
-        Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.SelectedLevelRuntime", "PrimePrepared"),
-            "GeneralLevelLoader", "PrimeForGameplay_v15"));
-    }
-
-    [V18Fact]
-    public void JsonDtoConstructorGraphContainsNoUnityCallsOrCustomConverters()
-    {
-        using ModuleDefinition game = Game();
-        var visited = new System.Collections.Generic.HashSet<string>();
-        void Visit(TypeReference reference)
-        {
-            if (reference is GenericInstanceType generic)
-                foreach (TypeReference argument in generic.GenericArguments) Visit(argument);
-            TypeDefinition? type = AllTypes(game.Types).FirstOrDefault(type => type.FullName == reference.FullName);
-            if (type == null || !visited.Add(type.FullName)) return;
-            Assert.DoesNotContain(type.CustomAttributes, attribute => attribute.AttributeType.Name == "JsonConverterAttribute");
-            foreach (FieldDefinition field in type.Fields.Where(field => !field.IsStatic)) Visit(field.FieldType);
-            foreach (MethodDefinition constructor in type.Methods.Where(method => method.Name == ".ctor" && method.HasBody))
-                Assert.DoesNotContain(constructor.Body.Instructions, instruction => instruction.Operand is MethodReference target &&
-                    target.DeclaringType.FullName.StartsWith("UnityEngine.", StringComparison.Ordinal));
-        }
-        Visit(Type(game, "v15LevelJSON"));
-        Assert.Contains("CV3", visited);
-        Assert.Contains("BlockPropertyJSON", visited);
-        Assert.Contains("SkyboxCreator_DataObject", visited);
-        Assert.Contains("PropertyDictionariesJSON", visited);
     }
 
     [V18Fact]
@@ -457,8 +417,6 @@ public sealed class V18AssemblyTests
         Assert.Equal(PatchContracts.LightEnabledWrites, Calls(light, "UnityEngine.Behaviour", "set_enabled"));
         Assert.Equal(PatchContracts.LightShadowWrites, Calls(light, "UnityEngine.Light", "set_shadows"));
         Assert.Equal(PatchContracts.LightRandomReads, Calls(light, "UnityEngine.Random", "get_value"));
-        foreach (string name in new[] { "DoLoad_v14", "DoLoad_v15" })
-            Assert.Equal(PatchContracts.LevelBudgetReads, Calls(Method(game, "GeneralLevelLoader", name), "UnityEngine.Time", "get_smoothDeltaTime"));
         MethodDefinition sky = Method(game, "SkyboxManager", "SetToSkybox");
         Assert.Equal(PatchContracts.SkyProbeRenders, Calls(sky, "UnityEngine.ReflectionProbe", "RenderProbe"));
         int cubemaps = sky.Body.Instructions.Count(instruction => instruction.OpCode.Code == Code.Newobj &&
@@ -506,50 +464,15 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
-    public void AdventureStartupRegistersMetadataWithoutReadingOrParsingLevelJson()
+    public void SkipIntroUsesVanillaContinueAfterLoading()
     {
-        using ModuleDefinition mod = Mod();
-        MethodDefinition adventure = StateMachine(mod, "ZeepCentraal.Optikist.FastCatalogLoader", "BuildAdventureCatalogAsync");
-        Assert.DoesNotContain(adventure.Body.Instructions, instruction => instruction.Operand is MethodReference method &&
-            (method.DeclaringType.FullName == "UnityEngine.Resources" || method.Name == "GetV15LevelData" || method.Name == "RunAsync"));
-        Assert.DoesNotContain(adventure.Body.Instructions, instruction => instruction.Operand is FieldReference field && field.Name == "LevelDataV15");
-        TypeDefinition snapshot = Type(mod, "ZeepCentraal.Optikist.FastCatalogLoader").NestedTypes.Single(type => type.Name == "CatalogSnapshot");
-        MethodDefinition restore = snapshot.Methods.Single(method => method.Name == "Restore");
-        Assert.Contains(restore.Body.Instructions, instruction => instruction.Operand is FieldReference field && field.Name == "AdventureUidsField");
-        Assert.Contains(restore.Body.Instructions, instruction => instruction.Operand is FieldReference field && field.Name == "dictionaryOfAdventureJSONS");
-        MethodDefinition commit = StateMachine(mod, "ZeepCentraal.Optikist.FastCatalogLoader", "RegisterCatalogAsync");
-        Assert.Contains(commit.Body.Instructions, instruction => instruction.Operand is MethodReference method && method.DeclaringType.Name == "CatalogSnapshot" && method.Name == "Restore");
-    }
-
-    [V18Fact]
-    public void BootWaitsForPreloadsAndLeavesHeldSceneActivationToVanillaOnUnload()
-    {
-        using ModuleDefinition mod = Mod();
-        MethodDefinition update = Method(mod, "ZeepCentraal.Optikist.BootSceneLoadRuntime", "Update");
-        var calls = update.Body.Instructions.Where(instruction => instruction.Operand is MethodReference)
-            .Select(instruction => (MethodReference)instruction.Operand).ToList();
-        int ready = calls.FindIndex(method => method.DeclaringType.Name == "BootPreloadSequence" && method.Name == "get_Ready");
-        int bootstrap = calls.FindIndex(method => method.Name == "BeginInBootstrap");
-        int activation = calls.FindLastIndex(method => method.Name == "set_allowSceneActivation");
-        Assert.True(ready >= 0 && bootstrap > ready && activation > ready);
-        Assert.Contains(calls, method => method.Name == "get_IsEnabledForLaunch");
-        MethodDefinition shutdown = Method(mod, "ZeepCentraal.Optikist.BootSceneLoadRuntime", "Shutdown");
-        Assert.Equal(0, Calls(shutdown, "UnityEngine.AsyncOperation", "set_allowSceneActivation"));
-    }
-
-    [V18Fact]
-    public void StartupOwnsBothEntrypointsAndAwaitsVanillaMaintenanceBeforeCatalogScanning()
-    {
-        using ModuleDefinition mod = Mod();
-        MethodDefinition registration = Method(mod, "ZeepCentraal.Optikist.PatchCoordinator", "PatchFastGameLoadModule");
-        foreach (string entry in new[] { "BeginLoading", "BeginParallelLoading" })
-            Assert.Contains(registration.Body.Instructions, instruction => instruction.OpCode.Code == Code.Ldstr && (string)instruction.Operand == entry);
-        MethodDefinition startup = StateMachine(mod, "ZeepCentraal.Optikist.FastGameLoadRuntime", "RunGameLoaderAsync");
-        var calls = startup.Body.Instructions.Where(instruction => instruction.Operand is MethodReference).Select(instruction => (MethodReference)instruction.Operand).ToList();
-        int migration = calls.FindIndex(method => method.Name == "MigrateLooseFilesAsync");
-        int maintenance = calls.FindIndex(method => method.DeclaringType.FullName == "BackupPruner" && method.Name == "RunBackupPrune");
-        int catalog = calls.FindIndex(method => method.DeclaringType.FullName == "LevelManager" && method.Name == "LoadAllLevels");
-        Assert.True(migration >= 0 && maintenance > migration && catalog > maintenance);
-        Assert.Contains(calls.Skip(maintenance + 1).Take(catalog - maintenance - 1), method => method.Name == "GetResult");
+        using var game = Game();
+        using var mod = Mod();
+        const string intro = "PressAnyKeyToStartGame";
+        Assert.Equal(1, Calls(Method(game, intro, "Start"), intro, "AnimateVideo"));
+        Assert.Equal(1, Calls(Method(game, intro, "Update"), intro, "LoadNextLevel"));
+        var prefix = Method(mod, "ZeepCentraal.Optikist.SkipIntroPatch", "Prefix");
+        Assert.Contains(prefix.Body.Instructions, instruction => instruction.Operand is FieldReference field && field.Name == "SkipIntro");
+        Assert.Contains(prefix.Body.Instructions, instruction => Equals(instruction.Operand, "LoadNextLevel"));
     }
 }

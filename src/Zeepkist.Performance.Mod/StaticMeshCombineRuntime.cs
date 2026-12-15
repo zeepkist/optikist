@@ -15,7 +15,6 @@ namespace ZeepCentraal.Optikist;
 
 internal static class StaticMeshCombineRuntime
 {
-    private const string LoadingLabel = "Combining static level meshes";
     private static readonly WaitForEndOfFrame EndOfFrame = new WaitForEndOfFrame();
     private static readonly FieldInfo? SceneLodsField = AccessTools.Field(typeof(LODManager), "SceneLODs");
     private static readonly Dictionary<Type, bool> UnsafeBehaviourTypes = new Dictionary<Type, bool>();
@@ -43,7 +42,7 @@ internal static class StaticMeshCombineRuntime
     private static SetupGame? _reentrySetup;
     private static BuildSession? _session;
 
-    private static readonly FastLoadWorkers PreparationWorkers = new FastLoadWorkers(Environment.ProcessorCount);
+    private static readonly MeshPreparationWorkers PreparationWorkers = new MeshPreparationWorkers(Environment.ProcessorCount);
     public static bool IsBuilding => _building;
 
     public static void ValidatePreparationContracts()
@@ -155,7 +154,6 @@ internal static class StaticMeshCombineRuntime
                 }
                 if (frame.ElapsedMilliseconds >= budget)
                 {
-                    SetLoadingStatus(setup, session.Progress("Discovering logic targets"));
                     yield return EndOfFrame;
                     frame.Restart();
                     if (generation != _generation) yield break;
@@ -172,7 +170,6 @@ internal static class StaticMeshCombineRuntime
                 }
                 if (frame.ElapsedMilliseconds >= budget)
                 {
-                    SetLoadingStatus(setup, session.Progress("Discovering eligible blocks"));
                     yield return EndOfFrame;
                     frame.Restart();
                     if (generation != _generation) yield break;
@@ -187,7 +184,6 @@ internal static class StaticMeshCombineRuntime
                 session.ObserveNextFirst();
                 if (frame.ElapsedMilliseconds >= budget)
                 {
-                    SetLoadingStatus(setup, session.Progress("Checking static state 1/2"));
                     yield return EndOfFrame;
                     frame.Restart();
                     if (generation != _generation) yield break;
@@ -202,7 +198,6 @@ internal static class StaticMeshCombineRuntime
                 session.ObserveNextSecond();
                 if (frame.ElapsedMilliseconds >= budget)
                 {
-                    SetLoadingStatus(setup, session.Progress("Checking static state 2/2"));
                     yield return EndOfFrame;
                     frame.Restart();
                     if (generation != _generation) yield break;
@@ -218,7 +213,6 @@ internal static class StaticMeshCombineRuntime
                 }
                 while (!session.PreparationCompleted)
                 {
-                    SetLoadingStatus(setup, session.Progress("Preparing combine groups on workers"));
                     yield return EndOfFrame;
                     if (generation != _generation) yield break;
                 }
@@ -242,7 +236,6 @@ internal static class StaticMeshCombineRuntime
                 }
                 if (frame.ElapsedMilliseconds >= budget)
                 {
-                    SetLoadingStatus(setup, session.Progress("Building combined meshes"));
                     yield return EndOfFrame;
                     frame.Restart();
                     if (generation != _generation) yield break;
@@ -316,18 +309,6 @@ internal static class StaticMeshCombineRuntime
         {
             if (ReferenceEquals(_reentrySetup, setup))
                 _reentrySetup = null;
-        }
-    }
-
-    private static void SetLoadingStatus(SetupGame setup, string detail)
-    {
-        try
-        {
-            setup.LevelLoadingUI.SetLoadingStatus(LoadingLabel, detail);
-        }
-        catch
-        {
-            // Loading UI is diagnostic; mesh ownership must not depend on it.
         }
     }
 
@@ -424,8 +405,6 @@ internal static class StaticMeshCombineRuntime
         private int _firstObservationIndex;
         private int _secondObservationIndex;
         private int _workIndex;
-        private int _progressDone;
-        private int _progressTotal;
         private bool _committed;
         private LODManager? _lodManager;
 
@@ -441,7 +420,6 @@ internal static class StaticMeshCombineRuntime
             _blocks = master == null || master.allBlockPropertiesInThisLevel == null
                 ? new List<BlockProperties>()
                 : new List<BlockProperties>(master.allBlockPropertiesInThisLevel);
-            _progressTotal = Math.Max(1, _blocks.Count * 4);
         }
 
         public SetupGame Setup { get; }
@@ -461,16 +439,12 @@ internal static class StaticMeshCombineRuntime
         public int OutputCount => _outputs.Count;
         public int CombinedVertexCount { get; private set; }
 
-        public string Progress(string stage)
-            => $"{stage} ({Math.Min(_progressDone, _progressTotal)}/{_progressTotal})";
-
         public bool TryScanNextLogicTarget(out string? error)
         {
             error = null;
             try
             {
                 BlockProperties block = _blocks[_logicIndex++];
-                _progressDone++;
                 if (block == null)
                     return true;
                 BlockEdit_v18_C_Logic_Door[] doors =
@@ -502,7 +476,6 @@ internal static class StaticMeshCombineRuntime
             try
             {
                 BlockProperties block = _blocks[_blockIndex++];
-                _progressDone++;
                 if (TryCreateBlockCandidate(block, _logicTargets, ChunkSize, out BlockCandidate? candidate))
                     _candidates.Add(candidate!);
                 return true;
@@ -518,14 +491,12 @@ internal static class StaticMeshCombineRuntime
         {
             BlockCandidate candidate = _candidates[_firstObservationIndex++];
             candidate.Stable &= candidate.MatchesCurrent();
-            _progressDone++;
         }
 
         public void ObserveNextSecond()
         {
             BlockCandidate candidate = _candidates[_secondObservationIndex++];
             candidate.Stable &= candidate.MatchesCurrent();
-            _progressDone++;
         }
 
         public bool TryStartPreparation(out string? error)
@@ -582,7 +553,6 @@ internal static class StaticMeshCombineRuntime
                     _orderedGroups.Add(group);
                     foreach (StaticMeshPartition partition in item.Partitions) _work.Add(new PartitionWork(group, partition));
                 }
-                _progressTotal += _work.Count;
                 DrainPreparation(); _preparationSources.Clear();
                 return true;
             }
@@ -657,7 +627,6 @@ internal static class StaticMeshCombineRuntime
                     for (int index = 0; index < _partitions.Count; index++)
                         _work.Add(new PartitionWork(group, _partitions[index]));
                 }
-                _progressTotal += _work.Count;
                 return true;
             }
             catch (Exception exception)
@@ -676,7 +645,6 @@ internal static class StaticMeshCombineRuntime
                 for (int index = 0; index < work.Partition.Count; index++)
                     if (!work.Group.Sources[work.Partition.StartIndex + index].MatchesCurrent())
                         throw new InvalidOperationException("source renderer changed before combined mesh creation");
-                _progressDone++;
                 OwnedOutput output = CreateOutput(work, ChunkSize);
                 _outputs.Add(output);
                 CombinedVertexCount += output.Mesh.vertexCount;

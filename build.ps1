@@ -1,7 +1,5 @@
 param(
-    [string]$ZeepkistPath,
-    [string]$LoadingSourceAssets,
-    [string]$UnityPath = 'C:\Program Files\Unity\Hub\Editor\2021.3.10f1\Editor\Unity.exe'
+    [string]$ZeepkistPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,13 +30,9 @@ try {
     Invoke-ModDotNet $dotnet @('test', $solution, '--configuration', 'Release', '--no-build', '--no-restore', $outputProperty)
     & (Join-Path $root 'tests\Test-GameplayMeasurements.ps1') -CoreAssembly $coreAssembly
     & (Join-Path $root 'tests\Test-GameplayAssemblyIsolation.ps1') -CoreAssembly $coreAssembly
-    if ($LoadingSourceAssets) {
-        & (Join-Path $root 'build-loading-ui.ps1') -SourceAssets $LoadingSourceAssets -UnityPath $UnityPath
-    }
-
     New-Item -ItemType Directory -Force -Path $artifactOutput | Out-Null
     # Remove obsolete shader bundle and notices from packages built before feature removal.
-    foreach ($obsolete in @('ZeepCentraal.Optikist.reflections', 'ThirdParty\UnityPostProcessing\LICENSE.md', 'ThirdParty\UnityPostProcessing\SOURCE.md')) {
+    foreach ($obsolete in @('ZeepCentraal.Optikist.loading', 'ZeepCentraal.Optikist.reflections', 'ThirdParty\UnityPostProcessing\LICENSE.md', 'ThirdParty\UnityPostProcessing\SOURCE.md')) {
         $obsoletePath = Join-Path $artifactOutput $obsolete
         if (Test-Path -LiteralPath $obsoletePath -PathType Leaf) { Remove-Item -LiteralPath $obsoletePath -Force }
     }
@@ -48,18 +42,7 @@ try {
     }
     Copy-Item -LiteralPath $modAssembly -Destination $artifactOutput -Force
     $artifact = Join-Path $artifactOutput 'ZeepCentraal.Optikist.dll'
-    $loadingBundle = Join-Path $root 'experiments\LoadingAssets\Build\ZeepCentraal.Optikist.loading'
     $installFiles = @($artifact)
-    if (Test-Path $loadingBundle) {
-        $loadingLog = Join-Path $root 'experiments\LoadingAssets\Build\unity-loading-build.log'
-        if (!(Select-String -Path $loadingLog -SimpleMatch 'Loading AssetBundle validated:')) {
-            throw 'Loading UI bundle exists but has not passed validation.'
-        }
-        Copy-Item -Force $loadingBundle $artifactOutput
-        $installFiles += $loadingBundle
-    } else {
-        Write-Warning 'Loading UI bundle absent. Consolidated loading will use vanilla fallback. Build with -LoadingSourceAssets to enable it.'
-    }
     Write-Host "Built performance mod artifacts in $artifactOutput"
 
     if ($ZeepkistPath) {

@@ -11,9 +11,7 @@ public static class PerformanceSettingTitles
     {
         new[] { "General", "Parallel LOD And Lights", "General", "Parallel LOD Light And Occlusion" },
         new[] { "General", "Enable Mod", "1. General", "1. Enabled" },
-        new[] { "Game Launch", "Fast Game Load", "2. Loading", "1. Fast Game Load" },
         new[] { "Game Launch", "Skip Intro", "2. Loading", "4. Skip Intro" },
-        new[] { "Levels", "Fast Level Load", "2. Loading", "2. Level-Load Batching" },
         new[] { "Levels", "Merge Meshes", "6. Experimental", "7.2 Static Level Mesh Combining" },
         new[] { "Levels", "Chunk Size", "6. Experimental", "7.3 Static Mesh Chunk Size" },
         new[] { "Levels", "Min Blocks", "6. Experimental", "7.5 Static Mesh Minimum Renderers" },

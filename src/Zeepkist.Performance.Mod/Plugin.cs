@@ -104,20 +104,16 @@ internal static class PerformanceRuntime
         Options.Normalize();
         VanillaBenchmarkMode = options.VanillaBenchmarkMode;
         if (VanillaBenchmarkMode) return;
-        SelectedLevelRuntime.OnOptionsChanged();
         ThumbnailRuntime.OnOptionsChanged();
         ParticlePoolRuntime.OnOptionsChanged();
         MeshLodPatches.Invalidate();
         MaterialLifetimePatches.OnOptionsChanged();
-        LoadingRuntime.Initialize();
         ReflectionRuntime.Initialize();
     }
 
     public static void Tick()
     {
-        SelectedLevelRuntime.Tick();
         ThumbnailRuntime.Tick();
-        FastGameLoadRuntime.Tick();
         GhostRuntime.Tick();
         ParticlePoolRuntime.Tick();
         LightingRuntime.Tick();
@@ -134,12 +130,10 @@ internal static class PerformanceRuntime
     {
         Options.Normalize();
         if (VanillaBenchmarkMode) return;
-        SelectedLevelRuntime.OnOptionsChanged();
         ThumbnailRuntime.OnOptionsChanged();
         ParticlePoolRuntime.OnOptionsChanged();
         MeshLodPatches.Invalidate();
         MaterialLifetimePatches.OnOptionsChanged();
-        FastGameLoadRuntime.OnOptionsChanged();
         StaticMeshCombineRuntime.OnOptionsChanged();
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.OnOptionsChanged();
@@ -154,9 +148,7 @@ internal static class PerformanceRuntime
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.Release();
         MeshLodPatches.Invalidate();
-        SelectedLevelRuntime.SceneUnloaded(scene);
         ThumbnailRuntime.SceneUnloaded(scene);
-        FastGameLoadRuntime.SceneUnloaded(scene);
         StaticMeshCombineRuntime.SceneUnloaded(scene);
         ReflectionRuntime.SceneUnloaded();
         ReflectionVolumeApi.Clear();
@@ -170,14 +162,11 @@ internal static class PerformanceRuntime
     {
         if (VanillaBenchmarkMode) { _logger = null; return; }
         MeshLodPatches.Invalidate();
-        SelectedLevelRuntime.Shutdown();
         ThumbnailRuntime.Shutdown();
         ParticlePoolRuntime.Shutdown();
         MaterialLifetimePatches.Shutdown();
         StaticMeshCombineRuntime.Shutdown();
         CustomLightBudgetRuntime.Shutdown();
-        FastGameLoadRuntime.Shutdown();
-        LoadingRuntime.Shutdown();
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.Shutdown();
         GhostRuntime.Shutdown();
@@ -189,8 +178,7 @@ internal static class PerformanceRuntime
     }
 
     public static string CreateStartupSummary()
-        => $"Performance mod v{Plugin.PluginVersion} loaded. Fast game load={OnOff(Options.EnableFastGameLoad)}; " +
-           $"level loading budget={Options.LevelLoadBudgetMs} ms; " +
+        => $"Performance mod v{Plugin.PluginVersion} loaded. skip intro={OnOff(Options.SkipIntro)}; " +
            $"volumetric sync={OnOff(Options.EnableVolumetricStateSync)}; " +
            $"custom lights={OnOff(Options.EnableCustomLightBudget)} " +
            $"({Options.MaxCustomDirectLights}/{Options.MaxCustomVolumetricLights}/{Options.CustomLightShadowFaceBudget}); " +

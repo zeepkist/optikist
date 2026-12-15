@@ -17,7 +17,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _threadedMeshPreparation;
     private readonly ConfigEntry<bool> _numericalJobs;
     private readonly ConfigEntry<bool> _remoteWheelJobs;
-    private readonly ConfigEntry<bool> _enableSelectedLevelPreparation;
     private readonly ConfigEntry<bool> _enableThumbnailOptimization;
     private readonly ConfigEntry<bool> _enableParticlePoolOptimization;
     private readonly ConfigEntry<bool> _enableLightSelectionOptimization;
@@ -26,9 +25,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _enableReceivedLevelBuilder;
     private readonly ConfigEntry<bool> _enableFanScratch;
 
-    private readonly ConfigEntry<bool> _enableFastGameLoad;
     private readonly ConfigEntry<bool> _skipIntro;
-    private readonly ConfigEntry<bool> _enableLevelLoadBatching;
 
     private readonly ConfigEntry<bool> _enableFadeMaterialCaching;
     private readonly ConfigEntry<bool> _enableDisabledParticleSuspension;
@@ -82,12 +79,8 @@ internal sealed class PerformanceConfigService : IDisposable
             _enabled = Bind(config, "General", "Enable Mod", true,
                 "Turn on Optikist's improvements.");
 
-            _enableFastGameLoad = Bind(config, "Game Launch", "Fast Game Load", true,
-                "Load the game faster. Takes effect next launch.");
-            _enableLevelLoadBatching = Bind(config, "Levels", "Fast Level Load", true,
-                "Load levels faster.");
             _skipIntro = Bind(config, "Game Launch", "Skip Intro", true,
-                "Go straight to the main menu. Requires Fast Game Load. Takes effect next launch.");
+                "Skip the intro video. Takes effect next launch.");
 
             _enableFadeMaterialCaching = Bind(config, "Remote Player Soapboxes", "Cache Materials", true,
                 "Use less memory for other players' soapboxes.");
@@ -191,8 +184,6 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableThumbnailOptimization = Bind(config, "Thumbnails", "Optimize Thumbnail Browsing", true,
                 "Reuse level previews and load them in the background for smoother browsing.");
 
-            _enableSelectedLevelPreparation = Bind(config, "Levels", "Prepare Levels Asynchronously", true,
-                "Prepare selected levels in the background to keep the game responsive.");
 
             _remoteWheelJobs = Bind(config, "Ghosts", "Batch Remote Wheel Raycasts", true,
                 "Use extra CPU cores for other players' wheel updates.");
@@ -223,7 +214,6 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Drawer(new ZeepSettingsHeaderDrawer("Mod"))
                 .Entry(_enabled, "Enable Mod")
                 .Drawer(new ZeepSettingsHeaderDrawer("Game Launch"))
-                .Entry(_enableFastGameLoad, "Fast Game Load")
                 .Entry(_skipIntro, "Skip Intro")
                 .Drawer(new ZeepSettingsHeaderDrawer("Physics"))
                 .Entry(_enableFanScratch, "Reuse Fan Scratch")
@@ -243,9 +233,6 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_measurementReplayPath, "Replay File");
 
             builder.Tab("Levels")
-                .Drawer(new ZeepSettingsHeaderDrawer("Loading"))
-                .Entry(_enableLevelLoadBatching, "Fast Level Load")
-                .Entry(_enableSelectedLevelPreparation, "Prepare Level Data")
                 .Drawer(new ZeepSettingsHeaderDrawer("Browsing"))
                 .Entry(_enableThumbnailOptimization, "Async Thumbnails")
                 .Drawer(new ZeepSettingsHeaderDrawer("Mesh LOD"))
@@ -368,7 +355,6 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.EnableThreadedMeshPreparation = _threadedMeshPreparation.Value;
         Options.EnableNumericalJobs = _numericalJobs.Value;
         Options.EnableRemoteWheelJobs = _remoteWheelJobs.Value;
-        Options.EnableSelectedLevelPreparation = _enableSelectedLevelPreparation.Value;
         Options.EnableThumbnailOptimization = _enableThumbnailOptimization.Value;
         Options.EnableParticlePoolOptimization = _enableParticlePoolOptimization.Value;
         Options.EnableLightSelectionOptimization = _enableLightSelectionOptimization.Value;
@@ -377,10 +363,7 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.EnableReceivedLevelBuilder = _enableReceivedLevelBuilder.Value;
         Options.EnableFanScratch = _enableFanScratch.Value;
 
-        Options.EnableFastGameLoad = _enableFastGameLoad.Value;
         Options.SkipIntro = _skipIntro.Value;
-        Options.EnableLevelLoadBatching = _enableLevelLoadBatching.Value;
-        Options.LevelLoadBudgetMs = PerformanceOptions.InternalLevelLoadBudgetMs;
 
         Options.EnableFadeMaterialCaching = _enableFadeMaterialCaching.Value;
         Options.EnableDisabledParticleSuspension = _enableDisabledParticleSuspension.Value;
