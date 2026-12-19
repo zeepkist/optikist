@@ -1,3 +1,4 @@
+param([string]$Artifact)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\build-common.ps1')
 # All filesystem targets are disposable; do not couple tests to a real game session.
@@ -6,6 +7,13 @@ $trial = Join-Path ([IO.Path]::GetTempPath()) ('zeepkist-deploy-test-' + [Guid]:
 $plugins = Join-Path $trial 'BepInEx\plugins'
 $source = Join-Path $trial 'source'
 New-Item -ItemType Directory -Path $plugins, $source | Out-Null
+if ($Artifact) {
+    Install-ModArtifacts $trial @($Artifact)
+    $installed = Join-Path $plugins (Split-Path $Artifact -Leaf)
+    if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $Artifact).Hash) {
+        throw 'The test installation differs from the release DLL.'
+    }
+}
 $dll = Join-Path $source 'test.dll'
 $bundle = Join-Path $source 'test.bundle'
 [IO.File]::WriteAllText($dll, 'new-dll')
