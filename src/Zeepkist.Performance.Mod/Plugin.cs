@@ -33,7 +33,9 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnOptionsChanged()
     {
         if (!PerformanceRuntime.Options.Enabled)
+        {
             GameplayMeasurementRuntime.Stop("mod disabled");
+        }
 
         if (!PerformanceRuntime.Active)
         {
@@ -47,9 +49,10 @@ public sealed class Plugin : BaseUnityPlugin
             return;
         }
 
-        PerformanceRuntime.StartOptimizations();
+        FeatureAvailability.Reset();
         _harmony = new Harmony(PluginGuid);
         PatchCoordinator.Apply(_harmony, Logger);
+        PerformanceRuntime.StartOptimizations();
     }
 
     private void StopOptimizations()
@@ -59,12 +62,13 @@ public sealed class Plugin : BaseUnityPlugin
         _harmony.UnpatchSelf();
         _harmony = null;
         PerformanceRuntime.StopOptimizations();
+        FeatureAvailability.Reset();
     }
 
     private void Update()
     {
         if (!PerformanceRuntime.Options.Enabled) return;
-        GameplayMeasurementRuntime.Tick();
+        if (FeatureAvailability.Available(Feature.Recording)) GameplayMeasurementRuntime.Tick();
         if (PerformanceRuntime.Active) PerformanceRuntime.Tick();
     }
 
@@ -131,55 +135,57 @@ internal static class PerformanceRuntime
         Options = options;
         Options.Normalize();
         VanillaBenchmarkMode = options.Enabled && options.VanillaBenchmarkMode;
+        if (VanillaBenchmarkMode) CheckRecording();
     }
+
+    internal static void CheckRecording()
+        => FeatureAvailability.Validate(Feature.Recording, GameplayMeasurementRuntime.Prepare, Logger.LogWarning);
 
     public static void StartOptimizations()
     {
-        ThumbnailRuntime.OnOptionsChanged();
-        ParticlePoolRuntime.OnOptionsChanged();
-        MeshLodPatches.Invalidate();
-        MaterialLifetimePatches.OnOptionsChanged();
-        ReflectionRuntime.Initialize();
+        if (FeatureAvailability.Available(Feature.Thumbnails)) ThumbnailRuntime.OnOptionsChanged();
+        if (FeatureAvailability.Available(Feature.ParticlePool)) ParticlePoolRuntime.Configure(true);
+        if (FeatureAvailability.Available(Feature.MeshLod)) MeshLodPatches.Invalidate();
+        if (FeatureAvailability.Available(Feature.Reflections)) ReflectionRuntime.Initialize();
     }
 
     public static void Tick()
     {
-        ThumbnailRuntime.Tick();
-        GhostRuntime.Tick();
-        ParticlePoolRuntime.Tick();
+        if (FeatureAvailability.Available(Feature.Thumbnails)) ThumbnailRuntime.Tick();
+        if (FeatureAvailability.Available(Feature.ParticlePool)) ParticlePoolRuntime.Tick();
         LightingRuntime.Tick();
-        ReflectionRuntime.Tick();
+        if (FeatureAvailability.Available(Feature.Reflections)) ReflectionRuntime.Tick();
     }
 
     public static void LateTick()
     {
         RemoteWheelJobs.Flush();
-        CustomLightBudgetRuntime.LateTick();
+        if (FeatureAvailability.Available(Feature.LightLimits)) CustomLightBudgetRuntime.LateTick();
     }
 
     public static void OnOptionsChanged()
     {
         Options.Normalize();
-        ThumbnailRuntime.OnOptionsChanged();
-        ParticlePoolRuntime.OnOptionsChanged();
-        MeshLodPatches.Invalidate();
+        if (FeatureAvailability.Available(Feature.Thumbnails)) ThumbnailRuntime.OnOptionsChanged();
+        if (FeatureAvailability.Available(Feature.ParticlePool)) ParticlePoolRuntime.OnOptionsChanged();
+        if (FeatureAvailability.Available(Feature.MeshLod)) MeshLodPatches.Invalidate();
         MaterialLifetimePatches.OnOptionsChanged();
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.OnOptionsChanged();
         GhostRuntime.OnOptionsChanged();
-        CustomLightBudgetRuntime.OnOptionsChanged();
+        if (FeatureAvailability.Available(Feature.LightLimits)) CustomLightBudgetRuntime.OnOptionsChanged();
         LightingRuntime.OnOptionsChanged();
-        ReflectionRuntime.OnOptionsChanged();
+        if (FeatureAvailability.Available(Feature.Reflections)) ReflectionRuntime.OnOptionsChanged();
     }
 
     public static void SceneUnloaded(Scene scene)
     {
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.Release();
-        MeshLodPatches.Invalidate();
-        ThumbnailRuntime.SceneUnloaded(scene);
-        ReflectionRuntime.SceneUnloaded();
-        CustomLightBudgetRuntime.SceneUnloaded();
+        if (FeatureAvailability.Available(Feature.MeshLod)) MeshLodPatches.Invalidate();
+        if (FeatureAvailability.Available(Feature.Thumbnails)) ThumbnailRuntime.SceneUnloaded(scene);
+        if (FeatureAvailability.Available(Feature.Reflections)) ReflectionRuntime.SceneUnloaded();
+        if (FeatureAvailability.Available(Feature.LightLimits)) CustomLightBudgetRuntime.SceneUnloaded();
         MaterialLifetimePatches.OnOptionsChanged();
         GhostRuntime.PruneDestroyed();
         LightingRuntime.PruneDestroyed();
@@ -187,21 +193,22 @@ internal static class PerformanceRuntime
 
     public static void StopOptimizations()
     {
-        MeshLodPatches.Invalidate();
-        ThumbnailRuntime.Shutdown();
-        ParticlePoolRuntime.Shutdown();
+        if (FeatureAvailability.Available(Feature.MeshLod)) MeshLodPatches.Invalidate();
+        if (FeatureAvailability.Available(Feature.Thumbnails)) ThumbnailRuntime.Shutdown();
+        if (FeatureAvailability.Available(Feature.ParticlePool)) ParticlePoolRuntime.Shutdown();
         MaterialLifetimePatches.OnOptionsChanged();
-        CustomLightBudgetRuntime.Shutdown();
+        if (FeatureAvailability.Available(Feature.LightLimits)) CustomLightBudgetRuntime.Shutdown();
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.Shutdown();
         GhostRuntime.Shutdown();
         LightingRuntime.Shutdown();
-        ReflectionRuntime.Shutdown();
+        if (FeatureAvailability.Available(Feature.Reflections)) ReflectionRuntime.Shutdown();
     }
 
     public static void Shutdown()
     {
         MaterialLifetimePatches.Shutdown();
+        ReflectionVolumeApi.Clear();
         ReflectionSuppressionApi.Shutdown();
         _logger = null;
     }

@@ -1,9 +1,6 @@
 using System;
-using System.Reflection;
-using System.Linq;
 using BepInEx.Logging;
 using HarmonyLib;
-using UnityEngine;
 
 namespace ZeepCentraal.Optikist;
 
@@ -11,10 +8,11 @@ internal static class PatchCoordinator
 {
     public static void Apply(Harmony harmony, ManualLogSource logger)
     {
-        PatchModuleInstaller.Install(harmony, logger, "fan scratch",
+        PerformanceRuntime.CheckRecording();
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Fan,
             new PatchSpec(typeof(Fan), "FixedUpdate", typeof(FanPatches),
                 prefix: nameof(FanPatches.Prefix), transpiler: nameof(FanPatches.Transpiler), finalizer: nameof(FanPatches.Finalizer)));
-        PatchModuleInstaller.Install(harmony, logger, "particle and checkpoint materials",
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Materials,
             new PatchSpec(typeof(ParticleBase), "DoTrail", typeof(MaterialLifetimePatches),
                 transpiler: nameof(MaterialLifetimePatches.ParticleTranspiler)),
             new PatchSpec(typeof(ParticleBase), "OnDestroy", typeof(MaterialLifetimePatches),
@@ -25,21 +23,37 @@ internal static class PatchCoordinator
                 transpiler: nameof(MaterialLifetimePatches.CheckpointTranspiler)),
             new PatchSpec(typeof(CheckpointGlowController), "Update", typeof(MaterialLifetimePatches),
                 transpiler: nameof(MaterialLifetimePatches.CheckpointTranspiler)));
-        NumericalJobs.Configure(PatchModuleInstaller.Install(harmony, logger, "mesh LOD scheduling and numerical snapshots",
-            new PatchSpec(typeof(LODManager), "GetTriangleIndexCount", typeof(MeshLodPatches), prefix: nameof(MeshLodPatches.IndexCountPrefix), preflight: NumericalJobs.ValidateContracts),
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.MeshLod,
+            new PatchSpec(typeof(LODManager), "GetTriangleIndexCount", typeof(MeshLodPatches), prefix: nameof(MeshLodPatches.IndexCountPrefix), preflight: MeshLodPatches.Prepare),
             new PatchSpec(typeof(LODManager), "Update", typeof(MeshLodPatches), prefix: nameof(MeshLodPatches.UpdatePrefix)),
             new PatchSpec(typeof(CustomLOD), "DoLODShadows", typeof(MeshLodPatches),
                 prefix: nameof(MeshLodPatches.ShadowPrefix), postfix: nameof(MeshLodPatches.ShadowPostfix)),
             new PatchSpec(typeof(LODManager), "Register", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)),
             new PatchSpec(typeof(LODManager), "Deregister", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)),
-            new PatchSpec(typeof(LODManager), "Clear", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix))));
-        ParticlePoolRuntime.Configure(PatchModuleInstaller.Install(harmony, logger, "particle pool queues and warmup",
-            new PatchSpec(typeof(GeneralParticles), "DoAwake", typeof(ParticlePoolRuntime), postfix: nameof(ParticlePoolRuntime.AwakePostfix)),
-            new PatchSpec(typeof(GeneralParticles), "FreeParticle", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
-            new PatchSpec(typeof(GeneralParticles), "SpawnParticle", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
-            new PatchSpec(typeof(GeneralParticles), "DoReset", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
-            new PatchSpec(typeof(GeneralParticles), "OnDestroy", typeof(ParticlePoolRuntime), prefix: nameof(ParticlePoolRuntime.DestroyPrefix))));
-        ThumbnailRuntime.Configure(PatchModuleInstaller.Install(harmony, logger, "thumbnail browsing",
+            new PatchSpec(typeof(LODManager), "Clear", typeof(MeshLodPatches), postfix: nameof(MeshLodPatches.StructurePostfix)));
+        NumericalJobs.Configure(FeatureAvailability.Validate(Feature.NumericalJobs, NumericalJobs.ValidateContracts, logger.LogWarning));
+        // Both modules need the same Update prefix. Either can work alone.
+        if (PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.ParticleUpdate,
+            new PatchSpec(typeof(GeneralParticles), "Update", typeof(GhostPatches),
+                prefix: nameof(GhostPatches.ParticleUpdatePrefix))))
+        {
+            PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.ParticlePool,
+                new PatchSpec(typeof(GeneralParticles), "DoAwake", typeof(ParticlePoolRuntime), postfix: nameof(ParticlePoolRuntime.AwakePostfix), preflight: ParticlePoolRuntime.Prepare),
+                new PatchSpec(typeof(GeneralParticles), "FreeParticle", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
+                new PatchSpec(typeof(GeneralParticles), "SpawnParticle", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
+                new PatchSpec(typeof(GeneralParticles), "DoReset", typeof(ParticlePoolRuntime), transpiler: nameof(ParticlePoolRuntime.QueueTranspiler)),
+                new PatchSpec(typeof(GeneralParticles), "OnDestroy", typeof(ParticlePoolRuntime), prefix: nameof(ParticlePoolRuntime.DestroyPrefix)));
+            PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Particles,
+                new PatchSpec(typeof(GeneralParticles), "Awake", typeof(GhostPatches),
+                    prefix: nameof(GhostPatches.ParticleAwakePrefix), preflight: GhostRuntime.PrepareParticles),
+                new PatchSpec(typeof(UnityParticlesBridge), "Start", typeof(GhostPatches),
+                    postfix: nameof(GhostPatches.BridgeStartPostfix)),
+                new PatchSpec(typeof(UnityParticleCustomEmitter), "Start", typeof(GhostPatches),
+                    postfix: nameof(GhostPatches.EmitterStartPostfix)),
+                new PatchSpec(typeof(UnityParticleCustomEmitter), nameof(UnityParticleCustomEmitter.SetEmitting), typeof(GhostPatches),
+                    prefix: nameof(GhostPatches.EmitterSetPrefix), postfix: nameof(GhostPatches.EmitterSetPostfix)));
+        }
+        ThumbnailRuntime.Configure(PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Thumbnails,
             new PatchSpec(typeof(ThumbnailManager), "GetLevelThumbnailAsync", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.LevelPrefix)),
             new PatchSpec(typeof(ThumbnailManager), "TryGetLevelThumbnail", typeof(ThumbnailRuntime), postfix: nameof(ThumbnailRuntime.CacheLookupPostfix)),
             new PatchSpec(typeof(ThumbnailManager), "GetWorkshopTextureAsync", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.WorkshopPrefix)),
@@ -49,158 +63,66 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(SelectNextLevelMenu), "LoadImageAsync", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.ImagePrefix)),
             new PatchSpec(typeof(SelectNextLevelMenu), "Begin", typeof(ThumbnailPatches), transpiler: nameof(ThumbnailPatches.BeginTranspiler))));
 
-        Patch(harmony, logger, "boot loading priority", typeof(LoadIntroScene2), "StartAsyncLoad",
-            Type.EmptyTypes, postfix: Method(typeof(BootLoadingPatch), nameof(BootLoadingPatch.Postfix)));
-        Patch(harmony, logger, "skip intro", typeof(GameLoader), "AnimateTheWhite",
-            new[] { typeof(bool), typeof(float), typeof(float) }, prefix: Method(typeof(SkipIntroPatch), nameof(SkipIntroPatch.Prefix)));
-
-        PatchFadeModule(harmony, logger);
-        Patch(harmony, logger, "remote particle initialization", typeof(GeneralParticles), "Awake",
-            Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.ParticleAwakePrefix)));
-        Patch(harmony, logger, "remote particle suspension", typeof(GeneralParticles), "Update",
-            Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.ParticleUpdatePrefix)));
-        Patch(harmony, logger, "empty particle bridge callback", typeof(UnityParticlesBridge), "Start",
-            Type.EmptyTypes, postfix: Method(typeof(GhostPatches), nameof(GhostPatches.BridgeStartPostfix)));
-        Patch(harmony, logger, "particle emitter startup", typeof(UnityParticleCustomEmitter), "Start",
-            Type.EmptyTypes, postfix: Method(typeof(GhostPatches), nameof(GhostPatches.EmitterStartPostfix)));
-        Patch(harmony, logger, "particle emitter state", typeof(UnityParticleCustomEmitter), nameof(UnityParticleCustomEmitter.SetEmitting),
-            new[] { typeof(bool) }, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.EmitterSetPrefix)), postfix: Method(typeof(GhostPatches), nameof(GhostPatches.EmitterSetPostfix)));
-        Patch(harmony, logger, "remote ragdoll setup", typeof(FakeRagdollManagerOnline), nameof(FakeRagdollManagerOnline.DoSetup),
-            Type.EmptyTypes, postfix: Method(typeof(GhostPatches), nameof(GhostPatches.RagdollSetupPostfix)));
-        Patch(harmony, logger, "remote ragdoll suspension", typeof(FakeRagdollManagerOnline), "Update",
-            Type.EmptyTypes, prefix: Method(typeof(GhostPatches), nameof(GhostPatches.RagdollUpdatePrefix)));
-        RemoteWheelJobs.Configure(PatchModuleInstaller.Install(harmony, logger, "remote wheel jobs",
-            new PatchSpec(typeof(Ghost_AnimateWheel_v16), "Start", typeof(RemoteWheelJobs),
-                postfix: nameof(RemoteWheelJobs.StartPostfix), preflight: RemoteWheelJobs.ValidateEngine),
-            new PatchSpec(typeof(Ghost_AnimateWheel_v16), "Update", typeof(GhostPatches),
-                prefix: nameof(GhostPatches.WheelUpdatePrefix))));
-
-        Patch(harmony, logger, "effective light state", typeof(LightLOD), nameof(LightLOD.SetVolumetricsEnabledDisabled),
-            Type.EmptyTypes, prefix: Method(typeof(LightingPatches), nameof(LightingPatches.SetVolumetricsPrefix)));
-        Patch(harmony, logger, "custom light budget registration", typeof(BlockEdit_CustomLight), "Awake",
-            Type.EmptyTypes, postfix: Method(typeof(LightingPatches), nameof(LightingPatches.CustomLightAwakePostfix)));
-        Patch(harmony, logger, "custom light change notification", typeof(BlockEdit_CustomLight), "UpdateLight",
-            new[] { typeof(bool) }, postfix: Method(typeof(LightingPatches), nameof(LightingPatches.CustomLightChangedPostfix)));
-        Patch(harmony, logger, "light LOD guards", typeof(LightLOD), "Update",
-            Type.EmptyTypes,
-            prefix: Method(typeof(LightingPatches), nameof(LightingPatches.LightUpdatePrefix)),
-            postfix: Method(typeof(LightingPatches), nameof(LightingPatches.LightUpdatePostfix)),
-            transpiler: Method(typeof(LightingPatches), nameof(LightingPatches.LightUpdateTranspiler)));
-        Patch(harmony, logger, "Hx camera settings", typeof(HXVolumetricListenToSettings), "Update",
-            Type.EmptyTypes, prefix: Method(typeof(LightingPatches), nameof(LightingPatches.HxListenerUpdatePrefix)));
-        Patch(harmony, logger, "Hx camera startup", typeof(HXVolumetricListenToSettings), "Start",
-            Type.EmptyTypes, postfix: Method(typeof(LightingPatches), nameof(LightingPatches.HxListenerStartPostfix)));
-        Patch(harmony, logger, "idle lamp watcher startup", typeof(LampBrightness), "Awake",
-            Type.EmptyTypes, postfix: Method(typeof(LightingPatches), nameof(LightingPatches.LampAwakePostfix)));
-        Patch(harmony, logger, "idle lamp watcher changes", typeof(LampBrightness), nameof(LampBrightness.SkyboxChanged),
-            Type.EmptyTypes, postfix: Method(typeof(LightingPatches), nameof(LightingPatches.LampSkyboxPostfix)));
-        Patch(harmony, logger, "logic light change detection", typeof(LogicScript_DynamicLight), "EarlyResolveInputs_ActiveAndGameplay",
-            new[] { typeof(int) }, prefix: Method(typeof(LightingPatches), nameof(LightingPatches.LogicLightPrefix)));
-        Patch(harmony, logger, "logic light draw invalidation", typeof(LogicScript_DynamicLight), nameof(LogicScript_DynamicLight.DrawBlock),
-            Type.EmptyTypes, postfix: Method(typeof(LightingPatches), nameof(LightingPatches.LogicInvalidatePostfix)));
-        Patch(harmony, logger, "logic light restart invalidation", typeof(LogicScript_DynamicLight), nameof(LogicScript_DynamicLight.Restart),
-            Type.EmptyTypes, postfix: Method(typeof(LightingPatches), nameof(LightingPatches.LogicInvalidatePostfix)));
-
-        Patch(harmony, logger, "realtime probe position guards", typeof(SkyboxManager), nameof(SkyboxManager.SetRealtimeReflectionProbePosition),
-            new[] { typeof(Vector3) }, prefix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.SetRealtimePositionPrefix)));
-        Patch(harmony, logger, "reflection rendering and cubemap ownership", typeof(SkyboxManager), nameof(SkyboxManager.SetToSkybox),
-            new[] { typeof(int), typeof(bool), typeof(SkyboxCreator_DataObject), typeof(bool), typeof(bool) },
-            postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.SetToSkyboxPostfix)),
-            transpiler: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.SetToSkyboxTranspiler)));
-        Patch(harmony, logger, "single-player reflection renderer cache", typeof(SetupCar), nameof(SetupCar.DoCarSetupSingleplayer),
-            Type.EmptyTypes, postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.LocalCarSetupPostfix)));
-        Patch(harmony, logger, "split-screen reflection renderer cache", typeof(SetupCar), nameof(SetupCar.DoCarSetup),
-            new[] { typeof(int), typeof(Rect) }, postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.LocalCarSetupPostfix)));
-        Patch(harmony, logger, "online reflection renderer cache", typeof(SetupModelCar), nameof(SetupModelCar.DoCarSetup),
-            new[] { typeof(CosmeticsV16), typeof(bool), typeof(bool), typeof(bool) },
-            postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.ModelCarSetupPostfix)));
-
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Boot,
+            new PatchSpec(typeof(LoadIntroScene2), "StartAsyncLoad", typeof(BootLoadingPatch),
+                postfix: nameof(BootLoadingPatch.Postfix)));
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Intro,
+            new PatchSpec(typeof(GameLoader), "AnimateTheWhite", typeof(SkipIntroPatch),
+                prefix: nameof(SkipIntroPatch.Prefix)));
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Ragdolls,
+            new PatchSpec(typeof(FakeRagdollManagerOnline), nameof(FakeRagdollManagerOnline.DoSetup), typeof(GhostPatches),
+                postfix: nameof(GhostPatches.RagdollSetupPostfix)),
+            new PatchSpec(typeof(FakeRagdollManagerOnline), "Update", typeof(GhostPatches),
+                prefix: nameof(GhostPatches.RagdollUpdatePrefix)));
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.LightUpdates,
+            new PatchSpec(typeof(LightLOD), nameof(LightLOD.SetVolumetricsEnabledDisabled), typeof(LightingPatches),
+                prefix: nameof(LightingPatches.SetVolumetricsPrefix), preflight: LightingRuntime.PrepareLights),
+            new PatchSpec(typeof(LightLOD), "Update", typeof(LightingPatches),
+                prefix: nameof(LightingPatches.LightUpdatePrefix), postfix: nameof(LightingPatches.LightUpdatePostfix), transpiler: nameof(LightingPatches.LightUpdateTranspiler)),
+            new PatchSpec(typeof(HXVolumetricListenToSettings), "Update", typeof(LightingPatches),
+                prefix: nameof(LightingPatches.HxListenerUpdatePrefix)),
+            new PatchSpec(typeof(HXVolumetricListenToSettings), "Start", typeof(LightingPatches),
+                postfix: nameof(LightingPatches.HxListenerStartPostfix)));
+        if (FeatureAvailability.Available(Feature.LightUpdates))
+            PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.LightLimits,
+                new PatchSpec(typeof(BlockEdit_CustomLight), "Awake", typeof(LightingPatches),
+                    postfix: nameof(LightingPatches.CustomLightAwakePostfix)),
+                new PatchSpec(typeof(BlockEdit_CustomLight), "UpdateLight", typeof(LightingPatches),
+                    postfix: nameof(LightingPatches.CustomLightChangedPostfix)));
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Lamps,
+            new PatchSpec(typeof(LampBrightness), "Awake", typeof(LightingPatches),
+                postfix: nameof(LightingPatches.LampAwakePostfix)),
+            new PatchSpec(typeof(LampBrightness), nameof(LampBrightness.SkyboxChanged), typeof(LightingPatches),
+                postfix: nameof(LightingPatches.LampSkyboxPostfix)));
+        if (FeatureAvailability.Available(Feature.LightUpdates))
+            PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.LogicLights,
+                new PatchSpec(typeof(LogicScript_DynamicLight), "EarlyResolveInputs_ActiveAndGameplay", typeof(LightingPatches),
+                    prefix: nameof(LightingPatches.LogicLightPrefix)),
+                new PatchSpec(typeof(LogicScript_DynamicLight), nameof(LogicScript_DynamicLight.DrawBlock), typeof(LightingPatches),
+                    postfix: nameof(LightingPatches.LogicInvalidatePostfix)),
+                new PatchSpec(typeof(LogicScript_DynamicLight), nameof(LogicScript_DynamicLight.Restart), typeof(LightingPatches),
+                    postfix: nameof(LightingPatches.LogicInvalidatePostfix)));
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Reflections,
+            new PatchSpec(typeof(SkyboxManager), nameof(SkyboxManager.SetRealtimeReflectionProbePosition), typeof(ReflectionPatches),
+                prefix: nameof(ReflectionPatches.SetRealtimePositionPrefix), preflight: ReflectionRuntime.Prepare),
+            new PatchSpec(typeof(SkyboxManager), nameof(SkyboxManager.SetToSkybox), typeof(ReflectionPatches),
+                postfix: nameof(ReflectionPatches.SetToSkyboxPostfix), transpiler: nameof(ReflectionPatches.SetToSkyboxTranspiler)),
+            new PatchSpec(typeof(SetupCar), nameof(SetupCar.DoCarSetupSingleplayer), typeof(ReflectionPatches),
+                postfix: nameof(ReflectionPatches.LocalCarSetupPostfix)),
+            new PatchSpec(typeof(SetupCar), nameof(SetupCar.DoCarSetup), typeof(ReflectionPatches),
+                postfix: nameof(ReflectionPatches.LocalCarSetupPostfix)),
+            new PatchSpec(typeof(SetupModelCar), nameof(SetupModelCar.DoCarSetup), typeof(ReflectionPatches),
+                postfix: nameof(ReflectionPatches.ModelCarSetupPostfix)));
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Fades,
+            new PatchSpec(typeof(NetworkedZeepkistGhost), "UpdateGhostModel", typeof(GhostPatches),
+                prefix: nameof(GhostPatches.GhostModelSetupPrefix)),
+            new PatchSpec(typeof(FadeGhostModel), "DoSetup", typeof(GhostPatches),
+                prefix: nameof(GhostPatches.FadeSetupPrefix), postfix: nameof(GhostPatches.FadeSetupPostfix)),
+            new PatchSpec(typeof(FadeGhostModel), "Update", typeof(GhostPatches), prefix: nameof(GhostPatches.FadeUpdatePrefix)));
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Wheels,
+            new PatchSpec(typeof(Ghost_AnimateWheel_v16), "Start", typeof(RemoteWheelJobs), postfix: nameof(RemoteWheelJobs.StartPostfix), preflight: GhostRuntime.PrepareWheels),
+            new PatchSpec(typeof(Ghost_AnimateWheel_v16), "Update", typeof(GhostPatches), prefix: nameof(GhostPatches.WheelUpdatePrefix)));
+        RemoteWheelJobs.Configure(FeatureAvailability.Available(Feature.Wheels) &&
+            FeatureAvailability.Validate(Feature.WheelJobs, RemoteWheelJobs.ValidateEngine, logger.LogWarning));
     }
-
-
-    private static void PatchFadeModule(Harmony harmony, ManualLogSource logger)
-    {
-        var installed = new System.Collections.Generic.List<(MethodInfo Target, MethodInfo Patch)>();
-        try
-        {
-            MethodInfo Require(Type type, string name)
-            {
-                MethodInfo? method = PatchContractRuntime.Method(type, name, Type.EmptyTypes);
-                if (method == null || method.IsStatic || method.ReturnType != typeof(void))
-                    throw new MissingMethodException(type.FullName, name);
-                return method;
-            }
-
-            MethodInfo cosmetics = Require(typeof(NetworkedZeepkistGhost), "UpdateGhostModel");
-            MethodInfo setup = Require(typeof(FadeGhostModel), "DoSetup");
-            MethodInfo update = Require(typeof(FadeGhostModel), "Update");
-            if (AccessTools.Field(typeof(FadeGhostModel), "localMaterial")?.FieldType != typeof(Material) ||
-                AccessTools.Field(typeof(NetworkedZeepkistGhost), "ghostFader")?.FieldType != typeof(FadeGhostModel))
-                throw new MissingFieldException("Ghost fade material contract changed.");
-
-            void Install(MethodInfo target, string name, bool postfix = false)
-            {
-                MethodInfo patch = Method(typeof(GhostPatches), name);
-                if (!PatchContractRuntime.ValidateFields(target.DeclaringType!))
-                    throw new InvalidOperationException(PatchContractRuntime.LastError);
-                PatchContractRuntime.ValidateInjection(target, patch);
-                installed.Add((target, patch));
-                harmony.Patch(target, prefix: postfix ? null : new HarmonyMethod(patch),
-                    postfix: postfix ? new HarmonyMethod(patch) : null);
-            }
-
-            Install(cosmetics, nameof(GhostPatches.GhostModelSetupPrefix));
-            Install(setup, nameof(GhostPatches.FadeSetupPrefix));
-            Install(setup, nameof(GhostPatches.FadeSetupPostfix), true);
-            Install(update, nameof(GhostPatches.FadeUpdatePrefix));
-        }
-        catch (Exception exception)
-        {
-            foreach (var patch in installed)
-                harmony.Unpatch(patch.Target, patch.Patch);
-            logger.LogWarning($"Performance module 'ghost fade caching' disabled: {exception.GetBaseException().Message}");
-        }
-    }
-
-    private static void Patch(
-        Harmony harmony,
-        ManualLogSource logger,
-        string module,
-        Type targetType,
-        string targetName,
-        Type[]? arguments,
-        MethodInfo? prefix = null,
-        MethodInfo? postfix = null,
-        MethodInfo? transpiler = null)
-    {
-        MethodInfo? original = null;
-        try
-        {
-            original = arguments == null
-                ? PatchContractRuntime.Method(targetType, targetName)
-                : PatchContractRuntime.Method(targetType, targetName, arguments);
-            if (original == null || !PatchContractRuntime.ValidateFields(targetType))
-            {
-                logger.LogWarning($"Performance module '{module}' disabled: {PatchContractRuntime.LastError}.");
-                return;
-            }
-
-            PatchContractRuntime.ValidateInjection(original, prefix, postfix);
-            harmony.Patch(
-                original,
-                prefix == null ? null : new HarmonyMethod(prefix),
-                postfix == null ? null : new HarmonyMethod(postfix),
-                transpiler == null ? null : new HarmonyMethod(transpiler));
-        }
-        catch (Exception exception)
-        {
-            if (original != null)
-                foreach (MethodInfo? patch in new[] { prefix, postfix, transpiler })
-                    if (patch != null) harmony.Unpatch(original, patch);
-            logger.LogWarning($"Performance module '{module}' disabled: {exception.GetBaseException().Message}");
-        }
-    }
-
-    private static MethodInfo Method(Type type, string name)
-        => AccessTools.Method(type, name) ?? throw new MissingMethodException(type.FullName, name);
 }

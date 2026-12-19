@@ -6,8 +6,84 @@ using Xunit;
 
 namespace ZeepCentraal.Optikist.Tests;
 
+[Collection("Runtime patches")]
 public sealed class PatchContractRuntimeTests
 {
+    private static bool Prefix() => true;
+
+    [Fact]
+    public void IncompatibleGroupPreservesOptionsAndRechecksOnNextEnable()
+    {
+        var options = new PerformanceOptions();
+        var warnings = new List<string>();
+        var missing = new PatchSpec(FakeType("BlockEdit_CustomLight"), "UpdateLight", GetType(), prefix: nameof(Prefix));
+        try
+        {
+            for (int i = 0; i < 2; i++)
+                Assert.False(PatchModuleInstaller.Install(null!, warnings.Add, Feature.LightUpdates, missing));
+            Assert.Contains("BlockEdit_CustomLight.UpdateLight", Assert.Single(warnings));
+            Assert.True(options.EnableCustomLightBudget);
+            Assert.False(FeatureAvailability.Available(Feature.LightLimits));
+            Assert.True(FeatureAvailability.Available(Feature.Lamps));
+            FeatureAvailability.Reset();
+            Assert.True(FeatureAvailability.Available(Feature.LightLimits));
+        }
+        finally { FeatureAvailability.Reset(); }
+    }
+
+    [Fact]
+    public void PreflightFailurePreventsAnyWritesAndAllowsRetryAfterReset()
+    {
+        var target = FakeType("Fan", methodName: "FixedUpdate");
+        var first = new PatchSpec(target, "FixedUpdate", GetType(), prefix: nameof(Prefix));
+        var second = new PatchSpec(target, "FixedUpdate", GetType(), prefix: nameof(Prefix),
+            preflight: () => throw new MissingFieldException("fan field"));
+        int writes = 0;
+        void Attempt(PatchSpec[] group) => PatchModuleInstaller.ApplyGroup(group,
+            (_, _, _, _, _) => writes++, (_, _) => writes++);
+        try
+        {
+            Assert.False(FeatureAvailability.Validate(Feature.Fan, () => Attempt(new[] { first, second }), _ => { }));
+            Assert.Equal(0, writes);
+            FeatureAvailability.Reset();
+            Assert.True(FeatureAvailability.Validate(Feature.Fan, () => Attempt(new[] { first }), _ => { }));
+            Assert.Equal(1, writes);
+        }
+        finally { FeatureAvailability.Reset(); }
+    }
+
+    [Fact]
+    public void FailedSecondHookRollsBackOnlyItsGroupInReverseOrder()
+    {
+        var a = FakeType("BlockEdit_CustomLight", methodName: "UpdateLight", arguments: new[] { typeof(bool) });
+        var b = FakeType("Fan", methodName: "FixedUpdate");
+        var specs = new[] { new PatchSpec(a, "UpdateLight", GetType(), prefix: nameof(Prefix)),
+            new PatchSpec(b, "FixedUpdate", GetType(), prefix: nameof(Prefix)) };
+        var removed = new List<string>();
+        Assert.Throws<InvalidOperationException>(() => PatchModuleInstaller.ApplyGroup(specs,
+            (target, _, _, _, _) => { if (target.DeclaringType == b) throw new InvalidOperationException(); },
+            (target, _) => removed.Add(target.Name)));
+        Assert.Equal(new[] { "FixedUpdate", "UpdateLight" }, removed);
+    }
+
+    [Theory]
+    [InlineData("Particles", "ParticlePool")]
+    [InlineData("ParticlePool", "Particles")]
+    [InlineData("WheelJobs", "Wheels")]
+    [InlineData("NumericalJobs", "MeshLod")]
+    public void ScalarFallbackStaysAvailable(string failure, string retained)
+    {
+        var failed = Enum.Parse<Feature>(failure);
+        var fallback = Enum.Parse<Feature>(retained);
+        try
+        {
+            FeatureAvailability.Validate(failed, () => throw new MissingMethodException(), _ => { });
+            Assert.False(FeatureAvailability.Available(failed));
+            Assert.True(FeatureAvailability.Available(fallback));
+        }
+        finally { FeatureAvailability.Reset(); }
+    }
+
     private static Type FakeType(string name, string? fieldName = null, Type? fieldType = null,
         string methodName = "Update", Type? returnType = null, Type[]? arguments = null, bool isStatic = false)
     {

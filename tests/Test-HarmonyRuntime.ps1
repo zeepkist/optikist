@@ -34,9 +34,21 @@ try {
     $game = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Zeepkist.dll'))
     $mod = [Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $ModPath))
     # Generate typed accessors against real private fields. No Unity methods or game session execute.
-    foreach ($name in @('GhostRuntime', 'LightingRuntime', 'ParticlePoolRuntime', 'ReflectionRuntime', 'GameplayMeasurementRuntime')) {
+    $checks = @{
+        GhostRuntime = @('PrepareParticles', 'PrepareWheels')
+        LightingRuntime = @('PrepareLights')
+        ParticlePoolRuntime = @('Prepare')
+        ReflectionRuntime = @('Prepare')
+        GameplayMeasurementRuntime = @('Prepare')
+        MeshLodPatches = @('Prepare')
+        ThumbnailRuntime = @('Prepare')
+        RemoteWheelJobs = @('ValidateEngine')
+    }
+    foreach ($name in $checks.Keys) {
         $type = $mod.GetType('ZeepCentraal.Optikist.' + $name, $true)
-        [Runtime.CompilerServices.RuntimeHelpers]::RunClassConstructor($type.TypeHandle)
+        foreach ($check in $checks[$name]) {
+            $type.GetMethod($check, [Reflection.BindingFlags]'Public,NonPublic,Static').Invoke($null, $null)
+        }
     }
     $contracts = $mod.GetType('ZeepCentraal.Optikist.PatchContractRuntime').GetMethod('Method')
     $lighting = $mod.GetType('ZeepCentraal.Optikist.LightingPatches')
@@ -46,6 +58,6 @@ try {
     $validate = $mod.GetType('ZeepCentraal.Optikist.PatchContractRuntime').GetMethod('ValidateInjection')
     $patches = [Reflection.MethodInfo[]]@($lighting.GetMethod('CustomLightChangedPostfix'))
     [void]$validate.Invoke($null, @($method, $patches))
-    Write-Host 'Harmony checks passed: five typed accessor initializers; custom-light contract/injection validated. No Unity methods executed.'
+    Write-Host 'Harmony checks passed: feature preflights; custom-light contract/injection validated. No Unity methods executed.'
 }
 finally { [AppDomain]::CurrentDomain.remove_AssemblyResolve($resolver) }

@@ -39,8 +39,11 @@ internal static class GameplayMeasurementRuntime
         public float FixedDeltaTime, CameraFov;
         public double WarmupSeconds, DurationSeconds;
     }
-    private static readonly AccessTools.FieldRef<GameMaster, LevelScriptableObject> Level =
-        AccessTools.FieldRefAccess<GameMaster, LevelScriptableObject>("GlobalLevel");
+    private static AccessTools.FieldRef<GameMaster, LevelScriptableObject>? _level;
+
+    internal static void Prepare()
+        => _level = AccessTools.FieldRefAccess<GameMaster, LevelScriptableObject>("GlobalLevel");
+
     private static readonly FrameTiming[] Timings = new FrameTiming[1];
     private static ProfilerRecorder _mainThread, _allocations, _drawCalls;
     private static GameplayFrameSample[]? _samples;
@@ -130,7 +133,9 @@ internal static class GameplayMeasurementRuntime
             throw new InvalidOperationException("Load a level and activate the player camera first.");
         if (string.IsNullOrWhiteSpace(replayPath) || !File.Exists(replayPath))
             throw new FileNotFoundException("Set Replay File to the exact replay used by both runs.", replayPath);
-        var level = Level(master);
+        if (_level == null || !FeatureAvailability.Available(Feature.Recording))
+            throw new InvalidOperationException("Recording is unavailable for this game version.");
+        var level = _level(master);
         string levelData = level == null ? "" : level.useLevelV15Data ? level.LevelDataV15 : string.Join("\n", level.LevelData ?? Array.Empty<string>());
         if (string.IsNullOrEmpty(levelData)) throw new InvalidOperationException("Loaded level content unavailable for fingerprinting.");
         string settings = JsonUtility.ToJson(manager!.instellingen.Settings);

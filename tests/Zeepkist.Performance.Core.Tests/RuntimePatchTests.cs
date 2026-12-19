@@ -20,6 +20,7 @@ public sealed class RuntimePatchTests : IDisposable
         PerformanceRuntime.Active = true;
         PerformanceRuntime.Options = new PerformanceOptions();
         ParticlePoolRuntime.Shutdown();
+        ParticlePoolRuntime.Prepare();
         ParticlePoolRuntime.Configure(true);
         PlayerManager.Instance = null;
         Time.frameCount++;

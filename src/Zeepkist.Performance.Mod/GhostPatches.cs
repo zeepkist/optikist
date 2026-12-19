@@ -76,20 +76,44 @@ internal static class GhostRuntime
     private static readonly HashSet<UnityParticleCustomEmitter> Emitters = new HashSet<UnityParticleCustomEmitter>();
     private static readonly HashSet<FakeRagdollManagerOnline> Ragdolls = new HashSet<FakeRagdollManagerOnline>();
 
-    private static readonly AccessTools.FieldRef<GeneralParticles, bool> ParticlePopulating = AccessTools.FieldRefAccess<GeneralParticles, bool>("isPopulatingPool");
-    private static readonly AccessTools.FieldRef<GeneralParticles, int> ParticleCurrentIndex = AccessTools.FieldRefAccess<GeneralParticles, int>("populatingPoolCurrentI");
-    private static readonly AccessTools.FieldRef<GeneralParticles, GameObject?> ParticleHolder = AccessTools.FieldRefAccess<GeneralParticles, GameObject?>("particleGameObject");
-    private static readonly AccessTools.FieldRef<GeneralParticles, List<int>> ParticleFreeList = AccessTools.FieldRefAccess<GeneralParticles, List<int>>("freeParticles");
-    private static readonly AccessTools.FieldRef<GeneralParticles, Vector3> ParticlePreviousPosition = AccessTools.FieldRefAccess<GeneralParticles, Vector3>("previousPosition");
-    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, RaycastHit> WheelHit = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, RaycastHit>("hit");
-    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, bool> WheelGrounded = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, bool>("isGrounded");
-    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelPosX = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("posX");
-    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelPosZ = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("posZ");
-    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelOriginalDistance = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("originalPositionDistance");
-    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, Vector3> WheelRotation = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, Vector3>("rotation");
-    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelRps = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("rps");
-    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, PhysicsScene> WheelPhysicsScene = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, PhysicsScene>("physicsScene");
-    private static readonly AccessTools.FieldRef<Ghost_AnimateWheel_v16, byte> WheelPreviousPowerup = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, byte>("previousPowerup");
+    private static AccessTools.FieldRef<GeneralParticles, bool> ParticlePopulating = null!;
+    private static AccessTools.FieldRef<GeneralParticles, int> ParticleCurrentIndex = null!;
+    private static AccessTools.FieldRef<GeneralParticles, GameObject?> ParticleHolder = null!;
+    private static AccessTools.FieldRef<GeneralParticles, List<int>> ParticleFreeList = null!;
+    private static AccessTools.FieldRef<GeneralParticles, Vector3> ParticlePreviousPosition = null!;
+
+    internal static void PrepareParticles()
+    {
+        ParticlePopulating = AccessTools.FieldRefAccess<GeneralParticles, bool>("isPopulatingPool");
+        ParticleCurrentIndex = AccessTools.FieldRefAccess<GeneralParticles, int>("populatingPoolCurrentI");
+        ParticleHolder = AccessTools.FieldRefAccess<GeneralParticles, GameObject?>("particleGameObject");
+        ParticleFreeList = AccessTools.FieldRefAccess<GeneralParticles, List<int>>("freeParticles");
+        ParticlePreviousPosition = AccessTools.FieldRefAccess<GeneralParticles, Vector3>("previousPosition");
+    }
+
+    private static AccessTools.FieldRef<Ghost_AnimateWheel_v16, RaycastHit> WheelHit = null!;
+    private static AccessTools.FieldRef<Ghost_AnimateWheel_v16, bool> WheelGrounded = null!;
+    private static AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelPosX = null!;
+    private static AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelPosZ = null!;
+    private static AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelOriginalDistance = null!;
+    private static AccessTools.FieldRef<Ghost_AnimateWheel_v16, Vector3> WheelRotation = null!;
+    private static AccessTools.FieldRef<Ghost_AnimateWheel_v16, float> WheelRps = null!;
+    private static AccessTools.FieldRef<Ghost_AnimateWheel_v16, PhysicsScene> WheelPhysicsScene = null!;
+    private static AccessTools.FieldRef<Ghost_AnimateWheel_v16, byte> WheelPreviousPowerup = null!;
+
+    internal static void PrepareWheels()
+    {
+        WheelHit = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, RaycastHit>("hit");
+        WheelGrounded = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, bool>("isGrounded");
+        WheelPosX = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("posX");
+        WheelPosZ = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("posZ");
+        WheelOriginalDistance = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("originalPositionDistance");
+        WheelRotation = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, Vector3>("rotation");
+        WheelRps = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, float>("rps");
+        WheelPhysicsScene = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, PhysicsScene>("physicsScene");
+        WheelPreviousPowerup = AccessTools.FieldRefAccess<Ghost_AnimateWheel_v16, byte>("previousPowerup");
+    }
+
     private static int _nextWheelPhase;
 
     public static void BeforeGhostModelSetup(NetworkedZeepkistGhost ghost)
@@ -406,10 +430,6 @@ internal static class GhostRuntime
             wheel.offroadWheelModel.Rotate(rotation * Time.deltaTime);
         else if (wheel.daGhost.zeepkistPowerUp != 1)
             wheel.wheelModel.Rotate(rotation * Time.deltaTime);
-    }
-
-    public static void Tick()
-    {
     }
 
     public static void OnOptionsChanged()
@@ -777,7 +797,8 @@ internal static class GhostPatches
 
     public static void ParticleAwakePrefix(GeneralParticles __instance) => GhostRuntime.CaptureParticleDefaults(__instance);
     public static bool ParticleUpdatePrefix(GeneralParticles __instance)
-        => GhostRuntime.BeforeParticleUpdate(__instance) && ParticlePoolRuntime.BeforeUpdate(__instance);
+        => (!FeatureAvailability.Available(Feature.Particles) || GhostRuntime.BeforeParticleUpdate(__instance))
+            && ParticlePoolRuntime.BeforeUpdate(__instance);
     public static void BridgeStartPostfix(UnityParticlesBridge __instance) => GhostRuntime.RegisterBridge(__instance);
     public static void EmitterStartPostfix(UnityParticleCustomEmitter __instance) => GhostRuntime.EmitterStarting(__instance);
     public static void EmitterSetPrefix(UnityParticleCustomEmitter __instance, bool active) => GhostRuntime.BeforeSetEmitting(__instance, active);

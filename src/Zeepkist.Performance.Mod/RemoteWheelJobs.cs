@@ -52,7 +52,7 @@ internal static class RemoteWheelJobs
     private static int _batch, _generation;
     private static bool _validated, _failed;
     public static bool Enabled => _validated && !_failed && PerformanceRuntime.Active && PerformanceRuntime.Options.EnableRemoteWheelJobs;
-    public static void Configure(bool validated) => _validated = validated;
+    public static void Configure(bool validated) { _failed = false; _validated = validated; }
     public static void ValidateEngine()
     {
         foreach (PatchMethodContract contract in PatchContracts.WheelEngineMethods)

@@ -22,10 +22,19 @@ internal static class ParticlePoolRuntime
     private static readonly Dictionary<GeneralParticles, Entry> Entries = new Dictionary<GeneralParticles, Entry>();
     private static readonly List<Entry> Warming = new List<Entry>();
     private static readonly FieldInfo FreeField = AccessTools.Field(typeof(GeneralParticles), "freeParticles");
-    private static readonly AccessTools.FieldRef<GeneralParticles, List<int>> FreeList = AccessTools.FieldRefAccess<GeneralParticles, List<int>>("freeParticles");
-    private static readonly AccessTools.FieldRef<GeneralParticles, bool> Populating = AccessTools.FieldRefAccess<GeneralParticles, bool>("isPopulatingPool");
-    private static readonly AccessTools.FieldRef<GeneralParticles, int> Current = AccessTools.FieldRefAccess<GeneralParticles, int>("populatingPoolCurrentI");
-    private static readonly AccessTools.FieldRef<GeneralParticles, GameObject> Root = AccessTools.FieldRefAccess<GeneralParticles, GameObject>("particleGameObject");
+    private static AccessTools.FieldRef<GeneralParticles, List<int>> FreeList = null!;
+    private static AccessTools.FieldRef<GeneralParticles, bool> Populating = null!;
+    private static AccessTools.FieldRef<GeneralParticles, int> Current = null!;
+    private static AccessTools.FieldRef<GeneralParticles, GameObject> Root = null!;
+
+    internal static void Prepare()
+    {
+        FreeList = AccessTools.FieldRefAccess<GeneralParticles, List<int>>("freeParticles");
+        Populating = AccessTools.FieldRefAccess<GeneralParticles, bool>("isPopulatingPool");
+        Current = AccessTools.FieldRefAccess<GeneralParticles, int>("populatingPoolCurrentI");
+        Root = AccessTools.FieldRefAccess<GeneralParticles, GameObject>("particleGameObject");
+    }
+
     private static readonly ParticleWarmupBudget Budget = new ParticleWarmupBudget();
     private static int _cursor;
     private static bool _validated;

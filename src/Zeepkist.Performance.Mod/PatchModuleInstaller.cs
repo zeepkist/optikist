@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BepInEx.Logging;
 using HarmonyLib;
 
 namespace ZeepCentraal.Optikist;
@@ -26,9 +25,24 @@ internal sealed class PatchSpec
 
 internal static class PatchModuleInstaller
 {
-    public static bool Install(Harmony harmony, ManualLogSource logger, string module, params PatchSpec[] specs)
+    public static bool Install(Harmony harmony, Action<string> warn, Feature module, params PatchSpec[] specs)
+        => FeatureAvailability.Validate(module, () => Apply(harmony, specs), warn);
+
+    private static void Apply(Harmony harmony, PatchSpec[] specs)
+    {
+        HarmonyMethod? Wrap(MethodInfo? method) => method == null ? null : new HarmonyMethod(method);
+        ApplyGroup(specs,
+            (target, prefix, postfix, transpiler, finalizer) =>
+                harmony.Patch(target, Wrap(prefix), Wrap(postfix), Wrap(transpiler), Wrap(finalizer), null),
+            (target, patch) => harmony.Unpatch(target, patch));
+    }
+
+    internal static void ApplyGroup(PatchSpec[] specs,
+        Action<MethodInfo, MethodInfo?, MethodInfo?, MethodInfo?, MethodInfo?> apply,
+        Action<MethodInfo, MethodInfo> remove)
     {
         var installed = new List<(MethodInfo Target, MethodInfo Patch)>();
+        var prepared = new List<(MethodInfo Target, MethodInfo? Prefix, MethodInfo? Postfix, MethodInfo? Transpiler, MethodInfo? Finalizer)>();
         try
         {
             foreach (PatchSpec spec in specs)
@@ -45,19 +59,26 @@ internal static class PatchModuleInstaller
                     throw new InvalidOperationException(PatchContractRuntime.LastError);
                 PatchContractRuntime.ValidateInjection(target, prefix, postfix, finalizer);
                 spec.Preflight?.Invoke();
+                prepared.Add((target, prefix, postfix, transpiler, finalizer));
+            }
+
+            // Validate the complete group before touching any game method.
+            foreach (var (target, prefix, postfix, transpiler, finalizer) in prepared)
+            {
                 foreach (MethodInfo? patch in new[] { prefix, postfix, transpiler, finalizer })
                     if (patch != null) installed.Add((target, patch));
-                HarmonyMethod? Wrap(MethodInfo? method) => method == null ? null : new HarmonyMethod(method);
-                harmony.Patch(target, Wrap(prefix), Wrap(postfix), Wrap(transpiler), Wrap(finalizer), null);
+                try { apply(target, prefix, postfix, transpiler, finalizer); }
+                catch (Exception error)
+                {
+                    throw new InvalidOperationException($"{target.DeclaringType?.FullName}.{target}: {error.GetBaseException().Message}", error);
+                }
             }
-            return true;
         }
-        catch (Exception exception)
+        catch
         {
             for (int index = installed.Count - 1; index >= 0; index--)
-                harmony.Unpatch(installed[index].Target, installed[index].Patch);
-            logger.LogWarning($"Performance module '{module}' disabled: {exception.GetBaseException().Message}");
-            return false;
+                remove(installed[index].Target, installed[index].Patch);
+            throw;
         }
     }
 }

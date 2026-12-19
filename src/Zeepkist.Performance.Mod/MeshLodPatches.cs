@@ -20,8 +20,17 @@ internal static class MeshLodPatches
     private sealed class ManagerState { public bool Failed; public NumericalJobs? Jobs; }
     private static readonly ConditionalWeakTable<LODManager, ManagerState> Managers = new ConditionalWeakTable<LODManager, ManagerState>();
     private static ConditionalWeakTable<CustomLOD, ShadowState> Shadows = new ConditionalWeakTable<CustomLOD, ShadowState>();
-    private static readonly Action<LODManager> CollectViewers = (Action<LODManager>)
-        AccessTools.Method(typeof(LODManager), "CollectViewerPositions").CreateDelegate(typeof(Action<LODManager>));
+    private static Action<LODManager> CollectViewers = null!;
+
+    public static void Prepare()
+    {
+        var method = PatchContractRuntime.Method(typeof(LODManager), "CollectViewerPositions", Type.EmptyTypes)
+            ?? throw new MissingMethodException(PatchContractRuntime.LastError);
+        if (PatchContractRuntime.Method(typeof(CustomLOD), "GetLODDistance", new[] { typeof(List<Vector3>) }) == null)
+            throw new MissingMethodException(PatchContractRuntime.LastError);
+        CollectViewers = (Action<LODManager>)method.CreateDelegate(typeof(Action<LODManager>));
+    }
+
     private static int _generation;
     private static bool Enabled => PerformanceRuntime.Active && PerformanceRuntime.Options.EnableMeshLodOptimization;
 

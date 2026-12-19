@@ -92,11 +92,21 @@ internal static class LightingRuntime
     private static readonly HashSet<LampBrightness> Lamps = new HashSet<LampBrightness>();
     private static readonly HashSet<SkyboxManager> DirectionalManagers = new HashSet<SkyboxManager>();
 
-    private static readonly AccessTools.FieldRef<LightLOD, bool> DoThisLight = AccessTools.FieldRefAccess<LightLOD, bool>("doThisLight");
-    private static readonly AccessTools.FieldRef<LightLOD, bool> CheckDistance = AccessTools.FieldRefAccess<LightLOD, bool>("checkForDistance");
-    private static readonly AccessTools.FieldRef<LightLOD, float> TurnOffDistance = AccessTools.FieldRefAccess<LightLOD, float>("turnOffDistance");
-    private static readonly AccessTools.FieldRef<LightLOD, float> PreviousDistance = AccessTools.FieldRefAccess<LightLOD, float>("previousDistance");
-    private static readonly AccessTools.FieldRef<LightLOD, bool> OverrideUpdate = AccessTools.FieldRefAccess<LightLOD, bool>("overrideUpdateThisRound");
+    private static AccessTools.FieldRef<LightLOD, bool> DoThisLight = null!;
+    private static AccessTools.FieldRef<LightLOD, bool> CheckDistance = null!;
+    private static AccessTools.FieldRef<LightLOD, float> TurnOffDistance = null!;
+    private static AccessTools.FieldRef<LightLOD, float> PreviousDistance = null!;
+    private static AccessTools.FieldRef<LightLOD, bool> OverrideUpdate = null!;
+
+    internal static void PrepareLights()
+    {
+        DoThisLight = AccessTools.FieldRefAccess<LightLOD, bool>("doThisLight");
+        CheckDistance = AccessTools.FieldRefAccess<LightLOD, bool>("checkForDistance");
+        TurnOffDistance = AccessTools.FieldRefAccess<LightLOD, float>("turnOffDistance");
+        PreviousDistance = AccessTools.FieldRefAccess<LightLOD, float>("previousDistance");
+        OverrideUpdate = AccessTools.FieldRefAccess<LightLOD, bool>("overrideUpdateThisRound");
+    }
+
     private static int _nextLightPhase;
 
     public static bool SetLightLodState(LightLOD lod)

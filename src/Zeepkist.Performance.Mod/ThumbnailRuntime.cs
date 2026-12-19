@@ -41,8 +41,7 @@ internal static class ThumbnailRuntime
     private static readonly List<Texture2D> Retired = new List<Texture2D>();
     private static readonly HashSet<Texture2D> Displayed = new HashSet<Texture2D>();
     private static readonly SemaphoreSlim FingerprintSlots = new SemaphoreSlim(2, 2);
-    private static readonly Action<SelectNextLevelMenu> ReloadNative = (Action<SelectNextLevelMenu>)
-        AccessTools.Method(typeof(SelectNextLevelMenu), "ReloadImages").CreateDelegate(typeof(Action<SelectNextLevelMenu>));
+    private static Action<SelectNextLevelMenu> ReloadNative = null!;
     private static Action<SelectNextLevelMenu>? _redrawNative;
     private static bool _reentry, _validated;
     private static int _pinFrame = -1;
@@ -53,6 +52,9 @@ internal static class ThumbnailRuntime
     public static void Configure(bool validated) => _validated = validated;
     public static void Prepare()
     {
+        var reload = PatchContractRuntime.Method(typeof(SelectNextLevelMenu), "ReloadImages", Type.EmptyTypes)
+            ?? throw new MissingMethodException(PatchContractRuntime.LastError);
+        ReloadNative = (Action<SelectNextLevelMenu>)reload.CreateDelegate(typeof(Action<SelectNextLevelMenu>));
         MethodInfo redraw = PatchContractRuntime.Method(typeof(SelectNextLevelMenu), "RedrawLevelSelectMenu", Type.EmptyTypes)
             ?? throw new MissingMethodException(PatchContractRuntime.LastError);
         // Private in the game, even though the reference package exposes it publicly.

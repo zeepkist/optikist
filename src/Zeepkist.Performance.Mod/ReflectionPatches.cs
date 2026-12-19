@@ -44,9 +44,17 @@ internal static class ReflectionRuntime
     private static readonly Dictionary<SkyboxManager, Cubemap> ManagerCubemaps =
         new Dictionary<SkyboxManager, Cubemap>();
 
-    private static readonly FieldInfo RealtimeProbeField = RequireField(typeof(SkyboxManager), "reflectionProbe_realTime");
-    private static readonly FieldInfo NeedNewCubemapField = RequireField(typeof(SkyboxManager), "needNewCubemap");
-    private static readonly AccessTools.FieldRef<SkyboxManager, bool> IsSplitscreen = AccessTools.FieldRefAccess<SkyboxManager, bool>("isSplitscreen");
+    private static FieldInfo RealtimeProbeField = null!;
+    private static FieldInfo NeedNewCubemapField = null!;
+    private static AccessTools.FieldRef<SkyboxManager, bool> IsSplitscreen = null!;
+
+    internal static void Prepare()
+    {
+        RealtimeProbeField = RequireField(typeof(SkyboxManager), "reflectionProbe_realTime");
+        NeedNewCubemapField = RequireField(typeof(SkyboxManager), "needNewCubemap");
+        IsSplitscreen = AccessTools.FieldRefAccess<SkyboxManager, bool>("isSplitscreen");
+    }
+
     private static int _lastResolution = 2048;
     private static bool _beforeRenderSubscribed;
     private static bool _cameraFollowerOperational = true;
@@ -60,6 +68,8 @@ internal static class ReflectionRuntime
         if (_beforeRenderSubscribed)
             return;
 
+        _cameraFollowerOperational = true;
+        _latencyBudget = new ReflectionLatencyBudget();
         Application.onBeforeRender += OnBeforeRender;
         _beforeRenderSubscribed = true;
     }

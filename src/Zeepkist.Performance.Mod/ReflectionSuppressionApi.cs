@@ -21,7 +21,7 @@ public static class ReflectionSuppressionApi
         bool notify;
         lock (Gate)
             notify = Registry.Acquire(ownerId);
-        if (notify)
+        if (notify && PerformanceRuntime.Active && FeatureAvailability.Available(Feature.Reflections))
             ReflectionRuntime.SetExternalSuppression(true);
         return new Lease(ownerId);
     }
@@ -37,7 +37,7 @@ public static class ReflectionSuppressionApi
         bool notify;
         lock (Gate)
             notify = Registry.Release(ownerId);
-        if (notify)
+        if (notify && PerformanceRuntime.Active && FeatureAvailability.Available(Feature.Reflections))
             ReflectionRuntime.SetExternalSuppression(false);
     }
 
