@@ -190,6 +190,28 @@ internal sealed class PerformanceConfigService : IDisposable
         if (_settingsUiRegistered)
             return;
 
+        Watch(Feature.Intro, _skipIntro);
+        Watch(Feature.Fan, _enableFanScratch);
+        Watch(Feature.Materials, _enableMaterialLifetime);
+        Watch(Feature.ParticlePool, _enableParticlePoolOptimization);
+        Watch(Feature.NumericalJobs, _numericalJobs);
+        Watch(Feature.Recording, _enableGameplayRecording, _measurementWarmupSeconds, _measurementDurationSeconds, _measurementScenario, _measurementReplayPath);
+        Watch(Feature.Thumbnails, _enableThumbnailOptimization);
+        Watch(Feature.MeshLod, _enableMeshLodOptimization);
+        Watch(Feature.Fades, _enableFadeMaterialCaching);
+        Watch(Feature.Particles, _enableDisabledParticleSuspension);
+        Watch(Feature.Ragdolls, _enableDisabledRagdollSuspension);
+        Watch(Feature.Wheels, _enableDistantWheelPhysicsLod);
+        Watch(Feature.WheelJobs, _remoteWheelJobs);
+        Watch(Feature.LightUpdates, _enableVolumetricStateSync, _enableInactiveVolumetricLightSuspension, _enableLightLodScheduler, _lightLodIntervalFrames);
+        Watch(Feature.LightLimits, _enableCustomLightBudget, _enableLightSelectionOptimization, _maxCustomDirectLights, _maxCustomVolumetricLights);
+        Watch(Feature.Lamps, _enableIdleLampWatcherSuspension);
+        Watch(Feature.LogicLights, _enableLogicLightChangeDetection);
+        Watch(Feature.Reflections, _enableReflectionStateGuards, _enableOwnedCubemapCleanup,
+            _reflectedSkyCubemapResolution, _enableCameraOriginRacerReflections, _enableRealtimeProbeThrottling,
+            _realtimeProbeUpdatesPerSecond, _realtimeProbeMovementThreshold, _enableScriptedProbeTimeSlicing,
+            _enableLowLatencyReflections, _reflectionGpuFrameBudgetMs);
+
         SettingsApi.ConfigureModSettingsTabs(plugin, builder =>
         {
             builder.Tab("General")
@@ -229,9 +251,9 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_remoteWheelJobs, "Batch Wheel Raycasts")
                 .Entry(_enableDistantWheelPhysicsLod, "Distant Wheel LOD")
                 .Drawer(new PerformancePresetDrawer<float>(_wheelPhysicsLodStartDistance, "Enabled Distance",
-                    PerformanceSettingPresets.WheelDistances, PerformanceSettingPresets.WheelDistanceLabels))
+                    PerformanceSettingPresets.WheelDistances, PerformanceSettingPresets.WheelDistanceLabels, Feature.Wheels))
                 .Drawer(new PerformancePresetDrawer<int>(_distantWheelRaycastInterval, "Update Frequency",
-                    PerformanceSettingPresets.WheelIntervals, PerformanceSettingPresets.WheelIntervalLabels));
+                    PerformanceSettingPresets.WheelIntervals, PerformanceSettingPresets.WheelIntervalLabels, Feature.Wheels));
 
             builder.Tab("Lights")
                 .Drawer(new ZeepSettingsHeaderDrawer("Light Updates"))
@@ -245,7 +267,7 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_maxCustomDirectLights, "Max Direct Lights")
                 .Entry(_maxCustomVolumetricLights, "Max Volumetric Lights")
                 .Drawer(new PerformancePresetDrawer<int>(_customLightShadowFaceBudget, "Max Shadow Faces",
-                    PerformanceSettingPresets.ShadowFaces, PerformanceSettingPresets.ShadowFaceLabels))
+                    PerformanceSettingPresets.ShadowFaces, PerformanceSettingPresets.ShadowFaceLabels, Feature.LightLimits))
                 .Drawer(new ZeepSettingsHeaderDrawer("Distant Light Updates"))
                 .Entry(_enableLightLodScheduler, "Deterministic Lights")
                 .Entry(_lightLodIntervalFrames, "Update Frequency");
@@ -271,8 +293,26 @@ internal sealed class PerformanceConfigService : IDisposable
         _settingsUiRegistered = true;
     }
 
+    private readonly List<ConfigEntryBase> _watched = new List<ConfigEntryBase>();
+
+    private void Watch(Feature feature, params ConfigEntryBase[] entries)
+    {
+        foreach (var entry in entries)
+        {
+            SettingsApi.SetConfigEntryDrawer(Plugin.PluginGuid, entry, (gui, context, row) =>
+            {
+                if (!CompatibilityDrawer.DrawUnavailable(gui, feature, row.Label))
+                    row.DrawDefault(gui, context);
+            });
+            _watched.Add(entry);
+        }
+    }
+
     public void ClearSettingsUi()
     {
+        foreach (var entry in _watched)
+            SettingsApi.ClearConfigEntryDrawer(Plugin.PluginGuid, entry);
+        _watched.Clear();
         SettingsApi.ClearModSettingsTabs(Plugin.PluginGuid);
         SettingsApi.RegisterModSettingsDrawers(Plugin.PluginGuid, context => context.CreateDefaultDrawers());
         _settingsUiRegistered = false;

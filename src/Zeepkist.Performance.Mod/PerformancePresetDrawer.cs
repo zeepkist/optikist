@@ -7,17 +7,30 @@ using ZeepSDK.UI;
 
 namespace ZeepCentraal.Optikist;
 
+internal static class CompatibilityDrawer
+{
+    public static bool DrawUnavailable(ImGui gui, Feature feature, string label)
+    {
+        if (!PerformanceRuntime.Options.Enabled || FeatureAvailability.Available(feature)) return false;
+        gui.Text(label + " unavailable for this game version", new ImTextSettings(20));
+        gui.TooltipAtLastControl("Optikist could not apply this feature. Your setting is saved. See the BepInEx log for details.");
+        return true;
+    }
+}
+
 // Keeps numeric config keys compatible while presenting named quality presets.
 internal sealed class PerformancePresetDrawer<T> : IZeepSettingsDrawer
 {
     private readonly ConfigEntry<T> _entry;
+    private readonly Feature _feature;
     private readonly string _label;
     private readonly T[] _values;
     private readonly string[] _choices;
     private string _selected;
 
-    public PerformancePresetDrawer(ConfigEntry<T> entry, string label, T[] values, string[] names)
+    public PerformancePresetDrawer(ConfigEntry<T> entry, string label, T[] values, string[] names, Feature feature)
     {
+        _feature = feature;
         _entry = entry;
         _label = label;
         _values = values;
@@ -29,6 +42,7 @@ internal sealed class PerformancePresetDrawer<T> : IZeepSettingsDrawer
 
     public void Draw(ImGui gui, ZeepSettingsDrawContext context)
     {
+        if (CompatibilityDrawer.DrawUnavailable(gui, _feature, _label)) return;
         // Config may also be changed outside this drawer. Keep its displayed value current.
         int selectedIndex = System.Array.IndexOf(_values, _entry.Value);
         _selected = selectedIndex >= 0 ? _choices[selectedIndex] : "Custom (" + _entry.Value + ")";
