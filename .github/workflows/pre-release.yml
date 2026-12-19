@@ -1,0 +1,50 @@
+name: pre-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Prerelease label (for example 1.0.1-beta.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-mod.yml
+    with:
+      version: ${{ inputs.version }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mod-package
+          path: package
+
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ needs.build.outputs.sha }}
+          LABEL: ${{ needs.build.outputs.label }}
+          PLUGIN_VERSION: ${{ needs.build.outputs.plugin_version }}
+          ZIP: package/${{ needs.build.outputs.zip }}
+        run: |
+          tag="v$LABEL"
+          if gh api "repos/$REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::Tag $tag already exists. Pick a new prerelease iteration."
+            exit 1
+          fi
+          gh release create "$tag" "$ZIP" --repo "$REPO" --target "$SHA" --prerelease --title "$tag" \
+            --notes "Built from $SHA. BepInEx version: $PLUGIN_VERSION."

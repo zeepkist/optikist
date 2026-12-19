@@ -1,0 +1,122 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the latest stable version to bump
+        required: true
+        type: choice
+        default: patch
+        options: [patch, minor, major]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      next: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Determine next stable version
+        id: next
+        shell: pwsh
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          $tags = git tag --list
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list tags.' }
+          $latest = $tags |
+            Where-Object { $_ -cmatch '^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' } |
+            ForEach-Object { [version]($_ -creplace '^v', '') } |
+            Sort-Object -Descending |
+            Select-Object -First 1
+          $next = if ($null -eq $latest) {
+            [xml]$project = Get-Content -Raw src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj
+            $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          } else {
+            switch ($env:BUMP) {
+              patch { "$($latest.Major).$($latest.Minor).$($latest.Build + 1)" }
+              minor { "$($latest.Major).$($latest.Minor + 1).0" }
+              major { "$($latest.Major + 1).0.0" }
+              default { throw "Unknown bump: $env:BUMP" }
+            }
+          }
+          Write-Output "Preparing v$next."
+          "version=$next" >> $env:GITHUB_OUTPUT
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build-mod.yml
+    with:
+      stable_version: ${{ needs.version.outputs.next }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mod-package
+          path: package
+
+      - name: Create stable GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ needs.build.outputs.sha }}
+          LABEL: ${{ needs.build.outputs.label }}
+          ZIP: package/${{ needs.build.outputs.zip }}
+        run: |
+          tag="v$LABEL"
+          if gh api "repos/$REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::Tag $tag already exists. Start a new run to calculate the next version."
+            exit 1
+          fi
+          gh release create "$tag" "$ZIP" --repo "$REPO" --target "$SHA" --title "$tag" --generate-notes
+
+  modio:
+    needs: [build, publish]
+    if: vars.MODIO_MOD_ID != ''
+    runs-on: ubuntu-latest
+    environment: modio
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mod-package
+          path: package
+
+      - name: Read GitHub release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          LABEL: ${{ needs.build.outputs.label }}
+        run: |
+          body=$(gh release view "v$LABEL" --repo "$REPO" --json body --jq .body)
+          delimiter=$(cat /proc/sys/kernel/random/uuid)
+          printf 'body<<%s\n%s\n%s\n' "$delimiter" "$body" "$delimiter" >> "$GITHUB_OUTPUT"
+
+      - name: Upload mod to mod.io
+        uses: Thundernerd/upload-mod-to-modio@306d470f2b096a40315bfda2e4cb39c7ef9e4de4 # v1.0.0
+        with:
+          bearer-token: ${{ secrets.MODIO_BEARER }}
+          game-id: 3213
+          mod-id: ${{ vars.MODIO_MOD_ID }}
+          active: true
+          changelog: ${{ steps.notes.outputs.body }}
+          file-path: package/${{ needs.build.outputs.zip }}
+          version: ${{ needs.build.outputs.label }}
