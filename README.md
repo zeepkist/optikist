@@ -225,7 +225,12 @@ Settings persist in:
 BepInEx\config\zeepcentraal.optikist.cfg
 ```
 
-**Skip Intro** (General / Game Launch) skips the video after normal loading. The game handles menu and friend lobby selection.
+**Skip Intro** (General / Game Launch) goes straight to the menu or pending friend lobby at 100%.
+Turn off **Enable Mod** to disable all features, including **Skip Intro** and recording.
+Saved settings remain available. Vanilla benchmark mode requires **Enable Mod** and a restart.
+
+With **Enable Mod** on, Unity gets higher background loading priority during the initial scene load.
+This can reduce loading screen smoothness. Zeepkist still controls preloading, scene activation and catalog work.
 
 ## Build and install
 

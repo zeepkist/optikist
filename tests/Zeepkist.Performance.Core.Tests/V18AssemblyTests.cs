@@ -464,15 +464,15 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
-    public void SkipIntroUsesVanillaContinueAfterLoading()
+    public void IntroFadeFollowsFullProgressAndBootUsesAsyncSceneLoading()
     {
         using var game = Game();
-        using var mod = Mod();
-        const string intro = "PressAnyKeyToStartGame";
-        Assert.Equal(1, Calls(Method(game, intro, "Start"), intro, "AnimateVideo"));
-        Assert.Equal(1, Calls(Method(game, intro, "Update"), intro, "LoadNextLevel"));
-        var prefix = Method(mod, "ZeepCentraal.Optikist.SkipIntroPatch", "Prefix");
-        Assert.Contains(prefix.Body.Instructions, instruction => instruction.Operand is FieldReference field && field.Name == "SkipIntro");
-        Assert.Contains(prefix.Body.Instructions, instruction => Equals(instruction.Operand, "LoadNextLevel"));
+        var load = StateMachine(game, "GameLoader", "BeginLoading").Body.Instructions;
+        var fade = Assert.Single(load, i => i.Operand is MethodReference m && m.Name == "AnimateTheWhite");
+        Assert.Equal(Code.Ldc_I4_1, fade.Previous.Previous.Previous.OpCode.Code);
+        Assert.Contains(load, i => i.Offset < fade.Offset && i.Operand is MethodReference m &&
+            m.DeclaringType.FullName == "UnityEngine.UI.Slider" && m.Name == "set_value" && Equals(i.Previous.Operand, 1f));
+        Assert.Equal(1, Calls(Method(game, "LoadIntroScene2", "StartAsyncLoad"),
+            "UnityEngine.SceneManagement.SceneManager", "LoadSceneAsync"));
     }
 }

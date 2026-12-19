@@ -21,28 +21,55 @@ public sealed class Plugin : BaseUnityPlugin
     {
         _configService = new PerformanceConfigService(Config);
         PerformanceRuntime.Initialize(Logger, _configService.Options);
-        _configService.Changed += PerformanceRuntime.OnOptionsChanged;
-
-        if (!PerformanceRuntime.VanillaBenchmarkMode)
-        {
-            _harmony = new Harmony(PluginGuid);
-            PatchCoordinator.Apply(_harmony, Logger);
-        }
-        else Logger.LogInfo("Vanilla benchmark mode: Optikist patches and update loops remain uninstalled until restart.");
+        _configService.Changed += OnOptionsChanged;
+        OnOptionsChanged();
+        if (PerformanceRuntime.VanillaBenchmarkMode) Logger.LogInfo("Vanilla benchmark mode: Optikist patches and update loops remain uninstalled until restart.");
         SceneManager.sceneUnloaded += OnSceneUnloaded;
 
-        if (_configService.Options.LogStartupSummary)
+        if (_configService.Options.Enabled && _configService.Options.LogStartupSummary)
             Logger.LogInfo(PerformanceRuntime.CreateStartupSummary());
+    }
+
+    private void OnOptionsChanged()
+    {
+        if (!PerformanceRuntime.Options.Enabled)
+            GameplayMeasurementRuntime.Stop("mod disabled");
+
+        if (!PerformanceRuntime.Active)
+        {
+            StopOptimizations();
+            return;
+        }
+
+        if (_harmony != null)
+        {
+            PerformanceRuntime.OnOptionsChanged();
+            return;
+        }
+
+        PerformanceRuntime.StartOptimizations();
+        _harmony = new Harmony(PluginGuid);
+        PatchCoordinator.Apply(_harmony, Logger);
+    }
+
+    private void StopOptimizations()
+    {
+        if (_harmony == null) return;
+        BootLoadingPatch.Restore();
+        _harmony.UnpatchSelf();
+        _harmony = null;
+        PerformanceRuntime.StopOptimizations();
     }
 
     private void Update()
     {
+        if (!PerformanceRuntime.Options.Enabled) return;
         GameplayMeasurementRuntime.Tick();
-        if (!PerformanceRuntime.VanillaBenchmarkMode) PerformanceRuntime.Tick();
+        if (PerformanceRuntime.Active) PerformanceRuntime.Tick();
     }
 
     private void LateUpdate()
-    { if (!PerformanceRuntime.VanillaBenchmarkMode) PerformanceRuntime.LateTick(); }
+    { if (PerformanceRuntime.Active) PerformanceRuntime.LateTick(); }
 
     private void Start()
     {
@@ -64,16 +91,16 @@ public sealed class Plugin : BaseUnityPlugin
     private static void OnSceneUnloaded(Scene scene)
     {
         GameplayMeasurementRuntime.Stop("scene unloaded");
-        if (!PerformanceRuntime.VanillaBenchmarkMode) PerformanceRuntime.SceneUnloaded(scene);
+        if (PerformanceRuntime.Active) PerformanceRuntime.SceneUnloaded(scene);
     }
 
     private void OnDestroy()
     {
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
         if (_configService != null)
-            _configService.Changed -= PerformanceRuntime.OnOptionsChanged;
+            _configService.Changed -= OnOptionsChanged;
 
-        _harmony?.UnpatchSelf();
+        StopOptimizations();
         GameplayMeasurementRuntime.Shutdown();
         PerformanceRuntime.Shutdown();
         try
@@ -102,8 +129,11 @@ internal static class PerformanceRuntime
         _logger = logger;
         Options = options;
         Options.Normalize();
-        VanillaBenchmarkMode = options.VanillaBenchmarkMode;
-        if (VanillaBenchmarkMode) return;
+        VanillaBenchmarkMode = options.Enabled && options.VanillaBenchmarkMode;
+    }
+
+    public static void StartOptimizations()
+    {
         ThumbnailRuntime.OnOptionsChanged();
         ParticlePoolRuntime.OnOptionsChanged();
         MeshLodPatches.Invalidate();
@@ -129,7 +159,6 @@ internal static class PerformanceRuntime
     public static void OnOptionsChanged()
     {
         Options.Normalize();
-        if (VanillaBenchmarkMode) return;
         ThumbnailRuntime.OnOptionsChanged();
         ParticlePoolRuntime.OnOptionsChanged();
         MeshLodPatches.Invalidate();
@@ -158,13 +187,12 @@ internal static class PerformanceRuntime
         LightingRuntime.PruneDestroyed();
     }
 
-    public static void Shutdown()
+    public static void StopOptimizations()
     {
-        if (VanillaBenchmarkMode) { _logger = null; return; }
         MeshLodPatches.Invalidate();
         ThumbnailRuntime.Shutdown();
         ParticlePoolRuntime.Shutdown();
-        MaterialLifetimePatches.Shutdown();
+        MaterialLifetimePatches.OnOptionsChanged();
         StaticMeshCombineRuntime.Shutdown();
         CustomLightBudgetRuntime.Shutdown();
         NumericalJobs.ReleaseAll();
@@ -172,6 +200,11 @@ internal static class PerformanceRuntime
         GhostRuntime.Shutdown();
         LightingRuntime.Shutdown();
         ReflectionRuntime.Shutdown();
+    }
+
+    public static void Shutdown()
+    {
+        MaterialLifetimePatches.Shutdown();
         ReflectionVolumeApi.Clear();
         ReflectionSuppressionApi.Shutdown();
         _logger = null;

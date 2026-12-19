@@ -34,6 +34,43 @@ public sealed class RuntimePatchTests : IDisposable
         Environment.SetEnvironmentVariable("MONOMOD_DMD_TYPE", _previousGenerator);
     }
 
+    [Theory]
+    [InlineData(false, true, true, false, null)]
+    [InlineData(false, true, true, true, null)]
+    [InlineData(true, true, true, false, "3D_MainMenu")]
+    [InlineData(true, true, true, true, "Online Lobby")]
+    [InlineData(true, false, true, false, null)]
+    [InlineData(true, true, false, false, null)]
+    public void IntroTransition(bool active, bool skip, bool animateIn, bool joining, string? destination)
+    {
+        PerformanceRuntime.Active = active;
+        PerformanceRuntime.Options.SkipIntro = skip;
+        PlayerManager.Instance = new PlayerManager { photoZeepkist = joining ? new PhotonZeepkist() : null };
+        UnityEngine.SceneManagement.SceneManager.Requested = null;
+        Assert.Equal(destination == null, SkipIntroPatch.Prefix(animateIn, new PressAnyKeyToStartGame()));
+        Assert.Equal(destination, UnityEngine.SceneManagement.SceneManager.Requested);
+    }
+
+    [Fact]
+    public void BootPriorityEndsOnCompletionAndRespectsExternalChanges()
+    {
+        Application.backgroundLoadingPriority = ThreadPriority.Low;
+        var operation = new AsyncOperation();
+        PerformanceRuntime.Active = false;
+        BootLoadingPatch.Postfix(operation);
+        Assert.Equal(ThreadPriority.Low, Application.backgroundLoadingPriority);
+        PerformanceRuntime.Active = true;
+        BootLoadingPatch.Postfix(operation);
+        BootLoadingPatch.Postfix(operation);
+        Assert.Equal(ThreadPriority.High, Application.backgroundLoadingPriority);
+        operation.Complete();
+        Assert.Equal(ThreadPriority.Low, Application.backgroundLoadingPriority);
+        BootLoadingPatch.Postfix(new AsyncOperation());
+        Application.backgroundLoadingPriority = ThreadPriority.Normal;
+        BootLoadingPatch.Restore();
+        Assert.Equal(ThreadPriority.Normal, Application.backgroundLoadingPriority);
+    }
+
     private static int WarmingCount => ((ICollection)typeof(ParticlePoolRuntime)
         .GetField("Warming", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!).Count;
 

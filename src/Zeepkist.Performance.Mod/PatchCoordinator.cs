@@ -52,8 +52,10 @@ internal static class PatchCoordinator
             new PatchSpec(typeof(SelectNextLevelMenu), "LoadImageAsync", typeof(ThumbnailRuntime), prefix: nameof(ThumbnailRuntime.ImagePrefix)),
             new PatchSpec(typeof(SelectNextLevelMenu), "Begin", typeof(ThumbnailPatches), transpiler: nameof(ThumbnailPatches.BeginTranspiler))));
 
-        Patch(harmony, logger, "skip intro", typeof(PressAnyKeyToStartGame), "Start",
-            Type.EmptyTypes, prefix: Method(typeof(SkipIntroPatch), nameof(SkipIntroPatch.Prefix)));
+        Patch(harmony, logger, "boot loading priority", typeof(LoadIntroScene2), "StartAsyncLoad",
+            Type.EmptyTypes, postfix: Method(typeof(BootLoadingPatch), nameof(BootLoadingPatch.Postfix)));
+        Patch(harmony, logger, "skip intro", typeof(GameLoader), "AnimateTheWhite",
+            new[] { typeof(bool), typeof(float), typeof(float) }, prefix: Method(typeof(SkipIntroPatch), nameof(SkipIntroPatch.Prefix)));
 
         PatchFadeModule(harmony, logger);
         Patch(harmony, logger, "remote particle initialization", typeof(GeneralParticles), "Awake",

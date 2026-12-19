@@ -3,8 +3,25 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 
+namespace UnityEngine.SceneManagement
+{
+    public static class SceneManager
+    {
+        public static string? Requested;
+        public static AsyncOperation LoadSceneAsync(string scene) { Requested = scene; return new(); }
+    }
+}
+
 namespace UnityEngine
 {
+    public enum ThreadPriority { Low, Normal, High }
+    public static class Application { public static ThreadPriority backgroundLoadingPriority; }
+    public class AsyncOperation
+    {
+        public bool isDone;
+        public event Action<AsyncOperation>? completed;
+        public void Complete() { isDone = true; completed?.Invoke(this); }
+    }
     public class Object
     {
         private static int _nextId;
@@ -190,8 +207,11 @@ public sealed class CheckpointGlowController : UnityEngine.Component
     public UnityEngine.Material? Base => baseMaterial;
     public UnityEngine.Material? Altered => alteredMaterial;
 }
+public sealed class PressAnyKeyToStartGame { public string nextLevel = "3D_MainMenu"; }
+public sealed class PhotonZeepkist { public bool AreJoiningAFriend() => true; }
 public sealed class PlayerManager
 {
+    public PhotonZeepkist? photoZeepkist;
     public static PlayerManager? Instance;
     public readonly SettingsContainer instellingen = new();
     public sealed class SettingsContainer { public readonly ParticleSettings Settings = new(); }

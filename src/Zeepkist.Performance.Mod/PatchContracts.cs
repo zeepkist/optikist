@@ -52,8 +52,8 @@ internal static class PatchContracts
         new PatchMethodContract("CheckpointGlowController", "Start", "System.Void", false),
         new PatchMethodContract("CheckpointGlowController", "GiveNewMaterial", "System.Void", false, "UnityEngine.Material", "UnityEngine.Material"),
         new PatchMethodContract("CheckpointGlowController", "Update", "System.Void", false),
-        new PatchMethodContract("PressAnyKeyToStartGame", "Start", "System.Void", false),
-        new PatchMethodContract("PressAnyKeyToStartGame", "LoadNextLevel", "System.Void", false),
+        new PatchMethodContract("LoadIntroScene2", "StartAsyncLoad", "System.Void", false),
+        new PatchMethodContract("GameLoader", "AnimateTheWhite", "System.Void", false, "System.Boolean", "System.Single", "System.Single"),
         new PatchMethodContract("Fan", "FixedUpdate", "System.Void", false),
         new PatchMethodContract("BlockEdit_CustomLight", "Awake", "System.Void", false),
         new PatchMethodContract("BlockProperties", "RegisterYannicBatching", "System.Void", false),
@@ -88,7 +88,8 @@ internal static class PatchContracts
 
     public static readonly PatchFieldContract[] Fields =
     {
-        new PatchFieldContract("PressAnyKeyToStartGame", "disableThisIntroPanel", "UnityEngine.GameObject"),
+        new PatchFieldContract("LoadIntroScene2", "asyncLoad", "UnityEngine.AsyncOperation"),
+        new PatchFieldContract("GameLoader", "StartGame", "PressAnyKeyToStartGame"),
         new PatchFieldContract("StaticMeshCombiner", "forbiddenMaterials", "System.Collections.Generic.HashSet`1<UnityEngine.Material>"),
         new PatchFieldContract("BlockProperties", "optionalCustomLOD", "CustomLOD"),
         new PatchFieldContract("GameMaster", "allBlockPropertiesInThisLevel", "System.Collections.Generic.List`1<BlockProperties>"),

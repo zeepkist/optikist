@@ -121,6 +121,7 @@ internal static class GameplayMeasurementRuntime
 
     public static void Start(GameplayMeasurementScenario scenario, string replayPath, string runLabel)
     {
+        if (!PerformanceRuntime.Options.Enabled) throw new InvalidOperationException("Enable Optikist before recording.");
         if (Running || _export != null) throw new InvalidOperationException("Recording or export already active.");
         var manager = PlayerManager.Instance;
         var master = manager == null ? null : manager.currentMaster;
@@ -129,8 +130,6 @@ internal static class GameplayMeasurementRuntime
             throw new InvalidOperationException("Load a level and activate the player camera first.");
         if (string.IsNullOrWhiteSpace(replayPath) || !File.Exists(replayPath))
             throw new FileNotFoundException("Set Replay File to the exact replay used by both runs.", replayPath);
-        if (!PerformanceRuntime.VanillaBenchmarkMode && !PerformanceRuntime.Active)
-            throw new InvalidOperationException("Enable Optikist or restart with Vanilla Benchmark. Disabled patches are not a clean vanilla baseline.");
         var level = Level(master);
         string levelData = level == null ? "" : level.useLevelV15Data ? level.LevelDataV15 : string.Join("\n", level.LevelData ?? Array.Empty<string>());
         if (string.IsNullOrEmpty(levelData)) throw new InvalidOperationException("Loaded level content unavailable for fingerprinting.");

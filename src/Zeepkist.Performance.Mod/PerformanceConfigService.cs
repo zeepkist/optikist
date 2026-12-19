@@ -77,10 +77,10 @@ internal sealed class PerformanceConfigService : IDisposable
         try
         {
             _enabled = Bind(config, "General", "Enable Mod", true,
-                "Turn on Optikist's improvements.");
+                "Turn on Optikist. Turn off to disable all features, including Skip Intro and recording.");
 
             _skipIntro = Bind(config, "Game Launch", "Skip Intro", true,
-                "Skip the intro video. Takes effect next launch.");
+                "Skip the logo and video after loading.");
 
             _enableFadeMaterialCaching = Bind(config, "Remote Player Soapboxes", "Cache Materials", true,
                 "Use less memory for other players' soapboxes.");

@@ -1,21 +1,18 @@
-using System;
+using UnityEngine.SceneManagement;
 
 namespace ZeepCentraal.Optikist;
 
 internal static class SkipIntroPatch
 {
-    public static bool Prefix(PressAnyKeyToStartGame __instance)
+    // BeginLoading requests this fade after setting progress to 100% and preparing cosmetics.
+    public static bool Prefix(bool animateIn, PressAnyKeyToStartGame ___StartGame)
     {
-        if (!PerformanceRuntime.Active || !PerformanceRuntime.Options.SkipIntro)
+        if (!PerformanceRuntime.Active || !animateIn || !PerformanceRuntime.Options.SkipIntro || ___StartGame == null)
             return true;
 
-        var advance = PatchContractRuntime.Method(typeof(PressAnyKeyToStartGame), "LoadNextLevel", Type.EmptyTypes);
-        if (advance == null)
-            return true;
-
-        // Preserve Start's panel cleanup, then use the game's normal button-press path.
-        __instance.disableThisIntroPanel.SetActive(false);
-        advance.Invoke(__instance, null);
-        return false;
+        var player = PlayerManager.Instance;
+        bool joining = player != null && player.photoZeepkist != null && player.photoZeepkist.AreJoiningAFriend();
+        string destination = joining ? "Online Lobby" : ___StartGame.nextLevel;
+        return string.IsNullOrEmpty(destination) || SceneManager.LoadSceneAsync(destination) == null;
     }
 }
