@@ -29,6 +29,7 @@ namespace UnityEngine
         public bool Destroyed;
         public static Action? BeforeInstantiate;
         public int GetInstanceID() => _id;
+        public static void DontDestroyOnLoad(Object value) { }
         public static void Destroy(Object value) => value.Destroyed = true;
         public static ParticleBase Instantiate(ParticleBase prefab, Transform parent)
         {
@@ -97,7 +98,7 @@ namespace UnityEngine
         public void SetFloat(int id, float value) => _values[id] = value;
         public float GetFloat(int id) => _values.TryGetValue(id, out float value) ? value : 0;
     }
-    public struct Bounds { public int Value; public Vector3 size, center; public static bool operator ==(Bounds left, Bounds right) => left.Value == right.Value; public static bool operator !=(Bounds left, Bounds right) => !(left == right); public override bool Equals(object? other) => other is Bounds bounds && this == bounds; public override int GetHashCode() => Value; }
+    public struct Bounds { public bool Contains(Vector3 point) => true; public int Value; public Vector3 size, center; public static bool operator ==(Bounds left, Bounds right) => left.Value == right.Value; public static bool operator !=(Bounds left, Bounds right) => !(left == right); public override bool Equals(object? other) => other is Bounds bounds && this == bounds; public override int GetHashCode() => Value; }
     public class Mesh : Object { public int blendShapeCount; }
     public enum SkinQuality { Auto, Bone1, Bone2, Bone4 }
     public class SkinnedMeshRenderer : Renderer
@@ -220,7 +221,6 @@ public sealed class PlayerManager
 
 namespace ZeepCentraal.Optikist
 {
-    internal static class ReflectionVolumeApi { public static bool TryGet(UnityEngine.Vector3 point, out UnityEngine.Bounds bounds) { bounds = default; return false; } }
     internal static class PerformanceRuntime
     {
         public static bool Active = true;

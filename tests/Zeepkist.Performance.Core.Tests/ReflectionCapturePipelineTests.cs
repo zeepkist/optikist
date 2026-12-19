@@ -8,6 +8,40 @@ namespace ZeepCentraal.Optikist.Tests;
 [Collection("Runtime patches")]
 public sealed class ReflectionCapturePipelineTests
 {
+    [Fact]
+    public void DisabledSceneCleanupInvalidatesOldRoomsAndReleasesCapacity()
+    {
+        var room = new Bounds { size = new Vector3(10, 10, 10) };
+        try
+        {
+            for (int i = 0; i < 16; i++) ReflectionVolumeApi.Register(room);
+            ReflectionVolumeApi.Clear();
+            Assert.False(ReflectionVolumeApi.TryGet(default, out _));
+            using var next = ReflectionVolumeApi.Register(room);
+            Assert.True(ReflectionVolumeApi.TryGet(default, out _));
+        }
+        finally { ReflectionVolumeApi.Clear(); }
+    }
+
+    [Fact]
+    public void RepeatedShutdownDrainsWithoutPublishingAnOldCapture()
+    {
+        var original = new Texture();
+        var display = new ReflectionProbe { customBakedTexture = original };
+        var pipeline = new ReflectionCapturePipeline(display);
+        var worker = Worker(pipeline);
+        pipeline.Begin(default, ReflectionProbeTimeSlicingMode.AllFacesAtOnce, 0);
+        pipeline.Retire();
+        ReflectionCapturePipeline.Shutdown();
+        ReflectionCapturePipeline.Shutdown();
+        Assert.False(ReflectionCapturePipeline.Drain());
+        Assert.False(worker.Target!.Destroyed);
+        worker.Finished = true;
+        Assert.True(ReflectionCapturePipeline.Drain());
+        Assert.True(worker.Target.Destroyed);
+        Assert.Same(original, display.customBakedTexture);
+    }
+
     private static ReflectionProbe Worker(ReflectionCapturePipeline pipeline) =>
         (ReflectionProbe)typeof(ReflectionCapturePipeline).GetField("_capture", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pipeline)!;
     [Fact]

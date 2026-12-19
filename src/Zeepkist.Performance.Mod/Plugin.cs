@@ -91,6 +91,7 @@ public sealed class Plugin : BaseUnityPlugin
     private static void OnSceneUnloaded(Scene scene)
     {
         GameplayMeasurementRuntime.Stop("scene unloaded");
+        ReflectionVolumeApi.Clear();
         if (PerformanceRuntime.Active) PerformanceRuntime.SceneUnloaded(scene);
     }
 
@@ -178,7 +179,6 @@ internal static class PerformanceRuntime
         MeshLodPatches.Invalidate();
         ThumbnailRuntime.SceneUnloaded(scene);
         ReflectionRuntime.SceneUnloaded();
-        ReflectionVolumeApi.Clear();
         CustomLightBudgetRuntime.SceneUnloaded();
         MaterialLifetimePatches.OnOptionsChanged();
         GhostRuntime.PruneDestroyed();
@@ -202,7 +202,6 @@ internal static class PerformanceRuntime
     public static void Shutdown()
     {
         MaterialLifetimePatches.Shutdown();
-        ReflectionVolumeApi.Clear();
         ReflectionSuppressionApi.Shutdown();
         _logger = null;
     }

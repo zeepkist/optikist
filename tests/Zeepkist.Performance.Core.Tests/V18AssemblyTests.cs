@@ -318,6 +318,16 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
+    public void RoomCleanupRunsBeforeTheActiveCheck()
+    {
+        using var mod = Mod();
+        var calls = Method(mod, "ZeepCentraal.Optikist.Plugin", "OnSceneUnloaded").Body.Instructions
+            .Select(i => i.Operand).OfType<MethodReference>().ToList();
+        int clear = calls.FindIndex(m => m.DeclaringType.Name == "ReflectionVolumeApi" && m.Name == "Clear");
+        Assert.True(clear >= 0 && clear < calls.FindIndex(m => m.Name == "get_Active"));
+    }
+
+    [V18Fact]
     public void NoMergeOptionsOrHooksRemain()
     {
         using var mod = Mod();

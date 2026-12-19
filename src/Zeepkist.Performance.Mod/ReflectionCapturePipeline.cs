@@ -132,9 +132,22 @@ internal sealed class ReflectionCapturePipeline
 
     public static void Shutdown()
     {
-        // Destroy worker first. Unity defers native destruction until outstanding graphics work completes.
-        foreach (var pipeline in Retired) pipeline.Destroy();
-        Retired.Clear();
+        // The normal render callback is detached on disable. Keep polling only unfinished work.
+        PollRetired();
+        if (Retired.Count == 0 || _cleanup != null) return;
+        var owner = new GameObject("Optikist Reflection Cleanup") { hideFlags = HideFlags.HideAndDontSave };
+        UnityEngine.Object.DontDestroyOnLoad(owner);
+        _cleanup = owner.AddComponent<ReflectionCleanup>();
+    }
+
+    private static ReflectionCleanup? _cleanup;
+
+    internal static bool Drain()
+    {
+        PollRetired();
+        if (Retired.Count != 0) return false;
+        _cleanup = null;
+        return true;
     }
 
     private void Destroy()
@@ -142,5 +155,13 @@ internal sealed class ReflectionCapturePipeline
         if (_owner != null) UnityEngine.Object.Destroy(_owner);
         foreach (RenderTexture texture in _textures)
             if (texture != null) UnityEngine.Object.Destroy(texture);
+    }
+}
+
+internal sealed class ReflectionCleanup : MonoBehaviour
+{
+    private void Update()
+    {
+        if (ReflectionCapturePipeline.Drain()) Destroy(gameObject);
     }
 }

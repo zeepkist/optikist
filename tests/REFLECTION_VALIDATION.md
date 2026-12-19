@@ -24,12 +24,12 @@ must remain finite and positive for registered cubemap box projection.
 
 V18 metadata regressions verify removed reflection settings, hooks, runtime types and shader loader
 are absent from built plugin. Cubemap capture pipeline, room registration, and custom-light
-notification contract remain present. CLR Harmony checks verify typed field accessors, actual
-packet IL, and custom-light injection signatures. These checks never launch or install Zeepkist.
+notification contract remain present. CLR Harmony checks verify typed field accessors, feature
+preflights and custom-light injection signatures. These checks never launch or install Zeepkist.
 
 Remaining acceptance requires manual Zeepkist runs with fixed scene/replay/camera/settings. Compare
 at least three vanilla/Optikist pairs. Verify racer visibility, camera movement, HDR, lighting,
 scene transitions, suppression, disable/unload restoration and companion interactions. Collect
 whole-frame CPU/GPU/FPS plus cubemap publication latency. New exports use schema 3; comparison
 accepts schemas 1/2/3. Keep existing defaults and cubemap scheduling until live measurements justify
-changes. Static checks cannot establish FPS gains. DXR stays excluded.
+changes. Static checks cannot establish FPS gains.

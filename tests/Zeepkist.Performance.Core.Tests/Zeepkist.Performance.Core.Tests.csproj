@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\src\Zeepkist.Performance.Mod\ReflectionVolumeApi.cs" Link="ReflectionVolumeApi.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\SkipIntroPatch.cs" Link="SkipIntroPatch.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\BootLoadingPatch.cs" Link="BootLoadingPatch.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\ReflectionRendererSync.cs" Link="ReflectionRendererSync.cs" />

@@ -670,11 +670,15 @@ internal static class ReflectionRuntime
     {
         foreach (SkyboxManager manager in Managers)
         {
-            if (manager == null || !ManagerStates.TryGetValue(manager, out ManagerState state))
+            // Unity can destroy the scene object before the sceneUnloaded callback.
+            // The managed key still owns the capture buffers even if the probe is gone.
+            if (!ManagerStates.TryGetValue(manager, out ManagerState state))
                 continue;
-            ReflectionProbe? probe = GetRealtimeProbe(manager);
+            ReflectionProbe? probe = manager == null ? null : GetRealtimeProbe(manager);
             if (probe != null)
                 RestoreCameraPosition(probe, state);
+            else
+                RetirePipeline(state);
         }
     }
 
