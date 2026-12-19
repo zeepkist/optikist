@@ -101,7 +101,7 @@ public sealed class StaticMeshPreparationTests
     public void AllOpportunitySwitchesDefaultOnWithoutChangingParentDefaults()
     {
         var options = new PerformanceOptions();
-        Assert.True(options.EnableFanScratch); Assert.True(options.EnableReceivedLevelBuilder);
+        Assert.True(options.EnableFanScratch);
         Assert.True(options.EnableMaterialLifetime); Assert.True(options.EnableMeshLodOptimization);
         Assert.True(options.EnableLightSelectionOptimization); Assert.True(options.EnableParticlePoolOptimization);
         Assert.True(options.EnableThumbnailOptimization);

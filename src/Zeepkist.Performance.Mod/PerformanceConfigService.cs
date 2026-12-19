@@ -22,7 +22,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _enableLightSelectionOptimization;
     private readonly ConfigEntry<bool> _enableMeshLodOptimization;
     private readonly ConfigEntry<bool> _enableMaterialLifetime;
-    private readonly ConfigEntry<bool> _enableReceivedLevelBuilder;
     private readonly ConfigEntry<bool> _enableFanScratch;
 
     private readonly ConfigEntry<bool> _skipIntro;
@@ -166,8 +165,6 @@ internal sealed class PerformanceConfigService : IDisposable
             _enableFanScratch = Bind(config, "Physics", "Reuse Fan Scratch", true,
                 "Reduce extra work from fans without changing their force.");
 
-            _enableReceivedLevelBuilder = Bind(config, "Online Loading", "Efficient Packet Assembly", true,
-                "Reduce work when receiving online levels.");
 
             _enableMaterialLifetime = Bind(config, "Materials", "Manage Material Lifetimes", true,
                 "Save memory used by particle effects and checkpoint glows.");
@@ -244,8 +241,6 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_staticMeshCombineMinRenderers, "Min Blocks");
 
             builder.Tab("Online")
-                .Drawer(new ZeepSettingsHeaderDrawer("Level Transfer"))
-                .Entry(_enableReceivedLevelBuilder, "Fast Packet Assembly")
                 .Drawer(new ZeepSettingsHeaderDrawer("Remote Soapboxes"))
                 .Entry(_enableFadeMaterialCaching, "Cache Materials")
                 .Entry(_enableDisabledParticleSuspension, "Suspend Particles")
@@ -360,7 +355,6 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.EnableLightSelectionOptimization = _enableLightSelectionOptimization.Value;
         Options.EnableMeshLodOptimization = _enableMeshLodOptimization.Value;
         Options.EnableMaterialLifetime = _enableMaterialLifetime.Value;
-        Options.EnableReceivedLevelBuilder = _enableReceivedLevelBuilder.Value;
         Options.EnableFanScratch = _enableFanScratch.Value;
 
         Options.SkipIntro = _skipIntro.Value;

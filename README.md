@@ -66,7 +66,6 @@ and startup logging aligned with the assembly release version.
 
 ## Default optimizations
 
-- Received level packets use linear string assembly; **Efficient Packet Assembly** is enabled by default.
 - **Manage Material Lifetimes** reuses particle clones and owns checkpoint clones. Supplied materials remain untouched; active checkpoint clones retain cleanup ownership across plugin unload.
 - **Optimize Mesh LOD** preserves the initial pass and distance thresholds, then limits steady-state work to 201 entries / 2 ms per frame. Shadow state is verified on revisits at least every four frames.
 - **Efficient Light Selection** uses bounded ranking with reusable workspace, preserving deterministic selections and the existing selector API.
@@ -192,7 +191,7 @@ Five tabs group related settings into categories:
 
 - **General:** Mod; Game Launch; Physics; Materials; Particles; Parallel Calculations; Diagnostics.
 - **Levels:** Browsing; Mesh LOD; Mesh Combining.
-- **Online:** Level Transfer; Remote Soapboxes; Wheel Suspension.
+- **Online:** Remote Soapboxes; Wheel Suspension.
 - **Lights:** Light Updates; Custom Light Limits; Distant Light Updates.
 - **Reflections:** Sky Reflections; Reflection Updates.
 
@@ -281,7 +280,6 @@ native jobs, disk/resource capture, and GPU work are excluded.
 | Workload | Baseline ms | Optimized ms | Baseline bytes | Optimized bytes |
 | --- | ---: | ---: | ---: | ---: |
 | Four-reference fan removal scratch, 100,000 iterations | 0.0001 | <0.0001 | 88 | 0 |
-| 256 received lines of 80 characters, 100 iterations | 0.2334 | 0.0043 | 5,401,600 | 84,064 |
 | 2,000 unique lights, budgets 48/12/12, 1,000 iterations | 0.6864 | 0.3199 | 192 | 0 |
 | Drain 4,096 free-particle indices, 1,000 iterations | 0.3594 | 0.0175 | 0 | 0 |
 
@@ -300,11 +298,11 @@ Dispatch to a bounded worker took 0.0020 ms on the calling thread; total complet
 Worker preparation moves this work off the main thread; it does not reduce its total elapsed cost.
 Snapshot acquisition, waiting during cancellation, and native mesh creation are excluded.
 
-Current managed validation: 318 tests pass in Release, including opt-in Cecil audits against the
-installed V18 assemblies; the Performance solution builds with zero warnings/errors. Managed
+Release tests include opt-in Cecil audits against the
+installed V18 assemblies. Managed
 stand-ins test particle warmup lifecycle and material restoration without executing Unity native code.
 `tests/Test-HarmonyRuntime.ps1 -GameDirectory '<Zeepkist>'` checks typed accessors against real fields
-and rewrites the actual V18 packet loop through installed Harmony, without launching the game.
+and validates custom light hooks with installed Harmony without launching the game.
 Gameplay remains outside this static validation. Live launch/Skip Intro, browsing, local/Adventure/Workshop
 and received online loading, ghosts, lighting/reflections, mesh combining and disable/unload
 restoration remain unverified. Game frame-time, CPU, memory, and GPU measurements remain unavailable.

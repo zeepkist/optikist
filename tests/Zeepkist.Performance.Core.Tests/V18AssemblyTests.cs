@@ -178,7 +178,6 @@ public sealed class V18AssemblyTests
             .Select(field => field.Name).OrderBy(name => name), entries.Keys.OrderBy(name => name));
         Assert.Equal("General/Game Launch", entries["_skipIntro"]);
         Assert.Equal("Levels/Mesh Combining", entries["_threadedMeshPreparation"]);
-        Assert.Equal("Online/Level Transfer", entries["_enableReceivedLevelBuilder"]);
         Assert.Equal("Online/Wheel Suspension", entries["_remoteWheelJobs"]);
         Assert.Equal("Lights/Custom Light Limits", entries["_enableLightSelectionOptimization"]);
         Assert.Equal("Reflections/Reflection Updates", entries["_enableRealtimeProbeThrottling"]);
@@ -198,18 +197,6 @@ public sealed class V18AssemblyTests
         using ModuleDefinition mod = Mod();
         Assert.Equal(1, Calls(Method(mod, "ZeepCentraal.Optikist.FanPatches", "Finalizer"),
             "ZeepCentraal.Optikist.ReusableScratch`1<UnityEngine.Collider>", "Return"));
-    }
-
-    [V18Fact]
-    public void ReceivedLevelAssemblyHasTheVerifiedV18Preamble()
-    {
-        using ModuleDefinition game = Game();
-        MethodDefinition method = Method(game, "SetupGame", "OnLevelDataReceived");
-        Assert.Equal(Code.Ldstr, method.Body.Instructions[0].OpCode.Code);
-        Assert.Equal(string.Empty, method.Body.Instructions[0].Operand);
-        Assert.Equal("System.Environment", ((MethodReference)method.Body.Instructions[9].Operand).DeclaringType.FullName);
-        Assert.Equal("Concat", ((MethodReference)method.Body.Instructions[10].Operand).Name);
-        Assert.Equal("IsThisLevelDataStringV15", ((MethodReference)method.Body.Instructions[22].Operand).Name);
     }
 
     [V18Fact]

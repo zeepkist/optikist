@@ -14,9 +14,6 @@ internal static class PatchCoordinator
         PatchModuleInstaller.Install(harmony, logger, "fan scratch",
             new PatchSpec(typeof(Fan), "FixedUpdate", typeof(FanPatches),
                 prefix: nameof(FanPatches.Prefix), transpiler: nameof(FanPatches.Transpiler), finalizer: nameof(FanPatches.Finalizer)));
-        PatchModuleInstaller.Install(harmony, logger, "received level assembly",
-            new PatchSpec(typeof(SetupGame), "OnLevelDataReceived", typeof(ReceivedLevelPatches),
-                transpiler: nameof(ReceivedLevelPatches.Transpiler)));
         PatchModuleInstaller.Install(harmony, logger, "particle and checkpoint materials",
             new PatchSpec(typeof(ParticleBase), "DoTrail", typeof(MaterialLifetimePatches),
                 transpiler: nameof(MaterialLifetimePatches.ParticleTranspiler)),

@@ -24,7 +24,6 @@ internal static class PatchContracts
         new PatchMethodContract("CustomLOD", "GetLODDistance", "System.Single", false, "System.Collections.Generic.List`1<UnityEngine.Vector3>"),
         new PatchMethodContract("CustomLOD", "GetTransform", "UnityEngine.Transform", false),
         new PatchMethodContract("Ghost_AnimateWheel_v16", "Start", "System.Void", false),
-        new PatchMethodContract("SetupGame", "OnLevelDataReceived", "System.Void", false, "System.String", "System.String[]", "System.String"),
         new PatchMethodContract("SetupGame", "OnDisable", "System.Void", false),
         new PatchMethodContract("SetupGame", "OnDestroy", "System.Void", false),
         new PatchMethodContract("ThumbnailManager", "TryGetLevelThumbnail", "System.Boolean", false, "System.String", "UnityEngine.Texture2D&"),
