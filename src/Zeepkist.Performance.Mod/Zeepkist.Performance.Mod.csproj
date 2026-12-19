@@ -4,6 +4,7 @@
     <AssemblyName>ZeepCentraal.Optikist</AssemblyName>
     <RootNamespace>ZeepCentraal.Optikist</RootNamespace>
     <Version>1.8.0</Version>
+    <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
