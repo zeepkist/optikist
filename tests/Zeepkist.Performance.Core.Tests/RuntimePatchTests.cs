@@ -71,6 +71,22 @@ public sealed class RuntimePatchTests : IDisposable
         Assert.Equal(ThreadPriority.Normal, Application.backgroundLoadingPriority);
     }
 
+    [Fact]
+    public void OldBootCompletionCannotRestoreOverANewerLoad()
+    {
+        Application.backgroundLoadingPriority = ThreadPriority.Low;
+        var first = new AsyncOperation();
+        BootLoadingPatch.Postfix(first);
+        BootLoadingPatch.Restore();
+        Assert.Equal(ThreadPriority.Low, Application.backgroundLoadingPriority);
+        var next = new AsyncOperation();
+        BootLoadingPatch.Postfix(next);
+        first.Complete();
+        Assert.Equal(ThreadPriority.High, Application.backgroundLoadingPriority);
+        next.Complete();
+        Assert.Equal(ThreadPriority.Low, Application.backgroundLoadingPriority);
+    }
+
     private static int WarmingCount => ((ICollection)typeof(ParticlePoolRuntime)
         .GetField("Warming", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!).Count;
 

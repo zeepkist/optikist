@@ -9,6 +9,17 @@ namespace ZeepCentraal.Optikist.Tests;
 public sealed class CoreTests
 {
     [Fact]
+    public void AllOpportunitySwitchesDefaultOnWithoutChangingParentDefaults()
+    {
+        var options = new PerformanceOptions();
+        Assert.True(options.EnableFanScratch);
+        Assert.True(options.EnableMaterialLifetime); Assert.True(options.EnableMeshLodOptimization);
+        Assert.True(options.EnableLightSelectionOptimization); Assert.True(options.EnableParticlePoolOptimization);
+        Assert.True(options.EnableThumbnailOptimization);
+        Assert.True(options.EnableRemoteWheelJobs); Assert.True(options.EnableNumericalJobs);
+    }
+
+    [Fact]
     public void CameraOriginRacerReflectionsDefaultOn()
         => Assert.True(new PerformanceOptions().EnableCameraOriginRacerReflections);
 
@@ -406,13 +417,13 @@ public sealed class CoreTests
     {
         var registry = new SuppressionLeaseRegistry();
 
-        Assert.True(registry.Acquire("dxr"));
-        Assert.False(registry.Acquire("dxr"));
+        Assert.True(registry.Acquire("renderer"));
+        Assert.False(registry.Acquire("renderer"));
         Assert.False(registry.Acquire("other"));
         Assert.True(registry.IsActive);
-        Assert.False(registry.Release("dxr"));
+        Assert.False(registry.Release("renderer"));
         Assert.False(registry.Release("missing"));
-        Assert.False(registry.Release("dxr"));
+        Assert.False(registry.Release("renderer"));
         Assert.True(registry.Release("other"));
         Assert.False(registry.IsActive);
     }
