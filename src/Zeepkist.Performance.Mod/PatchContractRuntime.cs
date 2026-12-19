@@ -36,7 +36,10 @@ internal static class PatchContractRuntime
         LastError = contract == null
             ? $"No V18 method contract: {type.FullName}.{name}"
             : $"V18 method contract mismatch: {type.FullName}.{name}; expected " +
-              $"{(contract.IsStatic ? "static" : "instance")} {contract.ReturnType} ({string.Join(", ", contract.Arguments)})";
+              $"{(contract.IsStatic ? "static" : "instance")} {contract.ReturnType} ({string.Join(", ", contract.Arguments)}); " +
+              "found " + string.Join(" or ", type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic |
+                  BindingFlags.Instance | BindingFlags.Static).Where(m => m.Name == name)
+                  .Select(m => m.ToString()).DefaultIfEmpty("no matching method"));
         return null;
     }
 
