@@ -3,7 +3,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>ZeepCentraal.Optikist</AssemblyName>
     <RootNamespace>ZeepCentraal.Optikist</RootNamespace>
-    <Version>1.7.0</Version>
+    <Version>1.8.0</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
