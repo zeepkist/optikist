@@ -1,5 +1,7 @@
 # Zeepkist Performance Mod v1.5.1 — native implementation summary
 
+> Historical notes for version 1.5.1. See [the developer guide](DEVELOPMENT.md) for current behavior.
+
 ## Purpose and architecture
 
 This document describes every optimization demonstrated by `ZeepCentraal.Optikist` against Zeepkist V18.
@@ -59,10 +61,6 @@ Evidence labels:
 | `RealtimeProbeMovementThreshold` | `1` | 0.05–100 m | 23 |
 | `EnableScriptedProbeTimeSlicing` | `false` | Boolean; experimental | 24 |
 | `EnableCameraOriginRacerReflections` | `false` | Boolean; experimental | 25–26 |
-| `EnableStaticLevelMeshCombining` | `false` | Boolean; experimental | 27 |
-| `StaticMeshCombineChunkSize` | `64` | 32, 64, 128, 256 m | 27 |
-| `StaticMeshCombineBuildBudgetMs` | `4` | 1–20 ms | 27 |
-| `StaticMeshCombineMinRenderers` | `4` | 2–64 | 27 |
 | `EnableLightLodScheduler` | `false` | Boolean; experimental | 20 |
 | `LightLodIntervalFrames` | `4` | 2–16 frames | 20 |
 | `LogStartupSummary` | `true` | Boolean | Infrastructure |
@@ -326,25 +324,11 @@ Capture-only layer rules:
 - Remove only mod-added bit on target/option/scene/plugin changes.
 - If no safe layer exists, keep camera-following placement but disable racer injection and log once.
 
-### 27. Experimental static gameplay-mesh combining
-
-- **Target:** intercept `SetupGame.EndStart()`; replace `BlockProperties.RegisterYannicBatching()` and `StaticMeshCombiner.CombineBlockMeshes(...)` only while complete replacement module is validated and enabled.
-- **Problem:** repeated static level-block renderers retain one renderer and draw submission per object even when many use identical render state. `[CPU] [GPU] [RAM]`
-- **Change:** after level construction, discover conservative static candidates and observe transform, active state, mesh, material, bounds, and lightmap scale/offset across two end-of-frame points. Group exact-compatible renderers by horizontal chunk, material, physics material, layer, tag, shadow/LOD state, probe state, lightmaps, sorting, motion vectors, occlusion, rendering layer, ray-tracing mode, and static-shadow-caster state. Deterministically split outputs at 60,000 vertices and require configured minimum source count. Build under configured loading-frame budget, then atomically disable sources only after every output succeeds.
-- **Eligibility:** loaded `GameScene` blocks only. Exclude editor/special/dynamic/logic/logic-door-target blocks, geometry-switching LODs, mixed physics materials, property blocks, transparent materials, unreadable/multi-submesh/multi-material/mirrored/oversized meshes, and hierarchies containing rigidbodies, joints, animation, skinned geometry, lights, probes, particles/trails/lines/text, or active scripts with rendering/motion callbacks.
-- **Performance reason:** fewer renderer submissions and compatible-material draws can reduce render-thread and GPU overhead on repeated block-heavy levels. Larger chunks weaken frustum/occlusion granularity and can increase overdraw. **Expected**; disabled by default and requires per-level profiling.
-- **Ownership:** keep original GameObjects, colliders, scripts, meshes, and materials. Disable only source renderers after successful commit. Generated renderer owns one generated mesh and shadow-only `CustomLOD`; source LOD registrations are restored exactly on disable, failure, scene unload, or plugin shutdown.
-- **Failure behavior:** if any target signature is missing, keep vanilla batching. If discovery/build/commit fails or source state changes, destroy every generated object, restore source renderers/LOD registration, and resume `SetupGame.EndStart()`.
-- **DXR interaction:** DXR geometry scan ignores disabled source renderers and accepts active combined renderers, preventing source/output duplication.
-- **Native implementation:** move grouping into level construction with explicit renderer-state keys, asynchronous mesh-data jobs where safe, stable ownership handles, and platform-specific 32-bit-index support if outputs later exceed current 16-bit guard.
-- **Preserve:** block serialization, physics/colliders, scripts, materials, lightmap transforms, probe/shadow state, split-screen/photo rendering, editor scenes, and vanilla path while disabled.
-
 ## Infrastructure and failure behavior
 
 - `PerformanceConfigService` uses one BepInEx `ConfigEntry<T>` store and registers those entries with `ZeepSDK.Settings.SettingsApi.ConfigureModSettingsTabs`. ZeepSDK supplies in-game UI. No secondary JSON option store or fallback exists. Metadata cache is runtime data, not settings.
 - `LogStartupSummary` only controls diagnostic summary. It is not an optimization.
 - `PatchCoordinator` resolves each target independently. Missing method or patch exception logs warning and leaves that target on vanilla path. Transpilers validate exact patterns: one v14/v15 budget comparison; two 2048 cubemap constructors and one scripted render call in `SetToSkybox`.
-- Static-mesh replacement validates `SetupGame.EndStart`, `BlockProperties.RegisterYannicBatching`, `StaticMeshCombiner.CombineBlockMeshes`, and `LODManager.SceneLODs` as one module. Native batching suppression activates only after all method patches succeed.
 - `Plugin.OnDestroy()` calls `Harmony.UnpatchSelf()` then runtime shutdown.
 - `ReflectionSuppressionApi` exposes reference-counted leases for exclusive external reflection renderers. First acquisition restores and suspends main-mod probe scheduling/proxies; final release reapplies current Performance Mod reflection options.
 - Option changes, photo-mode budget bypass, scene unload, module fault, and plugin unload restore owned state where object still exists: source materials/visibility, particle callbacks/pools, ragdoll flags, current vanilla-effective light state, original Hx camera/light state, original lamp enabled state, probe refresh/time-slicing/position, and proxy mask bit.
@@ -374,9 +358,6 @@ Capture-only layer rules:
 | `SkyboxManager` | `SetRealtimeReflectionProbePosition`, `SetToSkybox` | 21–25 |
 | `SetupCar` | `DoCarSetupSingleplayer`, `DoCarSetup` | 26 |
 | `SetupModelCar` | `DoCarSetup` | 26 |
-| `SetupGame` | `EndStart` | 27 |
-| `BlockProperties` | `RegisterYannicBatching` | 27 |
-| `StaticMeshCombiner` | `CombineBlockMeshes` | 27 |
 
 ## Native validation checklist
 
@@ -389,7 +370,6 @@ Capture-only layer rules:
 - Test day/night and custom skyboxes; verify directional sun and `LampBrightness` output.
 - Test custom-light budgets while driving, rotating cameras, split-screen, `LevelEditor2`, `WorkshopEditor`, photo-mode entry/exit, settings changes, restart, and scene unload.
 - Test realtime reflections off, vanilla `EveryFrame`, throttled, every cubemap resolution, camera-origin mode, local cosmetics rebuild, online spectator switching, podium, photo mode, and split-screen bypass.
-- Test static combining on repeated block-heavy levels, negative-world chunks, lightmapped geometry, shadow-only LODs, photo mode, split-screen, restart, setting disable during build, scene unload, and forced build failure. Compare render output, collider/logic behavior, source restoration, draw calls, overdraw, and culling.
 - Repeat scene transitions and plugin option toggles; verify all owned objects/resources return to baseline and vanilla-effective state restores.
 
 ### Profiling
