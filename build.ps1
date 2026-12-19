@@ -1,5 +1,6 @@
 param(
-    [string]$ZeepkistPath
+    [string]$ZeepkistPath,
+    [switch]$RequireGameTests
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,7 +28,20 @@ try {
     Invoke-ModDotNet $dotnet @('build', $solution, '--configuration', 'Release', $outputProperty)
     # Compatibility checks must inspect this build, never an older default DLL.
     $env:OPTIKIST_ASSEMBLY = $modAssembly
-    Invoke-ModDotNet $dotnet @('test', $solution, '--configuration', 'Release', '--no-build', '--no-restore', $outputProperty)
+    $testArguments = @('test', $solution, '--configuration', 'Release', '--no-build', '--no-restore', $outputProperty)
+    if ($RequireGameTests) {
+        $testArguments += @('--logger', 'trx;LogFileName=release.trx', '--results-directory', $buildRoot)
+    }
+    Invoke-ModDotNet $dotnet $testArguments
+    if ($RequireGameTests) {
+        [xml]$report = Get-Content -LiteralPath (Join-Path $buildRoot 'release.trx') -Raw
+        $counts = $report.TestRun.ResultSummary.Counters
+        $audits = @($report.TestRun.Results.UnitTestResult | Where-Object { $_.testName -like '*.V18AssemblyTests.*' })
+        if (!$audits.Count -or $counts.total -ne $counts.passed) {
+            throw 'Release requires all tests to pass, including game assembly audits. Check ZEEPKIST_V18_ASSEMBLIES.'
+        }
+        Write-Host "Verified $($audits.Count) game assembly audits. No skipped tests."
+    }
     & (Join-Path $root 'tests\Test-GameplayMeasurements.ps1') -CoreAssembly $coreAssembly
     & (Join-Path $root 'tests\Test-GameplayAssemblyIsolation.ps1') -CoreAssembly $coreAssembly
     New-Item -ItemType Directory -Force -Path $artifactOutput | Out-Null
