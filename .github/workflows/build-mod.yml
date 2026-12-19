@@ -1,0 +1,104 @@
+name: build-mod
+
+on:
+  workflow_call:
+    inputs:
+      stable_version:
+        description: Stable version calculated by the release workflow
+        type: string
+        default: ''
+      version:
+        description: Optional prerelease label, such as 1.0.0-beta.1
+        type: string
+        default: ''
+    outputs:
+      label:
+        value: ${{ jobs.build.outputs.label }}
+      plugin_version:
+        value: ${{ jobs.build.outputs.plugin_version }}
+      sha:
+        value: ${{ jobs.build.outputs.sha }}
+      zip:
+        value: ${{ jobs.build.outputs.zip }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      label: ${{ steps.version.outputs.label }}
+      plugin_version: ${{ steps.version.outputs.plugin_version }}
+      sha: ${{ steps.version.outputs.sha }}
+      zip: ${{ steps.version.outputs.zip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Resolve package version
+        id: version
+        shell: pwsh
+        env:
+          STABLE_VERSION: ${{ inputs.stable_version }}
+          PRERELEASE: ${{ inputs.version }}
+        run: |
+          [xml]$project = Get-Content -Raw src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj
+          $base = $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          $number = '(?:0|[1-9][0-9]*)'
+          if ($base -cnotmatch "^$number\.$number\.$number$") {
+            throw 'Project version must use major.minor.patch.'
+          }
+          $label = $base
+          $pluginVersion = $base
+          if ($env:STABLE_VERSION) {
+            if ($env:STABLE_VERSION -cnotmatch "^$number\.$number\.$number$") {
+              throw 'Stable release version must use major.minor.patch.'
+            }
+            $label = $env:STABLE_VERSION
+            $pluginVersion = $label
+          } elseif ($env:PRERELEASE) {
+            $label = $env:PRERELEASE -creplace '^v', ''
+            if ($label -cnotmatch "^($number\.$number\.$number)-(alpha|beta|rc)\.([1-9][0-9]?)$") {
+              throw 'Expected major.minor.patch-alpha.N, -beta.N, or -rc.N with N from 1 to 99.'
+            }
+            $stage = @{ alpha = 100; beta = 200; rc = 300 }
+            $revision = $stage[$Matches[2]] + [int]$Matches[3]
+            $pluginVersion = "$($Matches[1]).$revision"
+          }
+          $sha = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the built commit.' }
+          "label=$label" >> $env:GITHUB_OUTPUT
+          "plugin_version=$pluginVersion" >> $env:GITHUB_OUTPUT
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+          "zip=Optikist-$label.zip" >> $env:GITHUB_OUTPUT
+
+      - name: Run regression tests
+        run: dotnet test tests/Zeepkist.Performance.Core.Tests/Zeepkist.Performance.Core.Tests.csproj -c Release
+
+      - name: Build and package
+        shell: pwsh
+        env:
+          PLUGIN_VERSION: ${{ steps.version.outputs.plugin_version }}
+          ZIP: ${{ steps.version.outputs.zip }}
+        run: |
+          dotnet publish src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj -c Release -p:Version=$env:PLUGIN_VERSION -o artifacts/publish
+          if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
+          $dll = 'artifacts/publish/ZeepCentraal.Optikist.dll'
+          if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw 'Plugin DLL is missing.' }
+          Compress-Archive -LiteralPath $dll -DestinationPath (Join-Path artifacts $env:ZIP)
+
+      - name: Audit dependencies
+        run: dotnet list src/Zeepkist.Performance.Mod/Zeepkist.Performance.Mod.csproj package --vulnerable --include-transitive
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mod-package
+          path: artifacts/${{ steps.version.outputs.zip }}
+          if-no-files-found: error
+          retention-days: 14
