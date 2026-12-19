@@ -177,7 +177,6 @@ public sealed class V18AssemblyTests
         Assert.Equal(service.Fields.Where(field => field.FieldType.Name == "ConfigEntry`1")
             .Select(field => field.Name).OrderBy(name => name), entries.Keys.OrderBy(name => name));
         Assert.Equal("General/Game Launch", entries["_skipIntro"]);
-        Assert.Equal("Levels/Mesh Combining", entries["_threadedMeshPreparation"]);
         Assert.Equal("Online/Wheel Suspension", entries["_remoteWheelJobs"]);
         Assert.Equal("Lights/Custom Light Limits", entries["_enableLightSelectionOptimization"]);
         Assert.Equal("Reflections/Reflection Updates", entries["_enableRealtimeProbeThrottling"]);
@@ -319,20 +318,12 @@ public sealed class V18AssemblyTests
     }
 
     [V18Fact]
-    public void MeshPreparationWorkersContainNoEngineObjectAccessAndNativeCombineStaysOnMainThread()
+    public void NoMergeOptionsOrHooksRemain()
     {
-        using ModuleDefinition game = Game();
-        Assert.Equal(1, Calls(Method(game, "StaticMeshCombiner", "CombineBlockMeshes"), "UnityEngine.Mesh", "CombineMeshes"));
-        using ModuleDefinition mod = Mod();
-        TypeDefinition pure = Type(mod, "ZeepCentraal.Optikist.StaticMeshPreparation");
-        foreach (MethodDefinition method in AllTypes(new[] { pure }).SelectMany(type => type.Methods).Where(method => method.HasBody))
-            Assert.All(method.Body.Instructions.Where(instruction => instruction.Operand is MethodReference), instruction =>
-                Assert.DoesNotContain("UnityEngine", Name(((MethodReference)instruction.Operand).DeclaringType)));
-        TypeDefinition session = Type(mod, "ZeepCentraal.Optikist.StaticMeshCombineRuntime+BuildSession");
-        Assert.Equal(1, Calls(Method(mod, Name(session), "CreateOutput"), "UnityEngine.Mesh", "CombineMeshes"));
-        Assert.Equal(1, Calls(Method(mod, Name(session), "CreateOutput"), "UnityEngine.Mesh", "UploadMeshData"));
-        Assert.Equal(1, Calls(Method(mod, Name(session), "Restore"), session.FullName, "DrainPreparation"));
-        Assert.Equal(1, Calls(Method(mod, Name(session), "TryAcceptPreparation"), "ZeepCentraal.Optikist.StaticMeshCombineRuntime/SourceEntry", "MatchesCurrent"));
+        using var mod = Mod();
+        Assert.DoesNotContain(mod.Types, type => type.Name.StartsWith("StaticMesh") || type.Name == "MeshPreparationWorkers");
+        Assert.DoesNotContain(typeof(PerformanceOptions).GetFields(), field => field.Name.Contains("Mesh") && !field.Name.Contains("Lod"));
+        Assert.DoesNotContain(PatchContracts.Methods, method => method.Name is "EndStart" or "RegisterYannicBatching" or "CombineBlockMeshes");
     }
 
     [V18Fact]

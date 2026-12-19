@@ -8,7 +8,6 @@ public sealed class PerformanceSettingTitlesTests
     [Theory]
     [InlineData("General", "Parallel LOD And Lights", "General", "Parallel LOD Light And Occlusion")]
     [InlineData("Game Launch", "Skip Intro", "2. Loading", "4. Skip Intro")]
-    [InlineData("Levels", "Merge Meshes", "6. Experimental", "7.2 Static Level Mesh Combining")]
     [InlineData("Remote Player Soapboxes", "Pool Transforms", "3. Online Ghosts", "1. Interpolation Pooling")]
     [InlineData("Reflections", "Accurate Reflections", "6. Experimental", "7.1 Camera-Origin Racer Reflections")]
     public void NewEntryTitlesResolveOldSavedKeys(string section, string title, string oldSection, string oldTitle)
@@ -27,7 +26,7 @@ public sealed class PerformanceSettingTitlesTests
         var keys = PerformanceSettingTitles.ReadKeys(reader);
         Assert.Contains(PerformanceSettingTitles.Key("Game Launch", "Skip Intro"), keys);
         Assert.Contains(PerformanceSettingTitles.Key("2. Loading", "4. Skip Intro"), keys);
-        Assert.DoesNotContain(PerformanceSettingTitles.Key("Levels", "Merge Meshes"), keys);
+        Assert.DoesNotContain(PerformanceSettingTitles.Key("Levels", "Optimize Mesh LOD"), keys);
         Assert.Equal(3, keys.Count);
     }
 

@@ -115,20 +115,8 @@ internal static class PatchCoordinator
             new[] { typeof(CosmeticsV16), typeof(bool), typeof(bool), typeof(bool) },
             postfix: Method(typeof(ReflectionPatches), nameof(ReflectionPatches.ModelCarSetupPostfix)));
 
-        PatchStaticMeshCombinerModule(harmony, logger);
     }
 
-    private static void PatchStaticMeshCombinerModule(Harmony harmony, ManualLogSource logger)
-    {
-        bool installed = PatchModuleInstaller.Install(harmony, logger, "static mesh combining and worker preparation",
-            new PatchSpec(typeof(SetupGame), "EndStart", typeof(StaticMeshCombinePatches), prefix: nameof(StaticMeshCombinePatches.EndStartPrefix),
-                fieldTypes: new[] { typeof(LODManager) }, preflight: StaticMeshCombineRuntime.ValidatePreparationContracts),
-            new PatchSpec(typeof(BlockProperties), "RegisterYannicBatching", typeof(StaticMeshCombinePatches), prefix: nameof(StaticMeshCombinePatches.NativeBatchingPrefix)),
-            new PatchSpec(typeof(StaticMeshCombiner), "CombineBlockMeshes", typeof(StaticMeshCombinePatches), prefix: nameof(StaticMeshCombinePatches.NativeBatchingPrefix)),
-            new PatchSpec(typeof(SetupGame), "OnDisable", typeof(StaticMeshCombineRuntime), prefix: nameof(StaticMeshCombineRuntime.SetupStoppedPrefix)),
-            new PatchSpec(typeof(SetupGame), "OnDestroy", typeof(StaticMeshCombineRuntime), prefix: nameof(StaticMeshCombineRuntime.SetupStoppedPrefix)));
-        StaticMeshCombineRuntime.ConfigureModule(installed ? PatchContractRuntime.Method(typeof(SetupGame), "EndStart", Type.EmptyTypes) : null, installed);
-    }
 
     private static void PatchFadeModule(Harmony harmony, ManualLogSource logger)
     {

@@ -18,7 +18,7 @@ public sealed class PatchRegistrationCoverageTests
         var pattern = new Regex(begin + "\\s*(?:typeof\\((?<type>[^)]+)\\)|(?<variable>\\w+))" + method);
         var preflight = new Regex("(?:\\bPatchContractRuntime\\.Method|\\bRequire)\\s*\\(\\s*typeof\\((?<type>[^)]+)\\)" + method);
         var variables = new Regex("\\bType\\??\\s+(?<variable>\\w+)\\s*=\\s*typeof\\([^)]+\\)\\.Assembly\\.GetType\\(\\s*\"(?<type>[^\"]+)\"");
-        int checkedTargets = 0;
+        var checkedTargets = new System.Collections.Generic.HashSet<string>();
         foreach (string path in Directory.GetFiles(Path.Combine(root!.FullName, "src", "Zeepkist.Performance.Mod"), "*.cs"))
         {
             string source = File.ReadAllText(path);
@@ -31,9 +31,10 @@ public sealed class PatchRegistrationCoverageTests
                 string targetMethod = target.Groups["method"].Success ? target.Groups["method"].Value : target.Groups["named"].Value;
                 Assert.Contains(PatchContracts.Methods, contract => contract.Name == targetMethod &&
                     (contract.TypeName == type || contract.TypeName.EndsWith("." + type, System.StringComparison.Ordinal)));
-                checkedTargets++;
+                checkedTargets.Add(type + "." + targetMethod);
             }
         }
-        Assert.True(checkedTargets >= 60, "Registration coverage did not inspect expected targets.");
+        Assert.Equal(PatchContracts.Methods.Select(c => c.TypeName + "." + c.Name).OrderBy(name => name),
+            checkedTargets.OrderBy(name => name));
     }
 }

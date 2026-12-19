@@ -14,7 +14,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
-    private readonly ConfigEntry<bool> _threadedMeshPreparation;
     private readonly ConfigEntry<bool> _numericalJobs;
     private readonly ConfigEntry<bool> _remoteWheelJobs;
     private readonly ConfigEntry<bool> _enableThumbnailOptimization;
@@ -53,9 +52,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<bool> _enableCameraOriginRacerReflections;
     private readonly ConfigEntry<bool> _enableLowLatencyReflections;
     private readonly ConfigEntry<float> _reflectionGpuFrameBudgetMs;
-    private readonly ConfigEntry<bool> _enableStaticLevelMeshCombining;
-    private readonly ConfigEntry<int> _staticMeshCombineChunkSize;
-    private readonly ConfigEntry<int> _staticMeshCombineMinRenderers;
     private readonly ConfigEntry<bool> _enableLightLodScheduler;
     private readonly ConfigEntry<int> _lightLodIntervalFrames;
 
@@ -134,14 +130,6 @@ internal sealed class PerformanceConfigService : IDisposable
                 "Finish captures in one frame when measured GPU frame time stays below your budget. Falls back to spread updates without valid GPU timing.");
             _reflectionGpuFrameBudgetMs = Bind(config, "Reflection Updates", "GPU Frame Budget", 8f,
                 Range("Maximum measured GPU frame time in milliseconds for Low Latency. Lower values leave more GPU headroom.", 1f, 33.3f));
-            _enableStaticLevelMeshCombining = Bind(config, "Levels", "Merge Meshes", false,
-                "[EXPERIMENTAL - May cause game crashes]\n\nGroup level blocks that do not move to improve performance. Takes effect next level.");
-            _staticMeshCombineChunkSize = Bind(config, "Levels", "Chunk Size", 64,
-                new ConfigDescription(
-                    "Maximum width of grouped blocks in metres.",
-                    new AcceptableValueList<int>(32, 64, 128, 256)));
-            _staticMeshCombineMinRenderers = Bind(config, "Levels", "Min Blocks", 4,
-                Range("Minimum number of matching blocks to group.", 2, 64));
             _enableLightLodScheduler = Bind(config, "Distant Light Updates", "Deterministic Lights", true,
                 "Spread distant light checks evenly across frames.");
             _lightLodIntervalFrames = Bind(config, "Distant Light Updates", "Update Frequency", 4,
@@ -188,9 +176,6 @@ internal sealed class PerformanceConfigService : IDisposable
             _numericalJobs = Bind(config, "General", "Parallel LOD And Lights", true,
                 "Use extra CPU cores for block detail and lighting.");
 
-            _threadedMeshPreparation = Bind(config, "Mesh Combining", "Prepare Mesh Combines On Workers", true,
-                "Prepare block groups in the background. Requires Merge Meshes.");
-
             RefreshOptions();
         }
         finally
@@ -233,12 +218,7 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Drawer(new ZeepSettingsHeaderDrawer("Browsing"))
                 .Entry(_enableThumbnailOptimization, "Async Thumbnails")
                 .Drawer(new ZeepSettingsHeaderDrawer("Mesh LOD"))
-                .Entry(_enableMeshLodOptimization, "Optimize Mesh LOD")
-                .Drawer(new ZeepSettingsHeaderDrawer("Mesh Combining"))
-                .Entry(_enableStaticLevelMeshCombining, "Merge Meshes")
-                .Entry(_threadedMeshPreparation, "Worker Mesh Combining")
-                .Entry(_staticMeshCombineChunkSize, "Chunk Size")
-                .Entry(_staticMeshCombineMinRenderers, "Min Blocks");
+                .Entry(_enableMeshLodOptimization, "Optimize Mesh LOD");
 
             builder.Tab("Online")
                 .Drawer(new ZeepSettingsHeaderDrawer("Remote Soapboxes"))
@@ -347,7 +327,6 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
-        Options.EnableThreadedMeshPreparation = _threadedMeshPreparation.Value;
         Options.EnableNumericalJobs = _numericalJobs.Value;
         Options.EnableRemoteWheelJobs = _remoteWheelJobs.Value;
         Options.EnableThumbnailOptimization = _enableThumbnailOptimization.Value;
@@ -386,10 +365,6 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.EnableCameraOriginRacerReflections = _enableCameraOriginRacerReflections.Value;
         Options.EnableLowLatencyReflections = _enableLowLatencyReflections.Value;
         Options.ReflectionGpuFrameBudgetMs = _reflectionGpuFrameBudgetMs.Value;
-        Options.EnableStaticLevelMeshCombining = _enableStaticLevelMeshCombining.Value;
-        Options.StaticMeshCombineChunkSize = _staticMeshCombineChunkSize.Value;
-        Options.StaticMeshCombineBuildBudgetMs = PerformanceOptions.InternalMeshBuildBudgetMs;
-        Options.StaticMeshCombineMinRenderers = _staticMeshCombineMinRenderers.Value;
         Options.EnableLightLodScheduler = _enableLightLodScheduler.Value;
         Options.LightLodIntervalFrames = _lightLodIntervalFrames.Value;
 

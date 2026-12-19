@@ -27,9 +27,9 @@ public sealed class PerformanceSettingsTextTests
     [Fact]
     public void LongTooltipsPreserveEveryWordAndWarning()
     {
-        const string text = "[EXPERIMENTAL - May cause game crashes]\n\nGroup level blocks that do not move to improve performance. Takes effect next level.";
+        const string text = "[Restart required]\n\nRestart the game before recording a comparison with the normal game settings.";
         string wrapped = PerformanceSettingsText.WrapTooltip(text);
-        Assert.StartsWith("[EXPERIMENTAL - May cause game crashes]\n\n", wrapped);
+        Assert.StartsWith("[Restart required]\n\n", wrapped);
         Assert.All(wrapped.Split('\n'), line => Assert.InRange(line.Length, 0, 40));
         Assert.Equal(text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries),
             wrapped.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

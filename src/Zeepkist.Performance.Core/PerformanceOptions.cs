@@ -5,9 +5,7 @@ namespace ZeepCentraal.Optikist;
 [Serializable]
 public sealed class PerformanceOptions
 {
-    public const int InternalMeshBuildBudgetMs = 50;
     public bool Enabled = true;
-    public bool EnableThreadedMeshPreparation = true;
     public bool EnableNumericalJobs = true;
     public bool EnableRemoteWheelJobs = true;
     public bool EnableThumbnailOptimization = true;
@@ -48,10 +46,6 @@ public sealed class PerformanceOptions
     public bool EnableCameraOriginRacerReflections = true;
     public bool EnableLowLatencyReflections;
     public float ReflectionGpuFrameBudgetMs = 8f;
-    public bool EnableStaticLevelMeshCombining;
-    public int StaticMeshCombineChunkSize = 64;
-    public int StaticMeshCombineBuildBudgetMs = InternalMeshBuildBudgetMs;
-    public int StaticMeshCombineMinRenderers = 4;
     public bool EnableLightLodScheduler = true;
     public int LightLodIntervalFrames = 4;
 
@@ -70,9 +64,6 @@ public sealed class PerformanceOptions
         RealtimeProbeUpdatesPerSecond = Clamp(RealtimeProbeUpdatesPerSecond, 1, 60);
         RealtimeProbeMovementThreshold = Clamp(RealtimeProbeMovementThreshold, 0.05f, 100f);
         ReflectionGpuFrameBudgetMs = Clamp(ReflectionGpuFrameBudgetMs, 1f, 33.3f);
-        StaticMeshCombineChunkSize = StaticMeshChunkPolicy.NormalizeChunkSize(StaticMeshCombineChunkSize);
-        StaticMeshCombineBuildBudgetMs = Clamp(StaticMeshCombineBuildBudgetMs, 1, 50);
-        StaticMeshCombineMinRenderers = Clamp(StaticMeshCombineMinRenderers, 2, 64);
         LightLodIntervalFrames = Clamp(LightLodIntervalFrames, 2, 16);
         MaxCustomDirectLights = Clamp(MaxCustomDirectLights, 0, 256);
         MaxCustomVolumetricLights = Clamp(MaxCustomVolumetricLights, 0, 128);

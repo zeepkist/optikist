@@ -163,7 +163,6 @@ internal static class PerformanceRuntime
         ParticlePoolRuntime.OnOptionsChanged();
         MeshLodPatches.Invalidate();
         MaterialLifetimePatches.OnOptionsChanged();
-        StaticMeshCombineRuntime.OnOptionsChanged();
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.OnOptionsChanged();
         GhostRuntime.OnOptionsChanged();
@@ -178,7 +177,6 @@ internal static class PerformanceRuntime
         RemoteWheelJobs.Release();
         MeshLodPatches.Invalidate();
         ThumbnailRuntime.SceneUnloaded(scene);
-        StaticMeshCombineRuntime.SceneUnloaded(scene);
         ReflectionRuntime.SceneUnloaded();
         ReflectionVolumeApi.Clear();
         CustomLightBudgetRuntime.SceneUnloaded();
@@ -193,7 +191,6 @@ internal static class PerformanceRuntime
         ThumbnailRuntime.Shutdown();
         ParticlePoolRuntime.Shutdown();
         MaterialLifetimePatches.OnOptionsChanged();
-        StaticMeshCombineRuntime.Shutdown();
         CustomLightBudgetRuntime.Shutdown();
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.Shutdown();
@@ -216,10 +213,7 @@ internal static class PerformanceRuntime
            $"custom lights={OnOff(Options.EnableCustomLightBudget)} " +
            $"({Options.MaxCustomDirectLights}/{Options.MaxCustomVolumetricLights}/{Options.CustomLightShadowFaceBudget}); " +
            $"realtime probe throttle={OnOff(Options.EnableRealtimeProbeThrottling)}; " +
-           $"camera-following racer reflections={OnOff(Options.EnableCameraOriginRacerReflections)}; " +
-           $"static mesh combining={OnOff(Options.EnableStaticLevelMeshCombining)} " +
-           $"({Options.StaticMeshCombineChunkSize} m/{Options.StaticMeshCombineBuildBudgetMs} ms/" +
-           $"min {Options.StaticMeshCombineMinRenderers}) (experimental).";
+           $"camera-following racer reflections={OnOff(Options.EnableCameraOriginRacerReflections)}.";
 
     private static string OnOff(bool value) => value ? "on" : "off";
 }

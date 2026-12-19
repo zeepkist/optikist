@@ -58,18 +58,3 @@ var viewers = new[] {new NumericViewer {Position=new NumericVector(0,0,0)},new N
 var distances=new NumericResult[numeric.Length];
 Measure("Numerical kernel / serial",1000,()=> { for(int i=0;i<numeric.Length;i++) distances[i]=NumericalPolicy.Evaluate(numeric[i],viewers); });
 Measure("Numerical kernel / managed Parallel.For",1000,()=>Parallel.For(0,numeric.Length,i=>distances[i]=NumericalPolicy.Evaluate(numeric[i],viewers)));
-var sources = Enumerable.Range(0,10000).Select(i => new StaticMeshSourceSnapshot {
-    SourceIndex=i, RendererId=10000-i, VertexCount=1000, Key=new StaticMeshGroupKey(i%11, i%7, 1,0,0,"Untagged",default),
-    Transform=new NumericMatrix {M00=1,M11=1,M22=1,M33=1,M03=i} }).ToArray();
-Measure("Mesh preparation / synchronous", 30, () => GC.KeepAlive(StaticMeshPreparation.Prepare(sources,4,64,default)));
-var workers = new MeshPreparationWorkers(Environment.ProcessorCount);
-for(int i=0;i<10;i++) workers.RunAsync(()=>StaticMeshPreparation.Prepare(sources,4,64,default),default).GetAwaiter().GetResult();
-double dispatch=0, total=0;
-for(int i=0;i<30;i++) {
-    var watch=Stopwatch.StartNew();
-    var task=workers.RunAsync(()=>StaticMeshPreparation.Prepare(sources,4,64,default),default);
-    dispatch+=watch.Elapsed.TotalMilliseconds;
-    GC.KeepAlive(task.GetAwaiter().GetResult());
-    total+=watch.Elapsed.TotalMilliseconds;
-}
-Console.WriteLine($"Mesh preparation / worker: {dispatch/30:F4} ms main-thread dispatch, {total/30:F4} ms total completion (30 iterations; snapshot acquisition/native mesh creation excluded)");
