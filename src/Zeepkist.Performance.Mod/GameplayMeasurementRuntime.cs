@@ -92,7 +92,7 @@ internal static class GameplayMeasurementRuntime
             }
         }
         if (_session == null) return;
-        FrameTimingManager.CaptureFrameTimings();
+        AdaptiveRuntime.CaptureTimings();
         if (Time.realtimeSinceStartup < _startsAt)
         { _lastCompletedCaptures = ReflectionRuntime.CompletedCaptures; return; }
         if (!Application.isFocused) { Stop("focus lost"); return; }

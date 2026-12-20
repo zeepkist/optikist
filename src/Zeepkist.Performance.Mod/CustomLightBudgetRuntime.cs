@@ -147,6 +147,8 @@ internal static class CustomLightBudgetRuntime
         }
     }
 
+    internal static void InvalidateSelection() => _dirty = true;
+
     public static void OnOptionsChanged()
     {
         _dirty = true;
@@ -355,6 +357,15 @@ internal static class CustomLightBudgetRuntime
         {
             if (!LightsById.TryGetValue(id, out var state) || !Alive(state)) continue;
             bool direct = DirectSelection.Contains(id), volume = VolumetricSelection.Contains(id), shadow = ShadowSelection.Contains(id);
+            // Filter after selection so adaptive changes cannot promote different direct lights.
+            if (AdaptiveRuntime.Quality.Level >= 2 && (shadow || volume))
+            {
+                float distance = DistanceToNearestViewer(state.Light);
+                shadow &= AdaptiveRuntime.Quality.KeepShadow(distance, state.ShadowSelected);
+                volume &= AdaptiveRuntime.Quality.KeepVolume(distance, state.VolumetricSelected);
+                if (!shadow) ShadowSelection.Remove(id);
+                if (!volume) VolumetricSelection.Remove(id);
+            }
             if (state.DirectSelected != direct || state.VolumetricSelected != volume || state.ShadowSelected != shadow) EnforceIds.Add(id);
             state.DirectSelected = direct; state.VolumetricSelected = volume; state.ShadowSelected = shadow;
             LightingRuntime.SetCustomBudgetState(
@@ -366,6 +377,15 @@ internal static class CustomLightBudgetRuntime
         }
 
         _lastEvaluationFrame = Time.frameCount;
+    }
+
+    private static float DistanceToNearestViewer(Light light)
+    {
+        if (!TryCalculateInfluence(light, out var center, out float radius)) return 0;
+        float nearest = float.PositiveInfinity;
+        for (int i = 0; i < _cameraCount; i++)
+            nearest = Mathf.Min(nearest, (Cameras[i]!.transform.position - center).sqrMagnitude);
+        return Mathf.Sqrt(nearest) - radius;
     }
 
     private static bool CalculateInfluence(Light light, Vector3 center, float radius, out float score)

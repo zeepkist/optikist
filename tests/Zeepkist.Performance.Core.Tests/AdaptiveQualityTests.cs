@@ -62,6 +62,22 @@ public sealed class AdaptiveQualityTests
     }
 
     [Fact]
+    public void ResetAndPresetChangesRestoreLimitsWithoutRaisingManualRates()
+    {
+        Feed(QualityPreset.Aggressive, 200, 20);
+        Assert.Equal(3, _quality.Level);
+        Feed(QualityPreset.Conservative, 1, 20);
+        Assert.Equal(1, _quality.Level);
+        Assert.InRange(_quality.ProbeRate(7), 1, 7);
+        _quality.Reset();
+        Assert.Equal(0, _quality.Level);
+        var options = new PerformanceOptions { AdaptivePreset = (QualityPreset)44, AdaptiveTargetFps = -10 };
+        options.Normalize();
+        Assert.Equal(QualityPreset.Manual, options.AdaptivePreset);
+        Assert.Equal(30, options.AdaptiveTargetFps);
+    }
+
+    [Fact]
     public void AdaptiveMovementCannotBypassBudgetOrOverlapForcedCaptures()
     {
         var scheduler = new ReflectionUpdateScheduler();

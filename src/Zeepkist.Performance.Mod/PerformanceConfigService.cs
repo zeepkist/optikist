@@ -14,6 +14,8 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<QualityPreset> _adaptivePreset;
+    private readonly ConfigEntry<int> _adaptiveTargetFps;
     private readonly ConfigEntry<bool> _cachePlayerHints;
     private readonly ConfigEntry<bool> _reuseSliderCorners;
     private readonly ConfigEntry<bool> _numericalJobs;
@@ -77,6 +79,10 @@ internal sealed class PerformanceConfigService : IDisposable
             _enabled = Bind(config, "General", "Enable Mod", true,
                 "Turn on Optikist. Turn off to disable all features, including Skip Intro and recording.");
 
+            _adaptivePreset = Bind(config, "Adaptive Quality", "Quality Preset", QualityPreset.Manual,
+                "Manual keeps your settings. Conservative slows reflections under GPU load. Balanced also reduces distant shadows. Aggressive also reduces distant fog lighting.");
+            _adaptiveTargetFps = Bind(config, "Adaptive Quality", "Target FPS", 60,
+                Range("Frame rate to aim for in adaptive modes. This does not cap FPS.", 30, 360));
             _cachePlayerHints = Bind(config, "Interface", "Cache Player Hints", true,
                 "Update online visibility hints only when they change.");
             _reuseSliderCorners = Bind(config, "Interface", "Reuse Slider Corners", true,
@@ -199,6 +205,7 @@ internal sealed class PerformanceConfigService : IDisposable
         if (_settingsUiRegistered)
             return;
 
+        Watch(Feature.Adaptive, _adaptivePreset, _adaptiveTargetFps);
         Watch(Feature.PlayerHints, _cachePlayerHints);
         Watch(Feature.SliderCorners, _reuseSliderCorners);
         Watch(Feature.Intro, _skipIntro);
@@ -229,6 +236,9 @@ internal sealed class PerformanceConfigService : IDisposable
             builder.Tab("General")
                 .Drawer(new ZeepSettingsHeaderDrawer("Mod"))
                 .Entry(_enabled, "Enable Mod")
+                .Drawer(new ZeepSettingsHeaderDrawer("Adaptive Quality"))
+                .Entry(_adaptivePreset, "Quality Preset")
+                .Entry(_adaptiveTargetFps, "Target FPS")
                 .Drawer(new ZeepSettingsHeaderDrawer("Game Launch"))
                 .Entry(_skipIntro, "Skip Intro")
                 .Drawer(new ZeepSettingsHeaderDrawer("Interface"))
@@ -383,6 +393,8 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.AdaptivePreset = _adaptivePreset.Value;
+        Options.AdaptiveTargetFps = _adaptiveTargetFps.Value;
         Options.CachePlayerHints = _cachePlayerHints.Value;
         Options.ReuseSliderCorners = _reuseSliderCorners.Value;
         Options.EnableNumericalJobs = _numericalJobs.Value;

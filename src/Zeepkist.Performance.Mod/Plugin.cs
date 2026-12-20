@@ -134,6 +134,7 @@ internal static class PerformanceRuntime
         _logger = logger;
         Options = options;
         Options.Normalize();
+        AdaptiveRuntime.Quality.Reset();
         VanillaBenchmarkMode = options.Enabled && options.VanillaBenchmarkMode;
         if (VanillaBenchmarkMode) CheckRecording();
     }
@@ -151,6 +152,7 @@ internal static class PerformanceRuntime
 
     public static void Tick()
     {
+        AdaptiveRuntime.Tick();
         if (FeatureAvailability.Available(Feature.Thumbnails)) ThumbnailRuntime.Tick();
         if (FeatureAvailability.Available(Feature.ParticlePool)) ParticlePoolRuntime.Tick();
         LightingRuntime.Tick();
@@ -166,6 +168,7 @@ internal static class PerformanceRuntime
     public static void OnOptionsChanged()
     {
         Options.Normalize();
+        AdaptiveRuntime.Quality.Reset();
         if (FeatureAvailability.Available(Feature.Thumbnails)) ThumbnailRuntime.OnOptionsChanged();
         if (FeatureAvailability.Available(Feature.ParticlePool)) ParticlePoolRuntime.OnOptionsChanged();
         if (FeatureAvailability.Available(Feature.MeshLod)) MeshLodPatches.Invalidate();
@@ -180,6 +183,7 @@ internal static class PerformanceRuntime
 
     public static void SceneUnloaded(Scene scene)
     {
+        AdaptiveRuntime.Quality.Reset();
         NumericalJobs.ReleaseAll();
         RemoteWheelJobs.Release();
         if (FeatureAvailability.Available(Feature.MeshLod)) MeshLodPatches.Invalidate();
@@ -193,6 +197,7 @@ internal static class PerformanceRuntime
 
     public static void StopOptimizations()
     {
+        AdaptiveRuntime.Quality.Reset();
         if (FeatureAvailability.Available(Feature.MeshLod)) MeshLodPatches.Invalidate();
         if (FeatureAvailability.Available(Feature.Thumbnails)) ThumbnailRuntime.Shutdown();
         if (FeatureAvailability.Available(Feature.ParticlePool)) ParticlePoolRuntime.Shutdown();
