@@ -18,7 +18,8 @@ public sealed class ReflectionUpdateScheduler
         int updatesPerSecond,
         float movementThreshold,
         bool force,
-        bool previousRenderFinished)
+        bool previousRenderFinished,
+        bool limitMovement = false)
     {
         if (!previousRenderFinished)
             return false;
@@ -30,7 +31,7 @@ public sealed class ReflectionUpdateScheduler
         float dy = y - _lastY;
         float dz = z - _lastZ;
         float thresholdSquared = movementThreshold * movementThreshold;
-        if (dx * dx + dy * dy + dz * dz >= thresholdSquared)
+        if (!limitMovement && dx * dx + dy * dy + dz * dz >= thresholdSquared)
             return true;
 
         double interval = 1.0 / Math.Max(1, updatesPerSecond);
