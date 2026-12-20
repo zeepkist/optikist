@@ -9,3 +9,6 @@ TestResults/
 level-metadata-cache.json
 artifacts/
 source_code_yannic
+
+/summary-main.md
+/DEVELOPMENT.md

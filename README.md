@@ -42,4 +42,4 @@ Mention whether the issue also happens with **Enable Mod** off. Check with only 
 Remove personal details before sharing logs. Benchmark JSON can contain local replay paths, settings and installed mods.
 Share only the parts needed to explain the problem.
 
-See the [developer guide](DEVELOPMENT.md) for build instructions, testing and benchmarks.
+To build and test on Windows, install the .NET 8 SDK and run `./build.ps1` from the repository root.
