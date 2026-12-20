@@ -27,6 +27,12 @@ are absent from built plugin. Cubemap capture pipeline, room registration, and c
 notification contract remain present. CLR Harmony checks verify typed field accessors, feature
 preflights and custom-light injection signatures. These checks never launch or install Zeepkist.
 
+In an online lobby, check **Show other play reflections** with both values while driving and
+spectating in Photo Mode. Check a new arrival and a model change. Names must remain visible in
+the normal view when enabled in Zeepkist and absent from both real-time probe modes.
+Check that toggling the option leaves the local racer unchanged. Disable Optikist and check
+that original layers return.
+
 Remaining acceptance requires manual Zeepkist runs with fixed scene/replay/camera/settings. Compare
 at least three vanilla/Optikist pairs. Verify racer visibility, camera movement, HDR, lighting,
 scene transitions, suppression, disable/unload restoration and companion interactions. Collect

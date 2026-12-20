@@ -16,6 +16,7 @@ Performance depends on your PC and the level.
 - **Enable Mod** controls every feature. Turn it off to restore normal game behavior. Your choices stay saved.
 - **Skip Intro** skips the logo and video when loading finishes. Friend invitations still take you to the lobby.
 - **Limit Lights** allows up to 48 direct lights, 12 volumetric lights and 12 shadow faces by default. Turn it off if a track looks too dark. Photo Mode ignores these limits.
+- **Show other play reflections** shows other players’ soapboxes in real-time reflections, including Photo Mode. It starts off. Floating names stay out of reflections either way.
 - **Accurate Reflections** shows your racer in reflections outside split-screen. The config calls this **True Reflections**. Turn it off if reflections slow down the game.
 - **Record Gameplay** is off by default. Leave **Vanilla Benchmark** off for normal play.
 

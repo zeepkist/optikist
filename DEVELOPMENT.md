@@ -98,10 +98,12 @@ scheduling default on. Distant-wheel LOD defaults off.
 - Camera-origin racer reflections move a separate capture worker to the active player camera.
   Completed cubemap and capture origin publish together on the game's display probe.
   Capture uses `AllFacesAtOnce` by default so every cubemap face shares one origin.
-  Renderer-only proxies inject the local racer while driving or in offline photo mode, and the
-  currently spectated built-in racer in online photo mode. A capture-only layer keeps proxies hidden
-  from player/photo cameras. Proxies sample existing lighting while the capture worker contributes
-  no reflection volume; captured reflections never read their own unfinished target.
+  Renderer-only proxies inject the local racer on a capture-only layer hidden from player cameras.
+  Remote racers use their own meshes, including the spectated racer in Photo Mode.
+  Both V18 real-time masks include Default and exclude Soapbox. Optikist moves remote visual meshes
+  between these layers on setup and setting changes. It keeps name labels on Soapbox and skips
+  objects with colliders. Disable or suppression restores layers that Optikist still controls.
+  The capture worker contributes no reflection volume. Captures never read their own unfinished target.
 - Far-light distance checks can use deterministic phases instead of random polling.
 
 Completed particle pools leave the warmup queue. Racer reflection proxies synchronize only when a
