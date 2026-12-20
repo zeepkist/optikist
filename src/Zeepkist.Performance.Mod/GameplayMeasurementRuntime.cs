@@ -27,13 +27,13 @@ internal static class GameplayMeasurementRuntime
 {
     private sealed class Session
     {
-        public int SchemaVersion = 3;
+        public int SchemaVersion = 4;
         public string Mode = "", Scenario = "", RunLabel = "", Scene = "", LevelSha256 = "", ReplaySha256 = "";
         public string GameSettingsSha256 = "", UnityVersion = "", GameVersion = "", PluginVersion = "";
         public string GraphicsApi = "", Gpu = "", Cpu = "", OtherMods = "", OptionsJson = "", SettingsJson = "";
         public string RenderingPath = "";
         public string StartedUtc = "", EndReason = "", Output = "";
-        public string MetricNotes = "Blank means unavailable. FrameTimingManager samples can lag CPU counters. Replay hash verifies supplied file, not playback. Vanilla automatic probes expose no capture request ID; their completion latency is unavailable.";
+        public string MetricNotes = "Blank means unavailable. Working set sampled once per second. Gfx Used Memory is Unity graphics memory, not dedicated VRAM. Probe counts cover Optikist realtime requests and pending active captures only. FrameTimingManager samples can lag CPU counters. Replay hash verifies supplied file, not playback. Vanilla automatic probes expose no capture request ID; their completion latency is unavailable.";
         public bool Completed, StableConditions, PhotoMode;
         public int Width, Height, RenderWidth, RenderHeight, QualityLevel, VSync, TargetFps, GhostCount, Frames;
         public float FixedDeltaTime, CameraFov;
@@ -45,7 +45,26 @@ internal static class GameplayMeasurementRuntime
         => _level = AccessTools.FieldRefAccess<GameMaster, LevelScriptableObject>("GlobalLevel");
 
     private static readonly FrameTiming[] Timings = new FrameTiming[1];
-    private static ProfilerRecorder _mainThread, _allocations, _drawCalls;
+    private static ProfilerRecorder _mainThread, _allocations, _drawCalls, _graphics;
+    private static double _nextMemorySample;
+    private static int _lastRequests;
+
+    private static long? SampleMemory()
+    {
+        if (_elapsed < _nextMemorySample) return null;
+        _nextMemorySample = _elapsed + 1;
+        try
+        {
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            long bytes = process.WorkingSet64;
+            return bytes > 0 ? bytes : (long?)null;
+        }
+        catch (Exception)
+        {
+            _nextMemorySample = double.PositiveInfinity;
+            return null;
+        }
+    }
     private static GameplayFrameSample[]? _samples;
     private static Session? _session;
     private static Task<string>? _export;
@@ -106,7 +125,9 @@ internal static class GameplayMeasurementRuntime
         double frameMs = Time.unscaledDeltaTime * 1000.0;
         if (frameMs <= 0) return;
         _elapsed += Time.unscaledDeltaTime;
-        _samples[_count++] = new GameplayFrameSample
+        bool probes = PerformanceRuntime.Active && FeatureAvailability.Available(Feature.Reflections);
+        int requests = ReflectionRuntime.ProbeRequests;
+        _samples[_count] = new GameplayFrameSample
         {
             Frame = Time.frameCount - 1, Elapsed = _elapsed, FrameMs = frameMs,
             GameplayTime = master == null ? double.NaN : master.currentLevelPhysicsTime,
@@ -114,12 +135,18 @@ internal static class GameplayMeasurementRuntime
             MainThreadMs = _mainThread.Valid && _mainThread.Count > 0 && _mainThread.LastValue > 0 ? _mainThread.LastValue / 1000000.0 : double.NaN,
             GcBytes = _allocations.Valid && _allocations.Count > 0 ? _allocations.LastValue : double.NaN,
             DrawCalls = _drawCalls.Valid && _drawCalls.Count > 0 ? _drawCalls.LastValue : double.NaN,
+            WorkingSetBytes = SampleMemory(),
+            GraphicsBytes = _graphics.Valid && _graphics.Count > 0 && _graphics.LastValue > 0 ? _graphics.LastValue : (long?)null,
+            ProbeRequests = probes && _count > 0 ? unchecked(requests - _lastRequests) : (int?)null,
+            ProbePending = probes ? ReflectionRuntime.PendingCaptures() : (int?)null,
             ReflectionLatencyMs = latency,
             JobPreparationMs = NumericalJobs.LastTimingFrame == Time.frameCount - 1 ? NumericalJobs.LastPreparationMs : double.NaN,
             JobWaitMs = NumericalJobs.LastTimingFrame == Time.frameCount - 1 ? NumericalJobs.LastWaitMs : double.NaN,
             CameraX = position.x, CameraY = position.y, CameraZ = position.z,
             RotationX = rotation.x, RotationY = rotation.y, RotationZ = rotation.z, RotationW = rotation.w,
         };
+        _count++;
+        _lastRequests = requests;
     }
 
     public static void Start(GameplayMeasurementScenario scenario, string replayPath, string runLabel)
@@ -166,6 +193,9 @@ internal static class GameplayMeasurementRuntime
         {
             // Allocate before warmup. No formatting, disk writes or buffer growth during capture.
             _samples = new GameplayFrameSample[60000];
+            _nextMemorySample = 0;
+            try { _graphics = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Gfx Used Memory", 1); }
+            catch (Exception) { _graphics = default; }
             _mainThread = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread", 1);
             _allocations = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame", 1);
             _drawCalls = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count", 1);
@@ -215,7 +245,7 @@ internal static class GameplayMeasurementRuntime
     { using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "").ToLowerInvariant(); }
     private static string HashFile(string path)
     { using (var file = File.OpenRead(path)) using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "").ToLowerInvariant(); }
-    private static void DisposeRecorders() { _mainThread.Dispose(); _allocations.Dispose(); _drawCalls.Dispose(); }
+    private static void DisposeRecorders() { _mainThread.Dispose(); _allocations.Dispose(); _drawCalls.Dispose(); _graphics.Dispose(); }
     public static void Shutdown()
     {
         Stop("plugin shutdown");

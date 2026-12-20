@@ -4,13 +4,14 @@ param(
     [double]$PositionToleranceMetres = 1,
     [double]$AngleToleranceDegrees = 2,
     [string]$CoreAssembly = (Join-Path $PSScriptRoot '..\src\Zeepkist.Performance.Core\bin\Release\netstandard2.0\Zeepkist.Performance.Core.dll'),
+    [ValidateSet('vanilla','optikist')][string]$BaselineMode = 'vanilla',
     [switch]$IsolatedWorker
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedWorker) {
     . (Join-Path $PSScriptRoot '..\build-common.ps1')
     Invoke-ModPowerShellWorker $PSCommandPath @{
-        Baseline = $Baseline; Optikist = $Optikist; CoreAssembly = $CoreAssembly;
+        BaselineMode = $BaselineMode; Baseline = $Baseline; Optikist = $Optikist; CoreAssembly = $CoreAssembly;
         PositionToleranceMetres = $PositionToleranceMetres; AngleToleranceDegrees = $AngleToleranceDegrees;
         IsolatedWorker = $true
     }
@@ -22,14 +23,15 @@ if ($PositionToleranceMetres -lt 0 -or $AngleToleranceDegrees -lt 0 -or
 [void][Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $CoreAssembly))
 $baselineMetadata = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($Baseline, '.json')) -Raw | ConvertFrom-Json
 $optikistMetadata = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($Optikist, '.json')) -Raw | ConvertFrom-Json
-if ($baselineMetadata.Mode -ne 'vanilla' -or $optikistMetadata.Mode -ne 'optikist') { throw 'Expected clean vanilla baseline and active Optikist capture.' }
+if ($baselineMetadata.Mode -ne $BaselineMode -or $optikistMetadata.Mode -ne 'optikist') { throw "Expected $BaselineMode baseline and active Optikist capture." }
 foreach ($session in @($baselineMetadata, $optikistMetadata)) {
-    if ($session.SchemaVersion -notin @(1, 2, 3) -or !$session.Completed -or !$session.StableConditions) { throw 'Session incomplete, unstable, or unsupported schema.' }
+    if ($session.SchemaVersion -notin @(1, 2, 3, 4) -or !$session.Completed -or !$session.StableConditions) { throw 'Session incomplete, unstable, or unsupported schema.' }
     if ($session.ReplaySha256.Length -ne 64 -or $session.LevelSha256.Length -ne 64) { throw 'Replay and level content fingerprints required.' }
 }
 foreach ($field in @('Scenario','Scene','LevelSha256','ReplaySha256','GameSettingsSha256','UnityVersion','GameVersion',
     'PluginVersion','GraphicsApi','Gpu','Cpu','OtherMods','Width','Height','RenderWidth','RenderHeight','RenderingPath','PhotoMode',
     'QualityLevel','VSync','TargetFps','GhostCount','FixedDeltaTime','CameraFov','WarmupSeconds','DurationSeconds')) {
+    if ($field -eq 'PluginVersion' -and $BaselineMode -eq 'optikist') { continue }
     if ($baselineMetadata.$field -cne $optikistMetadata.$field) { throw "Session mismatch: $field" }
 }
 $baselineRows = @(Import-Csv -LiteralPath $Baseline)
@@ -107,18 +109,33 @@ $optikistFrame = [ZeepCentraal.Optikist.GameplayStatistics]::Analyze((Values $op
 if ($baselineFrame.Samples -ne $baselineRows.Count -or $optikistFrame.Samples -ne $optikistRows.Count) { throw 'Frame times must be finite and positive.' }
 $baselineGc = Values $baselineRows 'gc_bytes'; $optikistGc = Values $optikistRows 'gc_bytes'
 $baselineDraw = Values $baselineRows 'draw_calls'; $optikistDraw = Values $optikistRows 'draw_calls'
+function ResourcesForRun($rows) {
+    $ram = Values $rows 'working_set_bytes'
+    $gfx = Values $rows 'gfx_used_bytes'
+    $captures = Values $rows 'probe_requests'
+    $pending = Values $rows 'probe_pending'
+    return @{
+        SampledPeakWorkingSetBytes = ($ram | Measure-Object -Maximum).Maximum
+        PeakUnityGraphicsBytes = ($gfx | Measure-Object -Maximum).Maximum
+        ProbeRequests = if ($captures.Count) { ($captures | Measure-Object -Sum).Sum } else { $null }
+        PeakPending = ($pending | Measure-Object -Maximum).Maximum
+    }
+}
+$baselineLabel = if ($BaselineMode -eq 'optikist') { 'Baseline' } else { 'Vanilla' }
 $options = $optikistMetadata.OptionsJson | ConvertFrom-Json
 [pscustomobject]@{
+    BaselineMode = $BaselineMode
     Scenario = $baselineMetadata.Scenario
-    MeanFps = @{ Vanilla = $baselineFrame.MeanFps; Optikist = $optikistFrame.MeanFps; GainPercent = 100 * ($optikistFrame.MeanFps / $baselineFrame.MeanFps - 1) }
-    OnePercentLowFps = @{ Vanilla = $baselineFrame.OnePercentLowFps; Optikist = $optikistFrame.OnePercentLowFps }
-    FrameMs = @{ Vanilla = (Statistics $baselineRows 'frame_ms'); Optikist = (Statistics $optikistRows 'frame_ms') }
-    CpuMs = @{ Vanilla = (Statistics $baselineRows 'cpu_ms'); Optikist = (Statistics $optikistRows 'cpu_ms') }
-    GpuMs = @{ Vanilla = (Statistics $baselineRows 'gpu_ms'); Optikist = (Statistics $optikistRows 'gpu_ms') }
-    MainThreadMs = @{ Vanilla = (Statistics $baselineRows 'main_thread_ms'); Optikist = (Statistics $optikistRows 'main_thread_ms') }
-    MeanGcBytesPerFrame = @{ Vanilla = if ($baselineGc.Count) { ($baselineGc | Measure-Object -Average).Average } else { $null }; Optikist = if ($optikistGc.Count) { ($optikistGc | Measure-Object -Average).Average } else { $null } }
-    MeanDrawCalls = @{ Vanilla = if ($baselineDraw.Count) { ($baselineDraw | Measure-Object -Average).Average } else { $null }; Optikist = if ($optikistDraw.Count) { ($optikistDraw | Measure-Object -Average).Average } else { $null } }
-    ReflectionLatencyMs = @{ Vanilla = (Statistics $baselineRows 'reflection_latency_ms'); Optikist = (Statistics $optikistRows 'reflection_latency_ms') }
+    Resources = @{ $baselineLabel = ResourcesForRun $baselineRows; Optikist = ResourcesForRun $optikistRows }
+    MeanFps = @{ $baselineLabel = $baselineFrame.MeanFps; Optikist = $optikistFrame.MeanFps; GainPercent = 100 * ($optikistFrame.MeanFps / $baselineFrame.MeanFps - 1) }
+    OnePercentLowFps = @{ $baselineLabel = $baselineFrame.OnePercentLowFps; Optikist = $optikistFrame.OnePercentLowFps }
+    FrameMs = @{ $baselineLabel = (Statistics $baselineRows 'frame_ms'); Optikist = (Statistics $optikistRows 'frame_ms') }
+    CpuMs = @{ $baselineLabel = (Statistics $baselineRows 'cpu_ms'); Optikist = (Statistics $optikistRows 'cpu_ms') }
+    GpuMs = @{ $baselineLabel = (Statistics $baselineRows 'gpu_ms'); Optikist = (Statistics $optikistRows 'gpu_ms') }
+    MainThreadMs = @{ $baselineLabel = (Statistics $baselineRows 'main_thread_ms'); Optikist = (Statistics $optikistRows 'main_thread_ms') }
+    MeanGcBytesPerFrame = @{ $baselineLabel = if ($baselineGc.Count) { ($baselineGc | Measure-Object -Average).Average } else { $null }; Optikist = if ($optikistGc.Count) { ($optikistGc | Measure-Object -Average).Average } else { $null } }
+    MeanDrawCalls = @{ $baselineLabel = if ($baselineDraw.Count) { ($baselineDraw | Measure-Object -Average).Average } else { $null }; Optikist = if ($optikistDraw.Count) { ($optikistDraw | Measure-Object -Average).Average } else { $null } }
+    ReflectionLatencyMs = @{ $baselineLabel = (Statistics $baselineRows 'reflection_latency_ms'); Optikist = (Statistics $optikistRows 'reflection_latency_ms') }
     LastJobBatchPreparationMs = (Statistics $optikistRows 'job_prepare_ms' $true)
     LastJobBatchWaitMs = (Statistics $optikistRows 'job_wait_ms' $true)
     CameraMaximumDifferenceMetres = $maxPosition; CameraMaximumDifferenceDegrees = $maxAngle

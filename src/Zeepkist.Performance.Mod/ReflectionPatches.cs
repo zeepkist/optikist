@@ -61,6 +61,20 @@ internal static class ReflectionRuntime
     private static readonly FrameTiming[] GpuTimings = new FrameTiming[1];
     private static ReflectionLatencyBudget _latencyBudget = new ReflectionLatencyBudget();
     internal static double LastCaptureLatencyMs { get; private set; }
+    internal static int ProbeRequests { get; private set; }
+    internal static int PendingCaptures()
+    {
+        int count = 0;
+        foreach (var manager in Managers)
+        {
+            if (manager == null || !ManagerStates.TryGetValue(manager, out var state)) continue;
+            if (state.Pipeline?.Pending == true) count++;
+            else if (state.RenderId >= 0 && GetRealtimeProbe(manager) is ReflectionProbe probe &&
+                probe != null && !probe.IsFinishedRendering(state.RenderId)) count++;
+        }
+        return count;
+    }
+
     internal static int CompletedCaptures { get; private set; }
 
     public static void Initialize()
@@ -462,6 +476,7 @@ internal static class ReflectionRuntime
         if (!due) return;
 
         state.RenderId = probe.RenderProbe();
+        if (state.RenderId >= 0) ProbeRequests++;
         state.Scheduler.MarkRendered(now, position.x, position.y, position.z);
         state.Force = false;
     }
@@ -499,6 +514,7 @@ internal static class ReflectionRuntime
         var slicing = PerformanceRuntime.Options.EnableLowLatencyReflections && _latencyBudget.AllowsImmediateCapture(now)
             ? ReflectionProbeTimeSlicingMode.NoTimeSlicing : ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
         state.Pipeline.Begin(origin, slicing, now);
+        ProbeRequests++;
         state.CaptureStartedFrame = Time.frameCount;
         state.Scheduler.MarkRendered(now, origin.x, origin.y, origin.z);
         state.Force = false;

@@ -24,12 +24,12 @@ public sealed class GameplayMeasurementTests
     public void CsvUsesInvariantNumbersAndBlankForUnavailableCounters()
     {
         var sample = new GameplayFrameSample { Frame = 2, FrameMs = 16.5, CpuMs = double.NaN, GpuMs = double.NaN, MainThreadMs = double.NaN, GcBytes = 0, RotationW = 1,
-            ReflectionLatencyMs = 12.5 };
+            WorkingSetBytes = 4000000000, ProbeRequests = 0, ProbePending = 1, ReflectionLatencyMs = 12.5 };
         using var writer = new StringWriter(CultureInfo.GetCultureInfo("fr-FR")); sample.WriteCsv(writer);
         var values = writer.ToString().TrimEnd().Split(',');
         Assert.Equal(GameplayFrameSample.CsvHeader.Split(',').Length, values.Length);
         Assert.Equal("16.5", values[3]); Assert.Equal("", values[4]); Assert.Equal("", values[5]);
         Assert.Equal("", values[6]); Assert.Equal("0", values[8]);
-        Assert.Equal(20, values.Length); Assert.Equal("12.5", values[10]);
+        Assert.Equal(new[] { "4000000000", "", "0", "1" }, values.Skip(20)); Assert.Equal("12.5", values[10]);
     }
 }

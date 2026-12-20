@@ -26,10 +26,12 @@ function WriteCapture([string]$mode, [double]$frameMs, [double]$cameraOffset = 0
             $sample.CpuMs = [double]::NaN; $sample.GpuMs = [double]::NaN
             $sample.MainThreadMs = [double]::NaN; $sample.GcBytes = [double]::NaN; $sample.DrawCalls = [double]::NaN
             $sample.ReflectionLatencyMs = [double]::NaN; $sample.JobPreparationMs = [double]::NaN; $sample.JobWaitMs = [double]::NaN
+            if ($index -eq 1) { $sample.WorkingSetBytes = 12345678 }
+            if ($mode -eq 'optikist') { $sample.ProbeRequests = 1 }
             $sample.WriteCsv($writer)
         }
     } finally { $writer.Dispose() }
-    $metadata = @{ SchemaVersion = 3; Mode = $mode; Completed = $true; StableConditions = $true; Frames = $count;
+    $metadata = @{ SchemaVersion = 4; Mode = $mode; Completed = $true; StableConditions = $true; Frames = $count;
         Scenario = 'LargeTrack'; Scene = 'GameScene'; LevelSha256 = 'a' * 64; ReplaySha256 = 'b' * 64;
         GameSettingsSha256 = 'c' * 64; UnityVersion = 'test'; GameVersion = 'test'; PluginVersion = 'test';
         GraphicsApi = 'test'; Gpu = 'test'; Cpu = 'test'; OtherMods = ''; Width = 1920; Height = 1080;
@@ -51,15 +53,21 @@ try {
     if ([Math]::Abs($result.MeanFps.GainPercent - 100) -gt 0.00001 -or $null -ne $result.GpuMs.Vanilla -or $null -ne $result.GpuMs.Optikist) {
         throw 'Known FPS ratio or unavailable GPU metric validation failed.'
     }
+    if ($result.Resources.Optikist.SampledPeakWorkingSetBytes -ne 12345678 -or
+        $result.Resources.Optikist.ProbeRequests -ne 1000 -or $null -ne $result.Resources.Vanilla.ProbeRequests) {
+        throw 'Unexpected resource metrics.'
+    }
+    $paired = & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -BaselineMode optikist -Baseline $optikist -Optikist $optikist -CoreAssembly $core | ConvertFrom-Json
+    if ($paired.MeanFps.Baseline -ne 100 -or $paired.MeanFps.GainPercent -ne 0) { throw 'Optikist baseline comparison failed.' }
     $metadataPath = [IO.Path]::ChangeExtension($optikist, '.json')
     $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
-    foreach ($schemaVersion in @(1, 2)) {
+    foreach ($schemaVersion in @(1, 2, 3)) {
         $metadata.SchemaVersion = $schemaVersion
         $metadata | ConvertTo-Json | Set-Content -LiteralPath $metadataPath -Encoding UTF8
         $legacy = & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist -CoreAssembly $core | ConvertFrom-Json
         if ([Math]::Abs($legacy.MeanFps.GainPercent - 100) -gt 0.00001) { throw 'Legacy capture schema compatibility failed.' }
     }
-    $metadata.SchemaVersion = 3
+    $metadata.SchemaVersion = 4
     $metadata.ReplaySha256 = 'd' * 64
     $metadata | ConvertTo-Json | Set-Content -LiteralPath $metadataPath -Encoding UTF8
     ExpectFailure 'Session mismatch: ReplaySha256' { & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist -CoreAssembly $core }
@@ -68,7 +76,7 @@ try {
     $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json; $metadata.Completed = $false
     $metadata | ConvertTo-Json | Set-Content -LiteralPath $metadataPath -Encoding UTF8
     ExpectFailure 'Session incomplete*' { & (Join-Path $PSScriptRoot 'Compare-GameplayMeasurements.ps1') -Baseline $baseline -Optikist $optikist -CoreAssembly $core }
-    Write-Host 'Gameplay comparison checks passed: FPS ratio, schemas 1/2/3, missing GPU timing, replay mismatch, camera mismatch, incomplete session.'
+    Write-Host 'Gameplay comparison checks passed: FPS ratio, schemas 1/2/3/4, missing GPU timing, replay mismatch, camera mismatch, incomplete session.'
 } finally {
     $resolved = [IO.Path]::GetFullPath($testRoot)
     $expectedRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Zeepkist.Performance.Core.Tests\obj')) + [IO.Path]::DirectorySeparatorChar
