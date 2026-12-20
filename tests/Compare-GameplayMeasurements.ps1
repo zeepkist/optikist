@@ -114,7 +114,10 @@ function ResourcesForRun($rows) {
     $gfx = Values $rows 'gfx_used_bytes'
     $captures = Values $rows 'probe_requests'
     $pending = Values $rows 'probe_pending'
+    $levels = Values $rows 'adaptive_level'
     return @{
+        LastSampledWorkingSetBytes = if ($ram.Count) { $ram[-1] } else { $null }
+        MaximumAdaptiveLevel = ($levels | Measure-Object -Maximum).Maximum
         SampledPeakWorkingSetBytes = ($ram | Measure-Object -Maximum).Maximum
         PeakUnityGraphicsBytes = ($gfx | Measure-Object -Maximum).Maximum
         ProbeRequests = if ($captures.Count) { ($captures | Measure-Object -Sum).Sum } else { $null }

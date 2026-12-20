@@ -9,13 +9,13 @@ public enum GameplayMeasurementScenario { LargeTrack, DenseLights, Multiplayer, 
 
 public struct GameplayFrameSample
 {
-    public const string CsvHeader = "frame,elapsed_s,gameplay_s,frame_ms,cpu_ms,gpu_ms,gpu_timestamp,main_thread_ms,gc_bytes,draw_calls,reflection_latency_ms,job_prepare_ms,job_wait_ms,camera_x,camera_y,camera_z,camera_rotation_x,camera_rotation_y,camera_rotation_z,camera_rotation_w,working_set_bytes,gfx_used_bytes,probe_requests,probe_pending";
+    public const string CsvHeader = "frame,elapsed_s,gameplay_s,frame_ms,cpu_ms,gpu_ms,gpu_timestamp,main_thread_ms,gc_bytes,draw_calls,reflection_latency_ms,job_prepare_ms,job_wait_ms,camera_x,camera_y,camera_z,camera_rotation_x,camera_rotation_y,camera_rotation_z,camera_rotation_w,working_set_bytes,gfx_used_bytes,probe_requests,probe_pending,adaptive_level";
     public int Frame;
     public ulong GpuTimestamp;
     public double Elapsed, GameplayTime, FrameMs, CpuMs, GpuMs, MainThreadMs, GcBytes, DrawCalls;
     public double ReflectionLatencyMs, JobPreparationMs, JobWaitMs;
     public long? WorkingSetBytes, GraphicsBytes;
-    public int? ProbeRequests, ProbePending;
+    public int? ProbeRequests, ProbePending, AdaptiveLevel;
     public float CameraX, CameraY, CameraZ, RotationX, RotationY, RotationZ, RotationW;
     public void WriteCsv(TextWriter writer)
     {
@@ -30,6 +30,7 @@ public struct GameplayFrameSample
         Write(writer, (double?)GraphicsBytes ?? double.NaN);
         Write(writer, (double?)ProbeRequests ?? double.NaN);
         Write(writer, (double?)ProbePending ?? double.NaN);
+        Write(writer, (double?)AdaptiveLevel ?? double.NaN);
         writer.WriteLine();
     }
     private static void Write(TextWriter writer, double value)
