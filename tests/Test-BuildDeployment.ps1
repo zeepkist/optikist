@@ -23,7 +23,9 @@ $bundle = Join-Path $source 'test.bundle'
 Install-ModArtifacts $trial @($dll, $bundle)
 if ([IO.File]::ReadAllText((Join-Path $plugins 'test.dll')) -ne 'new-dll') { throw 'DLL install failed.' }
 if ([IO.File]::ReadAllText((Join-Path $plugins 'test.bundle')) -ne 'new-bundle') { throw 'Bundle install failed.' }
-$backup = Get-ChildItem (Join-Path $trial 'BepInEx\backups') -Directory | Select-Object -First 1
+$backup = Get-ChildItem (Join-Path $trial 'BepInEx\backups') -Directory |
+    Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'test.dll') -PathType Leaf }
+if (@($backup).Count -ne 1) { throw 'Expected exactly one backup of test.dll.' }
 if ([IO.File]::ReadAllText((Join-Path $backup.FullName 'test.dll')) -ne 'old-dll') { throw 'DLL backup failed.' }
 if ([IO.File]::ReadAllText((Join-Path $backup.FullName 'test.bundle')) -ne 'old-bundle') { throw 'Bundle backup failed.' }
 $blocked = $false
