@@ -275,17 +275,20 @@ internal static class CustomLightBudgetRuntime
             CustomLightState state = SelectionLights[index];
             if (!Alive(state)) continue;
             BaseState baseState = EvaluateBudgetBaseState(state, settings, true, true, true);
-            if (!state.Light.gameObject.activeInHierarchy ||
-                !baseState.Effective.UnityEnabled || state.Light.intensity <= 0f ||
-                !TryCalculateInfluence(state.Light, out Vector3 center, out float radius))
+            var light = state.Light;
+            if (!light.gameObject.activeInHierarchy || !baseState.Effective.UnityEnabled) continue;
+            float intensity = light.intensity;
+            if (intensity <= 0 || !TryCalculateInfluence(light, out Vector3 center, out float radius))
                 continue;
 
             if (prepareJobs)
             {
+                var bounds = NumericalJobs.Bounds(new Bounds(center, Vector3.one * (radius * 2f)));
+                if (state.IndexedStatic) UpdateBounds(state, bounds);
                 InfluenceWork.Add(new LightWork(state, baseState, center, radius));
                 InfluenceJobs.Inputs.Add(new NumericCandidate { Id = state.Id, Work = NumericWork.Light,
-                    Bounds = NumericalJobs.Bounds(new Bounds(center, Vector3.one * (radius * 2f))),
-                    Radius = radius, Intensity = state.Light.intensity, Mask = state.Light.cullingMask });
+                    Bounds = bounds,
+                    Radius = radius, Intensity = intensity, Mask = light.cullingMask });
                 continue;
             }
             if (!CalculateInfluence(state.Light, center, radius, out float score)) continue;
@@ -313,9 +316,15 @@ internal static class CustomLightBudgetRuntime
                 LightWork item = InfluenceWork[index];
                 CustomLightState state = item.State;
                 if (state.Light == null) continue;
+                // Static bounds were sampled before scheduling. AuditLights refreshes changed
+                // index entries on this same thread. Recheck moving lights after the job.
                 bool valid = ready && InfluenceJobs.IsCurrent && InfluenceJobs.Results[index].Id == state.Id &&
-                    !InfluenceJobs.Results[index].Uncertain && TryCalculateInfluence(state.Light, out Vector3 center, out float radius) &&
-                    center == item.Center && radius == item.Radius && state.Light.intensity == InfluenceJobs.Inputs[index].Intensity &&
+                    !InfluenceJobs.Results[index].Uncertain &&
+                    (state.IndexedStatic
+                        ? state.CachedBounds.Matches(InfluenceJobs.Inputs[index].Bounds)
+                        : TryCalculateInfluence(state.Light, out Vector3 center, out float radius) &&
+                          center == item.Center && radius == item.Radius) &&
+                    state.Light.intensity == InfluenceJobs.Inputs[index].Intensity &&
                     state.Light.cullingMask == InfluenceJobs.Inputs[index].Mask;
                 float score;
                 if (valid) { if (InfluenceJobs.Results[index].Relevant == 0) continue; score = InfluenceJobs.Results[index].Score; }
@@ -603,7 +612,10 @@ internal static class CustomLightBudgetRuntime
     }
     private static void RefreshBounds(CustomLightState state)
     {
-        var bounds = BoundsOf(state);
+        UpdateBounds(state, BoundsOf(state));
+    }
+    private static void UpdateBounds(CustomLightState state, NumericBounds bounds)
+    {
         if (state.CachedBounds.Matches(bounds)) return;
         state.CachedBounds = bounds; SpatialIndex.Update(state.Id, bounds); _dirty = true;
     }
