@@ -209,7 +209,7 @@ internal static class ReflectionRuntime
         ReflectionCapturePipeline.PollRetired();
         if (PerformanceRuntime.Active && PerformanceRuntime.Options.EnableLowLatencyReflections)
         {
-            AdaptiveRuntime.CaptureTimings();
+            FrameTimingManager.CaptureFrameTimings();
             if (FrameTimingManager.GetLatestTimings(1, GpuTimings) > 0)
                 _latencyBudget.Observe(GpuTimings[0].cpuTimePresentCalled, GpuTimings[0].gpuFrameTime,
                     PerformanceRuntime.Options.ReflectionGpuFrameBudgetMs, Time.realtimeSinceStartup);
@@ -449,10 +449,10 @@ internal static class ReflectionRuntime
                 position.x,
                 position.y,
                 position.z,
-                AdaptiveRuntime.Quality.ProbeRate(PerformanceRuntime.Options.RealtimeProbeUpdatesPerSecond),
+                PerformanceRuntime.Options.RealtimeProbeUpdatesPerSecond,
                 PerformanceRuntime.Options.RealtimeProbeMovementThreshold,
                 state.Force,
-                finished, AdaptiveRuntime.Quality.Level > 0);
+                finished);
         if (camera != null && ReflectionCapturePolicy.ShouldSynchronizeProxies(state.Throttling, due, !finished))
         {
             try
@@ -503,10 +503,9 @@ internal static class ReflectionRuntime
         }
         Vector3 origin = camera.transform.position;
         bool due = state.Scheduler.ShouldRender(now, origin.x, origin.y, origin.z,
-            AdaptiveRuntime.Quality.ProbeRate(PerformanceRuntime.Options.RealtimeProbeUpdatesPerSecond),
+            PerformanceRuntime.Options.RealtimeProbeUpdatesPerSecond,
             PerformanceRuntime.Options.RealtimeProbeMovementThreshold,
-            state.Force || !PerformanceRuntime.Options.EnableRealtimeProbeThrottling, true,
-            AdaptiveRuntime.Quality.Level > 0);
+            state.Force || !PerformanceRuntime.Options.EnableRealtimeProbeThrottling, true);
         if (!due) return;
         SynchronizeReflectionSubject(manager, probe, camera);
         if (state.Pipeline == null) state.Pipeline = new ReflectionCapturePipeline(probe);

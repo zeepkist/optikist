@@ -92,7 +92,7 @@ internal static class GameplayMeasurementRuntime
             }
         }
         if (_session == null) return;
-        AdaptiveRuntime.CaptureTimings();
+        FrameTimingManager.CaptureFrameTimings();
         if (Time.realtimeSinceStartup < _startsAt)
         { _lastCompletedCaptures = ReflectionRuntime.CompletedCaptures; return; }
         if (!Application.isFocused) { Stop("focus lost"); return; }
@@ -139,7 +139,6 @@ internal static class GameplayMeasurementRuntime
             GraphicsBytes = _graphics.Valid && _graphics.Count > 0 && _graphics.LastValue > 0 ? _graphics.LastValue : (long?)null,
             ProbeRequests = probes && _count > 0 ? unchecked(requests - _lastRequests) : (int?)null,
             ProbePending = probes ? ReflectionRuntime.PendingCaptures() : (int?)null,
-            AdaptiveLevel = PerformanceRuntime.Active ? AdaptiveRuntime.Quality.Level : (int?)null,
             ReflectionLatencyMs = latency,
             JobPreparationMs = NumericalJobs.LastTimingFrame == Time.frameCount - 1 ? NumericalJobs.LastPreparationMs : double.NaN,
             JobWaitMs = NumericalJobs.LastTimingFrame == Time.frameCount - 1 ? NumericalJobs.LastWaitMs : double.NaN,

@@ -56,8 +56,5 @@ regressions over 5%. Confirm the recorder itself does not cause spikes.
   dedicated VRAM. Use a GPU trace to confirm actual VRAM residency. Blank values mean unavailable.
 - Compare probe requests, peak pending captures and latency in parked and moving views. Change
   settings during an active capture and check that no stale image appears.
-- Start with Manual. Under sustained GPU load, verify Conservative only changes reflection cadence.
-  Balanced can also reduce distant shadows. Aggressive can also reduce distant volumetric lights.
-  The recorded adaptive level runs from 0 (manual quality) to 3 (maximum reduction).
-- Check recovery, lost timings, pauses, Photo Mode and master disable. Verify saved settings,
-  nearby lights, direct lights and render resolution remain unchanged.
+- Check manual reflection and light settings under sustained GPU load, in Photo Mode and after
+  disabling Optikist. Verify that saved settings and render resolution remain unchanged.

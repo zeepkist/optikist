@@ -21,25 +21,6 @@ public sealed class V18FactAttribute : FactAttribute
 public sealed class V18AssemblyTests
 {
     [V18Fact]
-    public void AdaptiveSettingsUseBothSchedulersAndKeepSavedQualityIndependent()
-    {
-        using var mod = Mod();
-        const string ns = "ZeepCentraal.Optikist.";
-        foreach (string name in new[] { "TickManager", "TickCameraCapture" })
-        {
-            var tick = Method(mod, ns + "ReflectionRuntime", name);
-            Assert.Equal(1, Calls(tick, ns + "AdaptiveQuality", "ProbeRate"));
-            Assert.Equal(1, Calls(tick, ns + "ReflectionUpdateScheduler", "ShouldRender"));
-        }
-        var selection = Method(mod, ns + "CustomLightBudgetRuntime", "RebuildSelection");
-        Assert.Equal(1, Calls(selection, ns + "AdaptiveQuality", "KeepShadow"));
-        Assert.Equal(1, Calls(selection, ns + "AdaptiveQuality", "KeepVolume"));
-        foreach (var method in Type(mod, ns + "AdaptiveRuntime").Methods.Where(m => m.HasBody))
-            Assert.DoesNotContain(method.Body.Instructions, i => i.OpCode.Code == Code.Stfld &&
-                i.Operand is FieldReference field && field.DeclaringType.Name == "PerformanceOptions");
-    }
-
-    [V18Fact]
     public void NumericalSchedulingDoesNotCompleteNewHandleUntilConsumerRequestsResults()
     {
         using var mod = Mod();
@@ -199,8 +180,6 @@ public sealed class V18AssemblyTests
         Assert.Equal(service.Fields.Where(field => field.FieldType.Name == "ConfigEntry`1")
             .Select(field => field.Name).OrderBy(name => name), entries.Keys.OrderBy(name => name));
         Assert.Equal("General/Game Launch", entries["_skipIntro"]);
-        Assert.Equal("General/Adaptive Quality", entries["_adaptivePreset"]);
-        Assert.Equal("General/Adaptive Quality", entries["_adaptiveTargetFps"]);
         Assert.Equal("Online/Wheel Suspension", entries["_remoteWheelJobs"]);
         Assert.Equal("Lights/Custom Light Limits", entries["_enableLightSelectionOptimization"]);
         Assert.Equal("Reflections/Sky Reflections", entries["_showOtherPlayerReflections"]);

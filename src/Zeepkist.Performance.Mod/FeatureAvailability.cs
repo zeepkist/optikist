@@ -7,7 +7,7 @@ internal enum Feature
 {
     Fan, Materials, MeshLod, NumericalJobs, ParticlePool, Thumbnails, Boot, Intro,
     ParticleUpdate, Particles, Ragdolls, LightUpdates, LightLimits, Lamps, LogicLights, Reflections,
-    Fades, Wheels, WheelJobs, Recording, Hierarchy, PlayerHints, SliderCorners, Adaptive
+    Fades, Wheels, WheelJobs, Recording, Hierarchy, PlayerHints, SliderCorners
 }
 
 // Compatibility is specific to this installation attempt. Never overwrite player preferences.
@@ -33,14 +33,9 @@ internal static class FeatureAvailability
         try { prepare(); return true; }
         catch (Exception error)
         {
-            Disable(feature, error, warn);
+            if (Failed.Add(feature))
+                warn($"Optikist disabled {feature}. Using game behavior. {error.Message}");
             return false;
         }
-    }
-
-    public static void Disable(Feature feature, Exception error, Action<string> warn)
-    {
-        if (Failed.Add(feature))
-            warn($"Optikist disabled {feature}. Using game behavior. {error.Message}");
     }
 }

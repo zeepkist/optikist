@@ -27,7 +27,7 @@ function WriteCapture([string]$mode, [double]$frameMs, [double]$cameraOffset = 0
             $sample.MainThreadMs = [double]::NaN; $sample.GcBytes = [double]::NaN; $sample.DrawCalls = [double]::NaN
             $sample.ReflectionLatencyMs = [double]::NaN; $sample.JobPreparationMs = [double]::NaN; $sample.JobWaitMs = [double]::NaN
             if ($index -eq 1) { $sample.WorkingSetBytes = 12345678 }
-            if ($mode -eq 'optikist') { $sample.ProbeRequests = 1; $sample.AdaptiveLevel = 2 }
+            if ($mode -eq 'optikist') { $sample.ProbeRequests = 1 }
             $sample.WriteCsv($writer)
         }
     } finally { $writer.Dispose() }
@@ -53,7 +53,7 @@ try {
     if ([Math]::Abs($result.MeanFps.GainPercent - 100) -gt 0.00001 -or $null -ne $result.GpuMs.Vanilla -or $null -ne $result.GpuMs.Optikist) {
         throw 'Known FPS ratio or unavailable GPU metric validation failed.'
     }
-    if ($result.Resources.Optikist.MaximumAdaptiveLevel -ne 2 -or $result.Resources.Optikist.LastSampledWorkingSetBytes -ne 12345678 -or
+    if ($result.Resources.Optikist.LastSampledWorkingSetBytes -ne 12345678 -or
         $result.Resources.Optikist.SampledPeakWorkingSetBytes -ne 12345678 -or
         $result.Resources.Optikist.ProbeRequests -ne 1000 -or $null -ne $result.Resources.Vanilla.ProbeRequests) {
         throw 'Unexpected resource metrics.'

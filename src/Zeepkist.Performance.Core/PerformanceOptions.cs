@@ -6,8 +6,6 @@ namespace ZeepCentraal.Optikist;
 public sealed class PerformanceOptions
 {
     public bool Enabled = true;
-    public QualityPreset AdaptivePreset = QualityPreset.Manual;
-    public int AdaptiveTargetFps = 60;
     public bool EnableNumericalJobs = true;
     public bool EnableRemoteWheelJobs = true;
     public bool EnableThumbnailOptimization = true;
@@ -64,9 +62,6 @@ public sealed class PerformanceOptions
 
     public void Normalize()
     {
-        AdaptiveTargetFps = Clamp(AdaptiveTargetFps, 30, 360);
-        if (AdaptivePreset < QualityPreset.Manual || AdaptivePreset > QualityPreset.Aggressive)
-            AdaptivePreset = QualityPreset.Manual;
         WheelPhysicsLodStartDistance = Clamp(WheelPhysicsLodStartDistance, 5f, 500f);
         DistantWheelRaycastInterval = Clamp(DistantWheelRaycastInterval, 2, 30);
         RealtimeProbeUpdatesPerSecond = Clamp(RealtimeProbeUpdatesPerSecond, 1, 60);
