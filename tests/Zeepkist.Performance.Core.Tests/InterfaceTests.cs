@@ -53,6 +53,23 @@ namespace ZeepCentraal.Optikist.Tests
         }
 
         [Fact]
+        public void WarmSliderUpdatesAllocateNoManagedArrays()
+        {
+            var slider = new LEV_SliderHandleSize();
+            var knob = new RectTransform { Height = 5 };
+            for (int i = 0; i < 100; i++) InterfacePatches.SliderPrefix(slider, knob);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++)
+            {
+                knob.Height = i + 1;
+                InterfacePatches.SliderPrefix(slider, knob);
+            }
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.Equal(0L, bytes);
+            Assert.Equal(1000, knob.sizeDelta.x);
+        }
+
+        [Fact]
         public void SliderReusesOnlyItsOwnBufferAndRespondsToResizing()
         {
             var slider = new LEV_SliderHandleSize();

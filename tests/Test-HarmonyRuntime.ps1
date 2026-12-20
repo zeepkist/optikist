@@ -58,6 +58,20 @@ try {
     $validate = $mod.GetType('ZeepCentraal.Optikist.PatchContractRuntime').GetMethod('ValidateInjection')
     $patches = [Reflection.MethodInfo[]]@($lighting.GetMethod('CustomLightChangedPostfix'))
     [void]$validate.Invoke($null, @($method, $patches))
-    Write-Host 'Harmony checks passed: feature preflights; custom-light contract/injection validated. No Unity methods executed.'
+    $interface = $mod.GetType('ZeepCentraal.Optikist.InterfacePatches', $true)
+    $hierarchy = $mod.GetType('ZeepCentraal.Optikist.HierarchyPatches', $true)
+    $fields = $mod.GetType('ZeepCentraal.Optikist.PatchContractRuntime').GetMethod('ValidateFields')
+    foreach ($check in @(
+        @{ Type = 'DrawPlayersIndicator'; Name = 'Update'; Hooks = @($interface.GetMethod('IndicatorPrefix'), $interface.GetMethod('IndicatorPostfix')) },
+        @{ Type = 'LEV_SliderHandleSize'; Name = 'Update'; Hooks = @($interface.GetMethod('SliderPrefix')) },
+        @{ Type = 'CustomLOD'; Name = 'GetKidsRecursive'; Hooks = @($hierarchy.GetMethod('Prefix')) }
+    )) {
+        $owner = $game.GetType($check.Type, $true)
+        $target = $contracts.Invoke($null, @($owner, $check.Name, $null))
+        if (!$target -or !$fields.Invoke($null, (,[Type[]]@($owner)))) { throw "Missing runtime contract for $($check.Type)" }
+        if ($null -in $check.Hooks) { throw "Missing hook for $($check.Type)" }
+        [void]$validate.Invoke($null, @($target, [Reflection.MethodInfo[]]$check.Hooks))
+    }
+    Write-Host 'Harmony checks passed for feature preflights, lights, interface and mesh traversal. No Unity methods executed.'
 }
 finally { [AppDomain]::CurrentDomain.remove_AssemblyResolve($resolver) }
