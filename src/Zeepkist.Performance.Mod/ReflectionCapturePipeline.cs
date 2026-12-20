@@ -20,7 +20,10 @@ internal sealed class ReflectionCapturePipeline
     private readonly RenderTexture[] _textures = new RenderTexture[2];
     private readonly ReflectionPublication _publication = new ReflectionPublication();
     private int _renderId = -1;
-    private bool _retired;
+    private bool _retired, _discardPending;
+
+    // Keep the current front and let Unity finish the old back before reusing it.
+    public void Invalidate() => _discardPending = Pending;
     public bool Pending => _publication.Pending;
     public double LastLatencyMs => _publication.LatencyMs;
     public bool Aborted { get; private set; }
@@ -54,7 +57,7 @@ internal sealed class ReflectionCapturePipeline
         catch { Destroy(); throw; }
     }
 
-    public bool Matches(ReflectionProbe display) => _textures[0].width == display.resolution &&
+    public bool Matches(ReflectionProbe display) => ReferenceEquals(display, _display) && _textures[0].width == display.resolution &&
         _textures[0].format == (display.hdr ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32);
 
     // V18 SetToSkybox changes influence size. Restore that latest vanilla value, not old room bounds.
@@ -68,7 +71,14 @@ internal sealed class ReflectionCapturePipeline
             _publication.Cancel(); Aborted = true;
             Retire(); return false;
         }
-        if (!_publication.Complete(_capture.IsFinishedRendering(_renderId), now)) return false;
+        if (!_capture.IsFinishedRendering(_renderId)) return false;
+        if (_discardPending)
+        {
+            _discardPending = false;
+            _publication.Cancel();
+            return false;
+        }
+        if (!_publication.Complete(true, now)) return false;
         if (!_retired && _display != null)
         {
             _display.customBakedTexture = _textures[_publication.Front];

@@ -42,6 +42,37 @@ public sealed class ReflectionCapturePipelineTests
         Assert.Same(original, display.customBakedTexture);
     }
 
+    [Fact]
+    public void InvalidationDrainsTheOldBackWithoutSwappingOrReallocating()
+    {
+        var display = new ReflectionProbe();
+        var pipeline = new ReflectionCapturePipeline(display);
+        var worker = Worker(pipeline);
+        Assert.True(pipeline.Matches(display));
+        Assert.False(pipeline.Matches(new ReflectionProbe()));
+        pipeline.Begin(default, ReflectionProbeTimeSlicingMode.AllFacesAtOnce, 0);
+        worker.Finished = true;
+        Assert.True(pipeline.Poll(1));
+        var front = display.customBakedTexture;
+        worker.Finished = false;
+        pipeline.Begin(new Vector3(1, 0, 0), ReflectionProbeTimeSlicingMode.AllFacesAtOnce, 2);
+        var back = worker.Target;
+        pipeline.Invalidate();
+        Assert.False(pipeline.Poll(3));
+        Assert.True(pipeline.Pending);
+        worker.Finished = true;
+        Assert.False(pipeline.Poll(4));
+        Assert.False(pipeline.Pending);
+        Assert.Same(front, display.customBakedTexture);
+        pipeline.Begin(new Vector3(2, 0, 0), ReflectionProbeTimeSlicingMode.AllFacesAtOnce, 5);
+        Assert.Same(back, worker.Target);
+        Assert.True(pipeline.Poll(6));
+        Assert.Equal(2, display.transform.position.x);
+        display.resolution *= 2;
+        Assert.False(pipeline.Matches(display));
+        pipeline.Retire();
+    }
+
     private static ReflectionProbe Worker(ReflectionCapturePipeline pipeline) =>
         (ReflectionProbe)typeof(ReflectionCapturePipeline).GetField("_capture", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pipeline)!;
     [Fact]

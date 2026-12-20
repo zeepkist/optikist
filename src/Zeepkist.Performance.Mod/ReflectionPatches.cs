@@ -189,7 +189,7 @@ internal static class ReflectionRuntime
             state.OriginalTimeSlicing = probe.timeSlicingMode;
         }
         state.Pipeline?.ObserveVanillaSize(probe.size);
-        RetirePipeline(state);
+        RefreshPipeline(probe, state);
 
         bool cameraFollowing = TryGetCameraFollowState(manager, probe, out _);
         if (cameraFollowing)
@@ -263,9 +263,7 @@ internal static class ReflectionRuntime
                 continue;
 
             ManagerState state = ManagerStates.GetOrCreateValue(manager);
-            RetirePipeline(state);
-            state.Force = true;
-            state.RenderId = -1;
+            RefreshPipeline(probe, state);
             state.Scheduler.Reset();
             bool cameraFollowing = TryGetCameraFollowState(manager, probe, out _);
             anyCameraFollowing |= cameraFollowing;
@@ -484,6 +482,7 @@ internal static class ReflectionRuntime
     private static void TickCameraCapture(SkyboxManager manager, ReflectionProbe probe, ManagerState state, Camera camera)
     {
         double now = Time.realtimeSinceStartup;
+        if (state.Pipeline != null && !state.Pipeline.Matches(probe)) RefreshPipeline(probe, state);
         if (state.Pipeline != null && state.Pipeline.Poll(now))
         {
             LastCaptureLatencyMs = state.Pipeline.LastLatencyMs;
@@ -502,7 +501,6 @@ internal static class ReflectionRuntime
             else ReflectionRacerProxyRuntime.SuspendCapture();
             return;
         }
-        if (state.Pipeline != null && !state.Pipeline.Matches(probe)) RetirePipeline(state);
         Vector3 origin = camera.transform.position;
         bool due = state.Scheduler.ShouldRender(now, origin.x, origin.y, origin.z,
             PerformanceRuntime.Options.RealtimeProbeUpdatesPerSecond,
@@ -518,6 +516,14 @@ internal static class ReflectionRuntime
         state.CaptureStartedFrame = Time.frameCount;
         state.Scheduler.MarkRendered(now, origin.x, origin.y, origin.z);
         state.Force = false;
+    }
+
+    private static void RefreshPipeline(ReflectionProbe probe, ManagerState state)
+    {
+        state.Force = true;
+        if (state.Pipeline == null) return;
+        if (state.Pipeline.Matches(probe)) state.Pipeline.Invalidate();
+        else RetirePipeline(state);
     }
 
     private static void RetirePipeline(ManagerState state)
