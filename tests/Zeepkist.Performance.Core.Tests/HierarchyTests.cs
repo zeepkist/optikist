@@ -7,6 +7,49 @@ namespace ZeepCentraal.Optikist.Tests;
 [Collection("Runtime patches")]
 public sealed class HierarchyTests
 {
+    private static List<GameObject> ReferenceTraversal(GameObject root)
+    {
+        var result = new List<GameObject> { root };
+        foreach (var child in root.transform.Children)
+        {
+            result.Add(child.gameObject);
+            if (child.childCount > 0) result.AddRange(ReferenceTraversal(child.gameObject));
+        }
+        return result;
+    }
+
+    [Fact]
+    public void BranchingTreePreservesReferencesAndReducesManagedAllocation()
+    {
+        var root = new GameObject();
+        for (int i = 0; i < 100; i++)
+        {
+            var branch = new GameObject();
+            root.transform.Children.Add(branch.transform);
+            for (int j = 0; j < 4; j++) branch.transform.Children.Add(new GameObject().transform);
+        }
+        bool active = PerformanceRuntime.Active;
+        var previous = PerformanceRuntime.Options;
+        try
+        {
+            PerformanceRuntime.Active = true;
+            PerformanceRuntime.Options = new PerformanceOptions();
+            List<GameObject> result = null!;
+            HierarchyPatches.Prefix(root, ref result);
+            var reference = ReferenceTraversal(root);
+            Assert.Equal(reference, result);
+            long start = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) reference = ReferenceTraversal(root);
+            long middle = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) HierarchyPatches.Prefix(root, ref result);
+            long end = System.GC.GetAllocatedBytesForCurrentThread();
+            Assert.Equal(reference, result);
+            Assert.True(end - middle < middle - start);
+            System.Console.WriteLine($"100 traversals, managed bytes, list per branch {middle - start}, single list {end - middle}");
+        }
+        finally { PerformanceRuntime.Options = previous; PerformanceRuntime.Active = active; }
+    }
+
     [Fact]
     public void V18TraversalDuplicatesBranchesButNotLeavesAndHonorsDisable()
     {
