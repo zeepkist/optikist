@@ -29,6 +29,7 @@ namespace UnityEngine
         public bool Destroyed;
         public static Action? BeforeInstantiate;
         public int GetInstanceID() => _id;
+        public static T[] FindObjectsOfType<T>(bool includeInactive) => Array.Empty<T>();
         public static void DontDestroyOnLoad(Object value) { }
         public static void Destroy(Object value) => value.Destroyed = true;
         public static ParticleBase Instantiate(ParticleBase prefab, Transform parent)
@@ -40,6 +41,9 @@ namespace UnityEngine
     public class Transform { public Vector3 position; }
     public class GameObject : Object
     {
+        public int layer;
+        public Collider? Collider;
+        public T? GetComponent<T>() where T : class => Collider as T;
         public GameObject() { }
         public GameObject(string value) { name = value; }
         public string name = string.Empty;
@@ -62,8 +66,11 @@ namespace UnityEngine
         public object? shader;
         public void CopyPropertiesFromMaterial(Material original) { }
     }
+    public class Collider : Component { }
     public class Renderer : Component
     {
+        public DisplayPlayerName? ParentName;
+        public T? GetComponentInParent<T>(bool includeInactive) where T : class => ParentName as T;
         public Rendering.ShadowCastingMode shadowCastingMode;
         public bool receiveShadows;
         public Rendering.LightProbeUsage lightProbeUsage;
@@ -173,6 +180,17 @@ namespace UnityEngine.Rendering
     public enum ReflectionProbeTimeSlicingMode { AllFacesAtOnce, IndividualFaces, NoTimeSlicing }
 }
 
+public sealed class DisplayPlayerName { }
+public sealed class NetworkedZeepkistGhost
+{
+    public UnityEngine.Renderer[] Renderers = Array.Empty<UnityEngine.Renderer>();
+    public void GetComponentsInChildren(bool includeInactive, List<UnityEngine.Renderer> results)
+    {
+        results.Clear();
+        results.AddRange(Renderers);
+    }
+}
+
 public sealed class GeneralParticles : UnityEngine.Component
 {
     public enum ParticleType { Other, OnlineGhost }
@@ -221,6 +239,7 @@ public sealed class PlayerManager
 
 namespace ZeepCentraal.Optikist
 {
+    internal static class ReflectionSuppressionApi { public static bool IsSuppressed => false; }
     internal static class PerformanceRuntime
     {
         public static bool Active = true;
