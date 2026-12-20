@@ -111,6 +111,8 @@ internal static class PatchCoordinator
                 postfix: nameof(ReflectionPatches.LocalCarSetupPostfix)),
             new PatchSpec(typeof(SetupCar), nameof(SetupCar.DoCarSetup), typeof(ReflectionPatches),
                 postfix: nameof(ReflectionPatches.LocalCarSetupPostfix)),
+            new PatchSpec(typeof(NetworkedZeepkistGhost), "Start", typeof(ReflectionPatches),
+                postfix: nameof(ReflectionPatches.GhostStartPostfix)),
             new PatchSpec(typeof(SetupModelCar), nameof(SetupModelCar.DoCarSetup), typeof(ReflectionPatches),
                 postfix: nameof(ReflectionPatches.ModelCarSetupPostfix)));
         PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Fades,

@@ -2,13 +2,6 @@ using System.Collections.Generic;
 
 namespace ZeepCentraal.Optikist;
 
-public enum ReflectionCaptureSubjectKind
-{
-    None,
-    LocalPlayer,
-    SpectatedGhost,
-}
-
 public enum ReflectionTimeSlicingPolicy
 {
     Original,
@@ -40,18 +33,6 @@ public static class ReflectionCapturePolicy
            !splitScreen &&
            probeActive &&
            activeCameraAvailable;
-
-    public static ReflectionCaptureSubjectKind SelectSubject(
-        bool photoMode,
-        bool spectatedGhostAvailable,
-        bool localPlayerAvailable)
-    {
-        if (photoMode && spectatedGhostAvailable)
-            return ReflectionCaptureSubjectKind.SpectatedGhost;
-        return localPlayerAvailable
-            ? ReflectionCaptureSubjectKind.LocalPlayer
-            : ReflectionCaptureSubjectKind.None;
-    }
 
     public static ReflectionTimeSlicingPolicy SelectTimeSlicing(
         bool cameraFollowing,

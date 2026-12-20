@@ -23,9 +23,7 @@ internal static class ReflectionRacerProxyRuntime
     private static readonly bool[] OccupiedLayers = new bool[32];
     private static readonly ReflectionLayerRetry LayerRetry = new ReflectionLayerRetry();
 
-    private static UnityEngine.Object? _subjectIdentity;
-    private static Transform? _primaryRoot;
-    private static Transform? _secondaryRoot;
+    private static SetupCar? _subjectIdentity;
     private static SkyboxManager? _maskManager;
     private static ReflectionProbe? _maskProbe;
     private static int _proxyLayer = -1;
@@ -37,13 +35,9 @@ internal static class ReflectionRacerProxyRuntime
         SkyboxManager manager,
         ReflectionProbe realtimeProbe,
         Camera activeCamera,
-        UnityEngine.Object subjectIdentity,
-        Transform primaryRoot,
-        Transform? secondaryRoot)
+        SetupCar local)
     {
-        bool subjectChanged = !ReferenceEquals(_subjectIdentity, subjectIdentity) ||
-            !ReferenceEquals(_primaryRoot, primaryRoot) ||
-            !ReferenceEquals(_secondaryRoot, secondaryRoot);
+        bool subjectChanged = !ReferenceEquals(_subjectIdentity, local);
         if (subjectChanged)
             Clear();
 
@@ -55,7 +49,7 @@ internal static class ReflectionRacerProxyRuntime
 
         if (subjectChanged || _subjectDirty)
         {
-            RebuildProxies(subjectIdentity, primaryRoot, secondaryRoot);
+            RebuildProxies(local);
         }
 
         SynchronizeProxies();
@@ -84,15 +78,6 @@ internal static class ReflectionRacerProxyRuntime
     {
         if (ReferenceEquals(_subjectIdentity, setup))
             _subjectDirty = true;
-    }
-
-    public static void InvalidateRendererRoot(SetupModelCar setup)
-    {
-        if (ReferenceEquals(_primaryRoot, setup.transform) ||
-            ReferenceEquals(_secondaryRoot, setup.transform))
-        {
-            _subjectDirty = true;
-        }
     }
 
     public static void Clear()
@@ -191,18 +176,11 @@ internal static class ReflectionRacerProxyRuntime
         return true;
     }
 
-    private static void RebuildProxies(
-        UnityEngine.Object subjectIdentity,
-        Transform primaryRoot,
-        Transform? secondaryRoot)
+    private static void RebuildProxies(SetupCar local)
     {
         DestroyProxies();
-        _subjectIdentity = subjectIdentity;
-        _primaryRoot = primaryRoot;
-        _secondaryRoot = secondaryRoot;
-        CreateProxies(primaryRoot);
-        if (secondaryRoot != null && !ReferenceEquals(primaryRoot, secondaryRoot))
-            CreateProxies(secondaryRoot);
+        _subjectIdentity = local;
+        CreateProxies(local.transform);
         _subjectDirty = false;
     }
 
@@ -329,8 +307,6 @@ internal static class ReflectionRacerProxyRuntime
         }
         Proxies.Clear();
         _subjectIdentity = null;
-        _primaryRoot = null;
-        _secondaryRoot = null;
         _subjectDirty = true;
     }
 

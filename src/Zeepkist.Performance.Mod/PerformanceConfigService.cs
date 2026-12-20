@@ -50,6 +50,7 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly ConfigEntry<float> _realtimeProbeMovementThreshold;
     private readonly ConfigEntry<bool> _enableScriptedProbeTimeSlicing;
     private readonly ConfigEntry<bool> _enableCameraOriginRacerReflections;
+    private readonly ConfigEntry<bool> _showOtherPlayerReflections;
     private readonly ConfigEntry<bool> _enableLowLatencyReflections;
     private readonly ConfigEntry<float> _reflectionGpuFrameBudgetMs;
     private readonly ConfigEntry<bool> _enableLightLodScheduler;
@@ -126,6 +127,8 @@ internal sealed class PerformanceConfigService : IDisposable
                 "Spread reflection updates across frames to reduce sudden slowdowns.");
             _enableCameraOriginRacerReflections = Bind(config, "Reflections", "True Reflections", true,
                 "Show your racer in reflections and follow your camera. Not available in split-screen.");
+            _showOtherPlayerReflections = Bind(config, "Reflections", "Show other play reflections", false,
+                "Show other players' soapboxes in real-time reflections. Floating names stay hidden in reflections.");
             _enableLowLatencyReflections = Bind(config, "Reflection Updates", "Low Latency", false,
                 "Finish captures in one frame when measured GPU frame time stays below your budget. Falls back to spread updates without valid GPU timing.");
             _reflectionGpuFrameBudgetMs = Bind(config, "Reflection Updates", "GPU Frame Budget", 8f,
@@ -208,7 +211,8 @@ internal sealed class PerformanceConfigService : IDisposable
         Watch(Feature.Lamps, _enableIdleLampWatcherSuspension);
         Watch(Feature.LogicLights, _enableLogicLightChangeDetection);
         Watch(Feature.Reflections, _enableReflectionStateGuards, _enableOwnedCubemapCleanup,
-            _reflectedSkyCubemapResolution, _enableCameraOriginRacerReflections, _enableRealtimeProbeThrottling,
+            _reflectedSkyCubemapResolution, _enableCameraOriginRacerReflections, _showOtherPlayerReflections,
+            _enableRealtimeProbeThrottling,
             _realtimeProbeUpdatesPerSecond, _realtimeProbeMovementThreshold, _enableScriptedProbeTimeSlicing,
             _enableLowLatencyReflections, _reflectionGpuFrameBudgetMs);
 
@@ -278,6 +282,7 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_enableOwnedCubemapCleanup, "Cleanup Cubemaps")
                 .Entry(_reflectedSkyCubemapResolution, "Sky Quality")
                 .Entry(_enableCameraOriginRacerReflections, "Accurate Reflections")
+                .Entry(_showOtherPlayerReflections, "Show other play reflections")
                 .Drawer(new ZeepSettingsHeaderDrawer("Reflection Updates"))
                 .Entry(_enableRealtimeProbeThrottling, "Throttle Reflections")
                 .Entry(_realtimeProbeUpdatesPerSecond, "Updates per Second")
@@ -403,6 +408,7 @@ internal sealed class PerformanceConfigService : IDisposable
         Options.RealtimeProbeMovementThreshold = _realtimeProbeMovementThreshold.Value;
         Options.EnableScriptedProbeTimeSlicing = _enableScriptedProbeTimeSlicing.Value;
         Options.EnableCameraOriginRacerReflections = _enableCameraOriginRacerReflections.Value;
+        Options.ShowOtherPlayerReflections = _showOtherPlayerReflections.Value;
         Options.EnableLowLatencyReflections = _enableLowLatencyReflections.Value;
         Options.ReflectionGpuFrameBudgetMs = _reflectionGpuFrameBudgetMs.Value;
         Options.EnableLightLodScheduler = _enableLightLodScheduler.Value;

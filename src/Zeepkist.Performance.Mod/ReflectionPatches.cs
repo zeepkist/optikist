@@ -72,6 +72,7 @@ internal static class ReflectionRuntime
         _latencyBudget = new ReflectionLatencyBudget();
         Application.onBeforeRender += OnBeforeRender;
         _beforeRenderSubscribed = true;
+        RemoteReflectionLayers.Refresh();
     }
 
     public static bool BeforeSetRealtimePosition(SkyboxManager manager, ref Vector3 position)
@@ -233,6 +234,7 @@ internal static class ReflectionRuntime
         _latencyBudget = new ReflectionLatencyBudget();
         ReflectionRacerProxyRuntime.Clear();
         ReflectionRacerProxyRuntime.ResetWarning();
+        RemoteReflectionLayers.Refresh();
 
         if (ReflectionSuppressionApi.IsSuppressed)
             return;
@@ -278,6 +280,7 @@ internal static class ReflectionRuntime
 
     public static void SceneUnloaded()
     {
+        RemoteReflectionLayers.Prune();
         ReflectionRacerProxyRuntime.ResetForScene();
         RestoreCameraPositions();
         RestoreRealtimeModes();
@@ -287,9 +290,6 @@ internal static class ReflectionRuntime
 
     public static void InvalidateLocalRendererCache(SetupCar setup)
         => ReflectionRacerProxyRuntime.InvalidateLocalPlayer(setup);
-
-    public static void InvalidateModelRendererCache(SetupModelCar setup)
-        => ReflectionRacerProxyRuntime.InvalidateRendererRoot(setup);
 
     public static void Shutdown()
     {
@@ -308,6 +308,7 @@ internal static class ReflectionRuntime
         ScriptedProbes.Clear();
         OwnedCubemaps.Clear();
         ManagerCubemaps.Clear();
+        RemoteReflectionLayers.Restore();
         ReflectionCapturePipeline.Shutdown();
     }
 
@@ -316,6 +317,7 @@ internal static class ReflectionRuntime
         ReflectionRacerProxyRuntime.Clear();
         if (suppressed)
         {
+            RemoteReflectionLayers.Restore();
             RestoreCameraPositions();
             RestoreRealtimeModes();
             RestoreScriptedModes();
@@ -396,23 +398,12 @@ internal static class ReflectionRuntime
 
     private static void SynchronizeReflectionSubject(SkyboxManager manager, ReflectionProbe probe, Camera camera)
     {
-        if (TryGetReflectionSubject(
-                out UnityEngine.Object subjectIdentity,
-                out Transform primaryRoot,
-                out Transform? secondaryRoot))
-        {
-            ReflectionRacerProxyRuntime.Prepare(
-                manager,
-                probe,
-                camera,
-                subjectIdentity,
-                primaryRoot,
-                secondaryRoot);
-        }
+        // Remote models already render directly when enabled, including the Photo Mode target.
+        SetupCar? local = GetLocalPlayer();
+        if (local != null)
+            ReflectionRacerProxyRuntime.Prepare(manager, probe, camera, local);
         else
-        {
             ReflectionRacerProxyRuntime.Clear();
-        }
     }
 
     private static void TickManager(
@@ -588,57 +579,6 @@ internal static class ReflectionRuntime
             cameraAvailable);
     }
 
-    private static bool TryGetReflectionSubject(
-        out UnityEngine.Object subjectIdentity,
-        out Transform primaryRoot,
-        out Transform? secondaryRoot)
-    {
-        subjectIdentity = null!;
-        primaryRoot = null!;
-        secondaryRoot = null;
-
-        PlayerManager playerManager = PlayerManager.Instance;
-        GameMaster? master = playerManager == null ? null : playerManager.currentMaster;
-        SetupCar? localPlayer = GetLocalPlayer();
-        NetworkedZeepkistGhost? spectatedGhost = null;
-        if (master != null && master.isPhotoMode && master.flyingCamera != null)
-        {
-            SpectatorZeepkistTarget target = master.flyingCamera.GetSpectatorTarget();
-            if (target != null)
-                spectatedGhost = target.ghost;
-        }
-
-        ReflectionCaptureSubjectKind kind = ReflectionCapturePolicy.SelectSubject(
-            master != null && master.isPhotoMode,
-            spectatedGhost != null,
-            localPlayer != null);
-        if (kind == ReflectionCaptureSubjectKind.LocalPlayer && localPlayer != null)
-        {
-            subjectIdentity = localPlayer;
-            primaryRoot = localPlayer.transform;
-            return true;
-        }
-
-        if (kind != ReflectionCaptureSubjectKind.SpectatedGhost || spectatedGhost == null)
-            return false;
-
-        Transform? ghostModel = spectatedGhost.ghostModel == null
-            ? null
-            : spectatedGhost.ghostModel.transform;
-        Transform? cameraManModel = spectatedGhost.cameraManModel == null
-            ? null
-            : spectatedGhost.cameraManModel.transform;
-        if (ghostModel == null && cameraManModel == null)
-            return false;
-
-        subjectIdentity = spectatedGhost;
-        primaryRoot = ghostModel ?? cameraManModel!;
-        secondaryRoot = ghostModel != null && cameraManModel != null
-            ? cameraManModel
-            : null;
-        return true;
-    }
-
     private static bool TryGetActivePlayerCamera(out Camera camera)
     {
         camera = null!;
@@ -793,8 +733,11 @@ internal static class ReflectionPatches
     public static void LocalCarSetupPostfix(SetupCar __instance)
         => ReflectionRuntime.InvalidateLocalRendererCache(__instance);
 
+    public static void GhostStartPostfix(NetworkedZeepkistGhost __instance)
+        => RemoteReflectionLayers.Apply(__instance);
+
     public static void ModelCarSetupPostfix(SetupModelCar __instance)
-        => ReflectionRuntime.InvalidateModelRendererCache(__instance);
+        => RemoteReflectionLayers.Apply(__instance.GetComponentInParent<NetworkedZeepkistGhost>(true));
 
     public static bool SetRealtimePositionPrefix(SkyboxManager __instance, ref Vector3 position)
         => ReflectionRuntime.BeforeSetRealtimePosition(__instance, ref position);

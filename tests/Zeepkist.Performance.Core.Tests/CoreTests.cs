@@ -68,23 +68,9 @@ public sealed class CoreTests
             probeActive,
             activeCameraAvailable));
 
-    [Theory]
-    [InlineData(false, false, true, ReflectionCaptureSubjectKind.LocalPlayer)]
-    [InlineData(false, true, true, ReflectionCaptureSubjectKind.LocalPlayer)]
-    [InlineData(true, false, true, ReflectionCaptureSubjectKind.LocalPlayer)]
-    [InlineData(true, true, true, ReflectionCaptureSubjectKind.SpectatedGhost)]
-    [InlineData(true, true, false, ReflectionCaptureSubjectKind.SpectatedGhost)]
-    [InlineData(false, true, false, ReflectionCaptureSubjectKind.None)]
-    [InlineData(true, false, false, ReflectionCaptureSubjectKind.None)]
-    public void ReflectionSubjectSelectionUsesSpectatedGhostOnlyInPhotoMode(
-        bool photoMode,
-        bool spectatedGhostAvailable,
-        bool localPlayerAvailable,
-        ReflectionCaptureSubjectKind expected)
-        => Assert.Equal(expected, ReflectionCapturePolicy.SelectSubject(
-            photoMode,
-            spectatedGhostAvailable,
-            localPlayerAvailable));
+    [Fact]
+    public void OtherPlayerReflectionsDefaultOff()
+        => Assert.False(new PerformanceOptions().ShowOtherPlayerReflections);
 
     [Theory]
     [InlineData(false, false, ReflectionTimeSlicingPolicy.Original)]

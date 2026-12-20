@@ -68,6 +68,7 @@ internal static class PatchContracts
         new PatchMethodContract("LogicScript_DynamicLight", "DrawBlock", "System.Void", false),
         new PatchMethodContract("LogicScript_DynamicLight", "EarlyResolveInputs_ActiveAndGameplay", "System.Void", false, "System.Int32"),
         new PatchMethodContract("LogicScript_DynamicLight", "Restart", "System.Void", false),
+        new PatchMethodContract("NetworkedZeepkistGhost", "Start", "System.Void", false),
         new PatchMethodContract("NetworkedZeepkistGhost", "UpdateGhostModel", "System.Void", false),
         new PatchMethodContract("SetupCar", "DoCarSetup", "System.Void", false, "System.Int32", "UnityEngine.Rect"),
         new PatchMethodContract("SetupCar", "DoCarSetupSingleplayer", "System.Void", false),

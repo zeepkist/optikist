@@ -44,6 +44,7 @@ public sealed class PerformanceOptions
     public float RealtimeProbeMovementThreshold = 1f;
     public bool EnableScriptedProbeTimeSlicing = true;
     public bool EnableCameraOriginRacerReflections = true;
+    public bool ShowOtherPlayerReflections = false;
     public bool EnableLowLatencyReflections;
     public float ReflectionGpuFrameBudgetMs = 8f;
     public bool EnableLightLodScheduler = true;

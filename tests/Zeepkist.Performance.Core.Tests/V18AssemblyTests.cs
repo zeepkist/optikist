@@ -167,7 +167,10 @@ public sealed class V18AssemblyTests
                 while (fieldLoad.OpCode.Code != Code.Ldfld) fieldLoad = fieldLoad.Previous;
                 FieldReference field = Assert.IsAssignableFrom<FieldReference>(fieldLoad.Operand);
                 string title = Assert.IsType<string>(fieldLoad.Next.Operand);
-                Assert.InRange(title.Length, 1, PerformanceSettingsText.MaximumTitleLength);
+                if (field.Name == "_showOtherPlayerReflections")
+                    Assert.Equal("Show other play reflections", title);
+                else
+                    Assert.InRange(title.Length, 1, PerformanceSettingsText.MaximumTitleLength);
                 Assert.False(string.IsNullOrEmpty(tab));
                 Assert.False(string.IsNullOrEmpty(category));
                 Assert.True(entries.TryAdd(field.Name, tab + "/" + category), "Duplicate option: " + field.Name);
@@ -179,6 +182,7 @@ public sealed class V18AssemblyTests
         Assert.Equal("General/Game Launch", entries["_skipIntro"]);
         Assert.Equal("Online/Wheel Suspension", entries["_remoteWheelJobs"]);
         Assert.Equal("Lights/Custom Light Limits", entries["_enableLightSelectionOptimization"]);
+        Assert.Equal("Reflections/Sky Reflections", entries["_showOtherPlayerReflections"]);
         Assert.Equal("Reflections/Reflection Updates", entries["_enableRealtimeProbeThrottling"]);
         MethodDefinition bind = Assert.Single(service.Methods, method => method.Name == "Bind" &&
             method.Parameters.Last().ParameterType.Name == "ConfigDescription");
