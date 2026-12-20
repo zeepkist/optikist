@@ -7,7 +7,7 @@ internal enum Feature
 {
     Fan, Materials, MeshLod, NumericalJobs, ParticlePool, Thumbnails, Boot, Intro,
     ParticleUpdate, Particles, Ragdolls, LightUpdates, LightLimits, Lamps, LogicLights, Reflections,
-    Fades, Wheels, WheelJobs, Recording
+    Fades, Wheels, WheelJobs, Recording, Hierarchy
 }
 
 // Compatibility is specific to this installation attempt. Never overwrite player preferences.

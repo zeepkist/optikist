@@ -9,6 +9,9 @@ internal static class PatchCoordinator
     public static void Apply(Harmony harmony, ManualLogSource logger)
     {
         PerformanceRuntime.CheckRecording();
+        PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Hierarchy,
+            new PatchSpec(typeof(CustomLOD), "GetKidsRecursive", typeof(HierarchyPatches),
+                prefix: nameof(HierarchyPatches.Prefix)));
         PatchModuleInstaller.Install(harmony, logger.LogWarning, Feature.Fan,
             new PatchSpec(typeof(Fan), "FixedUpdate", typeof(FanPatches),
                 prefix: nameof(FanPatches.Prefix), transpiler: nameof(FanPatches.Transpiler), finalizer: nameof(FanPatches.Finalizer)));

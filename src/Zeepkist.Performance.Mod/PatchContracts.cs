@@ -20,6 +20,7 @@ internal static class PatchContracts
     {
         new PatchMethodContract("BlockEdit_CustomLight", "UpdateLight", "System.Void", false, "System.Boolean"),
         new PatchMethodContract("LODManager", "GetLodSize", "System.Single", false, "UnityEngine.Transform"),
+        new PatchMethodContract("CustomLOD", "GetKidsRecursive", "System.Collections.Generic.List`1<UnityEngine.GameObject>", false, "UnityEngine.GameObject"),
         new PatchMethodContract("CustomLOD", "GetLODDistance", "System.Single", false, "System.Collections.Generic.List`1<UnityEngine.Vector3>"),
         new PatchMethodContract("CustomLOD", "GetTransform", "UnityEngine.Transform", false),
         new PatchMethodContract("Ghost_AnimateWheel_v16", "Start", "System.Void", false),

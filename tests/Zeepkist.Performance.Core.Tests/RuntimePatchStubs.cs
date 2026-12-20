@@ -38,14 +38,21 @@ namespace UnityEngine
             return new ParticleBase();
         }
     }
-    public class Transform { public Vector3 position; }
+    public class Transform
+    {
+        public Vector3 position;
+        public GameObject gameObject = null!;
+        public readonly List<Transform> Children = new();
+        public int childCount => Children.Count;
+        public Transform GetChild(int i) => Children[i];
+    }
     public class GameObject : Object
     {
         public int layer;
         public Collider? Collider;
         public T? GetComponent<T>() where T : class => Collider as T;
-        public GameObject() { }
-        public GameObject(string value) { name = value; }
+        public GameObject() { transform.gameObject = this; }
+        public GameObject(string value) : this() { name = value; }
         public string name = string.Empty;
         public HideFlags hideFlags;
         public readonly Transform transform = new();
