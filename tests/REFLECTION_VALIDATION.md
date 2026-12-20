@@ -36,6 +36,28 @@ that original layers return.
 Remaining acceptance requires manual Zeepkist runs with fixed scene/replay/camera/settings. Compare
 at least three vanilla/Optikist pairs. Verify racer visibility, camera movement, HDR, lighting,
 scene transitions, suppression, disable/unload restoration and companion interactions. Collect
-whole-frame CPU/GPU/FPS plus cubemap publication latency. New exports use schema 3; comparison
-accepts schemas 1/2/3. Keep existing defaults and cubemap scheduling until live measurements justify
-changes. Static checks cannot establish FPS gains.
+whole-frame CPU/GPU/FPS plus cubemap publication latency. Static checks cannot establish FPS gains.
+
+## Compare captures
+
+New exports use schema 4. The comparison accepts schemas 1 through 4. For two Optikist builds,
+run the following from the repository root. Omit `-BaselineMode optikist` for a vanilla baseline.
+
+```powershell
+./tests/Compare-GameplayMeasurements.ps1 -Baseline before.csv -Optikist after.csv -BaselineMode optikist
+```
+
+Use the same replay, camera, settings, machine and game build. Compare three matched pairs per
+scenario. Check the median change in mean FPS, 1% lows and P99 frame time. Investigate repeatable
+regressions over 5%. Confirm the recorder itself does not cause spikes.
+
+- Compare sampled peak and final working set across repeated level changes at matching points.
+  Once-per-second process samples can miss short spikes. Unity graphics memory does not isolate
+  dedicated VRAM. Use a GPU trace to confirm actual VRAM residency. Blank values mean unavailable.
+- Compare probe requests, peak pending captures and latency in parked and moving views. Change
+  settings during an active capture and check that no stale image appears.
+- Start with Manual. Under sustained GPU load, verify Conservative only changes reflection cadence.
+  Balanced can also reduce distant shadows. Aggressive can also reduce distant volumetric lights.
+  The recorded adaptive level runs from 0 (manual quality) to 3 (maximum reduction).
+- Check recovery, lost timings, pauses, Photo Mode and master disable. Verify saved settings,
+  nearby lights, direct lights and render resolution remain unchanged.
