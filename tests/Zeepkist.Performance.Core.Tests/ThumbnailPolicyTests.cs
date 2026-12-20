@@ -6,6 +6,23 @@ namespace ZeepCentraal.Optikist.Tests;
 public sealed class ThumbnailPolicyTests
 {
     [Fact]
+    public void EvictionBatchKeepsEightOldestKeysAcrossBothCachesInStableOrder()
+    {
+        var batch = new ThumbnailEvictionBatch();
+        for (int i = 20; i >= 0; i--) batch.Consider(i, i % 2 == 0, i / 2);
+        foreach (int expected in new[] { 1, 0, 3, 2, 5, 4, 7, 6 })
+        {
+            Assert.True(batch.TryTake(out var item));
+            Assert.Equal(expected, item.Key);
+            Assert.Equal(expected % 2 == 0, item.Workshop);
+        }
+        Assert.False(batch.TryTake(out _));
+        batch.Consider("new", false, 1);
+        batch.Clear();
+        Assert.False(batch.TryTake(out _));
+    }
+
+    [Fact]
     public void FingerprintIncludesPathLengthTimestampAndExistence()
     {
         var original = new ThumbnailFingerprint("C:/A/Thumbnail.jpg", 10, 20, true);

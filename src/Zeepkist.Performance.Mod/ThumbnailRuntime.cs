@@ -21,6 +21,8 @@ internal static class ThumbnailRuntime
         public readonly InFlightRequests<string, Texture2D> Requests = new InFlightRequests<string, Texture2D>();
         public readonly Dictionary<string, ThumbnailFingerprint> Fingerprints = new Dictionary<string, ThumbnailFingerprint>();
         public readonly Dictionary<string, int> ValidationFrames = new Dictionary<string, int>();
+        public readonly ThumbnailEvictionBatch Evictions = new ThumbnailEvictionBatch();
+        public int EvictionFrame = -1;
         public readonly HashSet<string> Reserved = new HashSet<string>();
     }
     private sealed class PageState
@@ -44,6 +46,7 @@ internal static class ThumbnailRuntime
     private static Action<SelectNextLevelMenu> ReloadNative = null!;
     private static Action<SelectNextLevelMenu>? _redrawNative;
     private static bool _reentry, _validated;
+    private static int _lastRetiredCheck = -1;
     private static int _pinFrame = -1;
     private static bool Enabled => _validated && PerformanceRuntime.Active && PerformanceRuntime.Options.EnableThumbnailOptimization;
     private static Func<object, Texture2D>? _texture;
@@ -193,29 +196,56 @@ internal static class ThumbnailRuntime
     {
         if (!Enabled) return true;
         RefreshDisplayed();
-        IDictionary? selected = null;
-        object? key = null;
-        long oldest = long.MaxValue;
-        for (int cacheIndex = 0; cacheIndex < 2; cacheIndex++)
+        var state = State(__instance);
+        var batch = state.Evictions;
+        var local = (IDictionary)LevelCache.GetValue(__instance);
+        var workshop = (IDictionary)WorkshopCache.GetValue(__instance);
+        if (state.EvictionFrame != Time.frameCount)
         {
-            bool workshop = cacheIndex == 1;
-            var cache = (IDictionary)(workshop ? WorkshopCache : LevelCache).GetValue(__instance);
-            IDictionaryEnumerator iterator = cache.GetEnumerator();
-            while (iterator.MoveNext())
+            state.EvictionFrame = Time.frameCount;
+            batch.Clear();
+        }
+
+        // Native code asks for one victim at a time. Revalidate each key before removal.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            if (pass == 1)
             {
-                object entry = iterator.Value!;
-                long used = _lastUsed!(entry);
-                if (used >= oldest) continue;
-                Texture2D texture = _texture!(entry);
-                object candidateKey = iterator.Key;
-                if (!ThumbnailPolicy.CanEvict(texture != null && Displayed.Contains(texture),
-                    Requested(__instance, candidateKey, workshop))) continue;
-                oldest = used; selected = cache; key = candidateKey;
+                CollectVictims(__instance, local, false, batch);
+                CollectVictims(__instance, workshop, true, batch);
+            }
+            while (batch.TryTake(out var item))
+            {
+                var cache = item.Workshop ? workshop : local;
+                object? entry = cache[item.Key];
+                if (entry == null || _lastUsed!(entry) != item.Used ||
+                    !CanRemove(__instance, item.Key, item.Workshop, entry)) continue;
+                Remove(__instance, cache, item.Key);
+                __result = true;
+                return false;
             }
         }
-        __result = selected != null;
-        if (selected != null) Remove(__instance, selected, key!);
+        __result = false;
         return false;
+    }
+
+    private static void CollectVictims(ThumbnailManager manager, IDictionary cache, bool workshop, ThumbnailEvictionBatch batch)
+    {
+        var iterator = cache.GetEnumerator();
+        while (iterator.MoveNext())
+        {
+            object entry = iterator.Value!;
+            long used = _lastUsed!(entry);
+            if (!batch.Accepts(used)) continue;
+            object key = iterator.Key;
+            if (CanRemove(manager, key, workshop, entry)) batch.Consider(key, workshop, used);
+        }
+    }
+
+    private static bool CanRemove(ThumbnailManager manager, object key, bool workshop, object entry)
+    {
+        Texture2D texture = _texture!(entry);
+        return ThumbnailPolicy.CanEvict(texture != null && Displayed.Contains(texture), Requested(manager, key, workshop));
     }
 
     public static bool ReloadPrefix(SelectNextLevelMenu __instance)
@@ -290,6 +320,9 @@ internal static class ThumbnailRuntime
     public static void Tick()
     {
         foreach (ManagerState state in Managers.Values) state.Requests.RemoveCompleted();
+        if (Retired.Count == 0 || (_pinFrame >= 0 && _lastRetiredCheck >= 0 &&
+            unchecked((uint)(Time.frameCount - _lastRetiredCheck)) < 10)) return;
+        _lastRetiredCheck = Time.frameCount;
         for (int index = Retired.Count - 1; index >= 0; index--)
         {
             RefreshDisplayed();
@@ -331,6 +364,7 @@ internal static class ThumbnailRuntime
         OnOptionsChanged();
         Pages.Clear(); Managers.Clear();
         _pinFrame = -1; Tick();
+        Displayed.Clear(); _pinFrame = -1;
         if (Retired.Count != 0)
         {
             var cleanup = new GameObject("[Optikist Thumbnail Cleanup]");

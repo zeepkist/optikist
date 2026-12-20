@@ -53,6 +53,41 @@ public sealed class InFlightRequests<TKey, TValue> where TKey : notnull
     public void Clear() => _requests.Clear();
 }
 
+// Keep only a small set of oldest keys. Never retain cache entries or textures.
+public sealed class ThumbnailEvictionBatch
+{
+    private readonly (object Key, bool Workshop, long Used)[] _keys = new (object, bool, long)[8];
+    private int _count;
+    public void Clear()
+    {
+        Array.Clear(_keys, 0, _count);
+        _count = 0;
+    }
+    public bool Accepts(long used) => _count < _keys.Length || used < _keys[_count - 1].Used;
+
+    public void Consider(object key, bool workshop, long used)
+    {
+        if (!Accepts(used)) return;
+        if (_count < _keys.Length) _count++;
+        int index = _count - 1;
+        while (index > 0 && _keys[index - 1].Used > used)
+        {
+            _keys[index] = _keys[index - 1];
+            index--;
+        }
+        _keys[index] = (key, workshop, used);
+    }
+
+    public bool TryTake(out (object Key, bool Workshop, long Used) item)
+    {
+        if (_count == 0) { item = default; return false; }
+        item = _keys[0];
+        Array.Copy(_keys, 1, _keys, 0, --_count);
+        _keys[_count] = default;
+        return true;
+    }
+}
+
 public static class ThumbnailPolicy
 {
     public const long BudgetBytes = 268435456;
