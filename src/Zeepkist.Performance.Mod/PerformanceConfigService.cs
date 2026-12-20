@@ -14,6 +14,8 @@ internal sealed class PerformanceConfigService : IDisposable
     private readonly List<Action> _unsubscribeActions = new List<Action>();
 
     private readonly ConfigEntry<bool> _enabled;
+    private readonly ConfigEntry<bool> _cachePlayerHints;
+    private readonly ConfigEntry<bool> _reuseSliderCorners;
     private readonly ConfigEntry<bool> _numericalJobs;
     private readonly ConfigEntry<bool> _remoteWheelJobs;
     private readonly ConfigEntry<bool> _enableThumbnailOptimization;
@@ -75,6 +77,10 @@ internal sealed class PerformanceConfigService : IDisposable
             _enabled = Bind(config, "General", "Enable Mod", true,
                 "Turn on Optikist. Turn off to disable all features, including Skip Intro and recording.");
 
+            _cachePlayerHints = Bind(config, "Interface", "Cache Player Hints", true,
+                "Update online visibility hints only when they change.");
+            _reuseSliderCorners = Bind(config, "Interface", "Reuse Slider Corners", true,
+                "Reuse memory when sizing sliders in the level editor.");
             _skipIntro = Bind(config, "Game Launch", "Skip Intro", true,
                 "Skip the logo and video after loading.");
 
@@ -193,6 +199,8 @@ internal sealed class PerformanceConfigService : IDisposable
         if (_settingsUiRegistered)
             return;
 
+        Watch(Feature.PlayerHints, _cachePlayerHints);
+        Watch(Feature.SliderCorners, _reuseSliderCorners);
         Watch(Feature.Intro, _skipIntro);
         Watch(Feature.Fan, _enableFanScratch);
         Watch(Feature.Materials, _enableMaterialLifetime);
@@ -223,6 +231,9 @@ internal sealed class PerformanceConfigService : IDisposable
                 .Entry(_enabled, "Enable Mod")
                 .Drawer(new ZeepSettingsHeaderDrawer("Game Launch"))
                 .Entry(_skipIntro, "Skip Intro")
+                .Drawer(new ZeepSettingsHeaderDrawer("Interface"))
+                .Entry(_cachePlayerHints, "Cache Player Hints")
+                .Entry(_reuseSliderCorners, "Reuse Slider Corners")
                 .Drawer(new ZeepSettingsHeaderDrawer("Physics"))
                 .Entry(_enableFanScratch, "Reuse Fan Scratch")
                 .Drawer(new ZeepSettingsHeaderDrawer("Materials"))
@@ -372,6 +383,8 @@ internal sealed class PerformanceConfigService : IDisposable
     private void RefreshOptions()
     {
         Options.Enabled = _enabled.Value;
+        Options.CachePlayerHints = _cachePlayerHints.Value;
+        Options.ReuseSliderCorners = _reuseSliderCorners.Value;
         Options.EnableNumericalJobs = _numericalJobs.Value;
         Options.EnableRemoteWheelJobs = _remoteWheelJobs.Value;
         Options.EnableThumbnailOptimization = _enableThumbnailOptimization.Value;

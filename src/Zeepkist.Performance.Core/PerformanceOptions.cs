@@ -13,6 +13,8 @@ public sealed class PerformanceOptions
     public bool EnableLightSelectionOptimization = true;
     public bool EnableMeshLodOptimization = true;
     public bool EnableMaterialLifetime = true;
+    public bool CachePlayerHints = true;
+    public bool ReuseSliderCorners = true;
     public bool EnableFanScratch = true;
 
     public bool SkipIntro = true;

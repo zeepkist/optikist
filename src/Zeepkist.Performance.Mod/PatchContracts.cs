@@ -20,6 +20,8 @@ internal static class PatchContracts
     {
         new PatchMethodContract("BlockEdit_CustomLight", "UpdateLight", "System.Void", false, "System.Boolean"),
         new PatchMethodContract("LODManager", "GetLodSize", "System.Single", false, "UnityEngine.Transform"),
+        new PatchMethodContract("DrawPlayersIndicator", "Update", "System.Void", false),
+        new PatchMethodContract("LEV_SliderHandleSize", "Update", "System.Void", false),
         new PatchMethodContract("CustomLOD", "GetKidsRecursive", "System.Collections.Generic.List`1<UnityEngine.GameObject>", false, "UnityEngine.GameObject"),
         new PatchMethodContract("CustomLOD", "GetLODDistance", "System.Single", false, "System.Collections.Generic.List`1<UnityEngine.Vector3>"),
         new PatchMethodContract("CustomLOD", "GetTransform", "UnityEngine.Transform", false),
@@ -84,6 +86,11 @@ internal static class PatchContracts
     public static readonly PatchFieldContract[] Fields =
     {
         new PatchFieldContract("LoadIntroScene2", "asyncLoad", "UnityEngine.AsyncOperation"),
+        new PatchFieldContract("DrawPlayersIndicator", "theText", "TMPro.TextMeshProUGUI"),
+        new PatchFieldContract("DrawPlayersIndicator", "DrawOtherPlayers", "BoolReference"),
+        new PatchFieldContract("DrawPlayersIndicator", "DrawOtherPlayersNames", "BoolReference"),
+        new PatchFieldContract("DrawPlayersIndicator", "ChatEnabled", "BoolReference"),
+        new PatchFieldContract("LEV_SliderHandleSize", "sliderKnob", "UnityEngine.RectTransform"),
         new PatchFieldContract("GameLoader", "StartGame", "PressAnyKeyToStartGame"),
         new PatchFieldContract("CustomLOD", "boundingbox", "UnityEngine.Bounds"),
         new PatchFieldContract("CustomLOD", "dynamic", "System.Boolean"),

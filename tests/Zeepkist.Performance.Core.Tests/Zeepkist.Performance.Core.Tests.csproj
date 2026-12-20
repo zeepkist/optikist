@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\PatchModuleInstaller.cs" Link="PatchModuleInstaller.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\FeatureAvailability.cs" Link="FeatureAvailability.cs" />
+    <Compile Include="..\..\src\Zeepkist.Performance.Mod\InterfacePatches.cs" Link="InterfacePatches.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\HierarchyPatches.cs" Link="HierarchyPatches.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\RemoteReflectionLayers.cs" Link="RemoteReflectionLayers.cs" />
     <Compile Include="..\..\src\Zeepkist.Performance.Mod\ReflectionVolumeApi.cs" Link="ReflectionVolumeApi.cs" />
