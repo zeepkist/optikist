@@ -15,7 +15,7 @@
     <PackageReference Include="HarmonyX" Version="2.7.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" PrivateAssets="all" />
-    <PackageReference Include="Zeepkist.GameLibs" Version="18.10.2087" PrivateAssets="all" />
+    <PackageReference Include="Zeepkist.GameLibs" Version="18.18.2108" PrivateAssets="all" />
     <PackageReference Include="ZeepSDK" Version="2.7.5" PrivateAssets="all" />
   </ItemGroup>
   <!-- BepInPlugin requires a compile-time constant. Generate it from the release version. -->
