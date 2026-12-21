@@ -16,7 +16,7 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" PrivateAssets="all" />
     <PackageReference Include="Zeepkist.GameLibs" Version="18.10.2087" PrivateAssets="all" />
-    <PackageReference Include="ZeepSDK" Version="2.7.5" PrivateAssets="all" />
+    <PackageReference Include="ZeepSDK" Version="2.7.6" PrivateAssets="all" />
   </ItemGroup>
   <!-- BepInPlugin requires a compile-time constant. Generate it from the release version. -->
   <Target Name="GeneratePluginVersion" BeforeTargets="CoreCompile">
